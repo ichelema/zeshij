@@ -14,7 +14,10 @@
 - **Bloccanti**: nessuno.
 
 ### Workflow in corso
-- Workflow `zesh-implementa` (F3.5). Se la sessione cade: `git branch -a` e `git worktree list`
+- Workflow `zesh-implementa` (F3.5), run `wf_cef944b2-6f8`, script
+  `~/.claude/projects/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/workflows/scripts/zesh-implementa-wf_cef944b2-6f8.js`
+  (resume solo nella stessa sessione). Gli agenti usano `CARGO_TARGET_DIR` = `target/` del
+  repository principale. Se la sessione cade: `git branch -a` e `git worktree list`
   mostrano i branch degli agenti; un modulo è fatto se il suo branch ha un commit e
   `cargo test -q <modulo>::` passa. Rilancia solo gli agenti dei moduli mancanti (contano nel
   budget).
@@ -25,7 +28,7 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **5**. Previsti (D14): 5 in F3.5, 3 in F6.
+Limite dell'utente: **20 agenti in totale**. Usati: **10**. Previsti (D14): 3 in F6.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -34,6 +37,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **5**. Previsti (D14): 5 in 
 | 3 | F1 | zellij-api (deep-reasoner) | Mappa API Zellij 0.45.1 + esperimenti CLI → `reference/zellij-api.md` | fatto |
 | 4 | F1 | prior-art (deep-reasoner) | Progetti simili + harness test → `reference/prior-art.md` | fatto |
 | 5 | F2.2 | critica (deep-reasoner) | Critica avversaria di architettura.md | fatto: 3 alta, 5 media, 8 bassa → §13 |
+| 6–10 | F3.5 | A1 naming, A2 sources, A3 layout, A4 matcher, A5 ui (subagente del workflow, worktree) | Implementazione dei 5 moduli | in corso |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).
