@@ -17,7 +17,7 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F2.2 | Critica avversaria dell'architettura | FATTO | 16 finding, alta/media controllati nel sorgente | architettura.md §13, D15–D17 |
 | F3.1 | Dipendenze `regex`, dev-dep `zellij-utils` | FATTO | `Layout::from_kdl` funziona in nativo | D5 |
 | F3.2 | `src/paths.rs` | FATTO | 6 test | — |
-| F3.3 | `src/config.rs` | FATTO | 15 test portati da sesh | D13 |
+| F3.3 | `src/config.rs` | FATTO | 16 test portati da sesh | D13 |
 | F3.4 | Scheletri naming, sources, layout, matcher, ui | FATTO | contratti nei doc comment | architettura.md §4 |
-| F3.7 | `src/history.rs` (storico, `/cache/paths`) | FATTO | 4 test | D8, D17 |
+| F3.7 | `src/history.rs` (storico, `/cache/paths`) | FATTO | 3 test | D8, D17 |
 | F3.5 | Workflow di implementazione (5 agenti) | IN CORSO | — | RIPRESA.md |

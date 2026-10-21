@@ -24,6 +24,6 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 ## 2026-10-21 — Test unitari di config, paths, naming (parte orchestratore), history
 
 - **Comando**: `cargo test -q` (nativo) e `cargo clippy -q --all-targets`.
-- **Esito**: PASS, 30 test (config 15, paths 6, naming 3, history 4, + 2 dopo l'aggiunta di
-  `/cache/paths`); clippy senza warning. `cargo wasm` compila (1,05 MB, moduli non ancora usati).
+- **Esito**: PASS, 28 test (config 16, paths 6, naming 3, history 3); registro dei path
+  compreso; clippy senza warning. `cargo wasm` compila (1,05 MB, moduli non ancora usati).
 - **Note**: test portati da `configurator_test.go`, `home_test.go`, `wildcard_test.go` di sesh.
