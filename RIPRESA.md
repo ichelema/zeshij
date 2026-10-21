@@ -5,12 +5,16 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 5 — pipe `list` (F5.1) e `root` (F5.2); poi Fase 6 (review con 3
-  agenti), poi eventuale F5.3–F5.4, poi Fase 7 (README e report).
-- **Ultimo passo completato**: Fase 4: scenari S1–S14 dal vivo, tutti PASS salvo S8b (limite
-  P11); correzioni D18; problemi P10–P14. 207 test PASS.
-- **Prossimo passo**: F5.1/F5.2 in `app.rs` (comandi della pipe accanto a `connect` e `last`),
-  test unitari, prova dal vivo con `scripts/zt.sh pipe <sessione> list`.
+- **Fase corrente**: Fase 6 — review avversaria (workflow `zesh-review`, 3 revisori
+  `trinity:reviewer` in sola lettura: fedeltà a sesh; Zellij e sicurezza; UI, robustezza e
+  prestazioni). I finding li verifica l'orchestratore con test che falliscono.
+- **Ultimo passo completato**: F5.1–F5.2 (pipe `list` e `root`, commit `f807be8`), 209 test
+  PASS. Prima: Fase 4 dal vivo (S1–S14, D18, P10–P14).
+- **Prossimo passo**: alla fine del workflow, verifica e fix dei finding (F6.2), poi
+  eventuale F5.3–F5.4, poi Fase 7 (README e report). Se la sessione cade durante il workflow,
+  rilancia solo i revisori che non hanno risposto (contano nel budget). Run `wf_f633838d-96c`,
+  script `~/.claude/projects/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/workflows/scripts/zesh-review-wf_f633838d-96c.js`
+  (resume solo nella stessa sessione; il journal del run è in `…/subagents/workflows/wf_f633838d-96c/journal.jsonl`).
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
@@ -27,7 +31,7 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **10**. Previsti (D14): 3 in F6.
+Limite dell'utente: **20 agenti in totale**. Usati: **13** (11–13 = revisori F6).
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -37,6 +41,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **10**. Previsti (D14): 3 in
 | 4 | F1 | prior-art (deep-reasoner) | Progetti simili + harness test → `reference/prior-art.md` | fatto |
 | 5 | F2.2 | critica (deep-reasoner) | Critica avversaria di architettura.md | fatto: 3 alta, 5 media, 8 bassa → §13 |
 | 6–10 | F3.5 | A1 naming, A2 sources, A3 layout, A4 matcher, A5 ui (subagente del workflow, worktree) | Implementazione dei 5 moduli | fatto: 5/5 PASS, uniti in `ad08047` |
+| 11–13 | F6 | R1 fedeltà a sesh, R2 Zellij e sicurezza, R3 UI e prestazioni (`trinity:reviewer`) | Review avversaria in sola lettura | in corso |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).
