@@ -144,6 +144,13 @@ pub fn pad(s: &str, width: usize) -> String {
     format!("{s}{}", " ".repeat(width.saturating_sub(display_width(s))))
 }
 
+/// A name (session, path, tab, message) for display: every control character, ESC included,
+/// becomes `?`, one for one, so match positions stay valid and a crafted directory name cannot
+/// send escape sequences (OSC 52…) through the pane.
+pub fn visible(name: &str) -> String {
+    name.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
+}
+
 /// One line of command output made safe for the pane: SGR sequences kept, every other escape
 /// or control sequence removed (cursor moves, OSC, `\r`, bell…), tabs expanded to the next
 /// multiple of 8 columns.
@@ -470,6 +477,12 @@ mod tests {
                 assert_eq!(display_width(&pad(&truncate(s, w), w)), w, "{s:?} at {w}");
             }
         }
+    }
+
+    #[test]
+    fn visible_replaces_control_characters_one_for_one() {
+        assert_eq!(visible("a\x1b]52;c;eA==\x07b\tc\u{9b}d"), "a?]52;c;eA==?b?c?d");
+        assert_eq!(visible("plain ünï 文"), "plain ünï 文");
     }
 
     #[test]

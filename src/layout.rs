@@ -138,19 +138,20 @@ pub fn needs_kdl_cwd(path: &str) -> bool {
 
 /// Command and arguments of a pane that runs `cmd` and then stays in an interactive `shell`
 /// (D12), keyed on the shell's file name: `sh`, `bash`, `zsh`, `ksh`, `mksh`, `dash`, `fish` →
-/// `<shell> -ic "<cmd>; exec <shell>"`; `nu` → `<shell> -e "<cmd>"`; anything else →
-/// `sh -c "<cmd>; exec <shell>"`. `<shell>` inside the string is quoted with
-/// `paths::shell_quote` when it contains characters a shell would split or expand.
+/// `<shell> -ic "<cmd>⏎exec <shell>"`; `nu` → `<shell> -e "<cmd>"`; anything else →
+/// `sh -c "<cmd>⏎exec <shell>"`. A newline, not `;`, ends `<cmd>`: `cmd &`, a trailing
+/// `# comment`, a trailing newline or a heredoc stay valid. `<shell>` inside the string is
+/// quoted with `paths::shell_quote` when it contains characters a shell would split or expand.
 pub fn shell_pane(shell: &str, cmd: &str) -> (String, Vec<String>) {
     let shell = if shell.is_empty() { "sh" } else { shell };
     let safe = |b: u8| b.is_ascii_alphanumeric() || b"/._-+,:@".contains(&b);
     let exec = if shell.bytes().all(safe) { shell.to_string() } else { paths::shell_quote(shell) };
     match shell.rsplit('/').next().unwrap_or(shell) {
         "sh" | "bash" | "zsh" | "ksh" | "mksh" | "dash" | "fish" => {
-            (shell.to_string(), vec!["-ic".into(), format!("{cmd}; exec {exec}")])
+            (shell.to_string(), vec!["-ic".into(), format!("{cmd}\nexec {exec}")])
         }
         "nu" => (shell.to_string(), vec!["-e".into(), cmd.to_string()]),
-        _ => ("sh".into(), vec!["-c".into(), format!("{cmd}; exec {exec}")]),
+        _ => ("sh".into(), vec!["-c".into(), format!("{cmd}\nexec {exec}")]),
     }
 }
 
@@ -197,8 +198,7 @@ const COMPACT_TEMPLATE: &str = r#"    default_tab_template {
     }
 "#;
 
-/// A blank command is a plain shell: `<shell> -ic " ; exec <shell>"` would be a syntax error,
-/// where sesh just types an empty line.
+/// A blank command is a plain shell pane, where sesh just types an empty line.
 fn pane(shell: &str, cmd: &str) -> String {
     if cmd.trim().is_empty() {
         return "        pane\n".into();
@@ -301,7 +301,7 @@ mod tests {
     }
 
     fn runs(script: &str) -> Option<(String, Vec<String>)> {
-        Some((SHELL.into(), names(&["-ic", &format!("{script}; exec {SHELL}")])))
+        Some((SHELL.into(), names(&["-ic", &format!("{script}\nexec {SHELL}")])))
     }
 
     fn session(path: &str, startup: Option<&str>, windows: Vec<WindowSpec>) -> NewSession {
@@ -582,7 +582,7 @@ startup_script = "second definition"
         let path = "/srv/$HOME/${ZESH_UNSET_VAR}/~/a\\b \"c\"";
         let shell = "/opt/my $shells/zsh";
         let kdl = creation_plan(&session(path, Some("echo $HOME"), vec![]), shell, Template::None).unwrap();
-        let exec = "echo $HOME; exec '/opt/my $shells/zsh'";
+        let exec = "echo $HOME\nexec '/opt/my $shells/zsh'";
         assert_eq!(
             tabs(&kdl, Template::None),
             [Tab { name: None, cwd: path.into(), run: Some((shell.into(), names(&["-ic", exec]))) }]
@@ -602,27 +602,42 @@ startup_script = "second definition"
     #[test]
     fn shell_families() {
         for shell in ["/usr/bin/zsh", "bash", "/bin/sh", "/usr/bin/ksh", "mksh", "/usr/bin/dash", "/usr/bin/fish"] {
-            let want = (shell.to_string(), names(&["-ic", &format!("nvim .; exec {shell}")]));
+            let want = (shell.to_string(), names(&["-ic", &format!("nvim .\nexec {shell}")]));
             assert_eq!(shell_pane(shell, "nvim ."), want, "{shell}");
         }
         assert_eq!(shell_pane("/usr/bin/nu", "nvim ."), ("/usr/bin/nu".into(), names(&["-e", "nvim ."])));
         for shell in ["/usr/bin/xonsh", "elvish", "/usr/bin/pwsh", "/usr/bin/zsh5", "/usr/bin/nushell"] {
-            let want = ("sh".to_string(), names(&["-c", &format!("nvim .; exec {shell}")]));
+            let want = ("sh".to_string(), names(&["-c", &format!("nvim .\nexec {shell}")]));
             assert_eq!(shell_pane(shell, "nvim ."), want, "{shell}");
         }
-        assert_eq!(shell_pane("", "ls"), ("sh".into(), names(&["-ic", "ls; exec sh"])), "no shell: sh");
+        assert_eq!(shell_pane("", "ls"), ("sh".into(), names(&["-ic", "ls\nexec sh"])), "no shell: sh");
+    }
+
+    #[test]
+    fn exec_survives_commands_that_break_with_a_semicolon() {
+        // `false` is not a known shell, so the pane is `sh -c "<cmd>⏎exec /bin/false"`: exit
+        // status 1 proves that `exec` ran. With `; exec` these exit 2 (syntax) or 0 (exec lost).
+        for cmd in ["echo a &", "echo a # comment", "echo a\n", "cat <<EOF\na\nEOF"] {
+            let (prog, args) = shell_pane("/bin/false", cmd);
+            let out = std::process::Command::new(prog)
+                .args(&args)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(1), "{cmd:?}: {}", String::from_utf8_lossy(&out.stderr));
+        }
     }
 
     #[test]
     fn shell_path_with_space_is_quoted_inside_the_command() {
         let zsh = "/opt/my shells/zsh";
-        assert_eq!(shell_pane(zsh, "ls"), (zsh.into(), names(&["-ic", "ls; exec '/opt/my shells/zsh'"])));
+        assert_eq!(shell_pane(zsh, "ls"), (zsh.into(), names(&["-ic", "ls\nexec '/opt/my shells/zsh'"])));
         let fish = "/opt/it's/fish";
-        assert_eq!(shell_pane(fish, "ls"), (fish.into(), names(&["-ic", r"ls; exec '/opt/it'\''s/fish'"])));
-        assert_eq!(shell_pane("/opt/a b/xonsh", "ls"), ("sh".into(), names(&["-c", "ls; exec '/opt/a b/xonsh'"])));
+        assert_eq!(shell_pane(fish, "ls"), (fish.into(), names(&["-ic", "ls\nexec '/opt/it'\\''s/fish'"])));
+        assert_eq!(shell_pane("/opt/a b/xonsh", "ls"), ("sh".into(), names(&["-c", "ls\nexec '/opt/a b/xonsh'"])));
         assert_eq!(shell_pane("/opt/a b/nu", "ls"), ("/opt/a b/nu".into(), names(&["-e", "ls"])));
-        assert_eq!(shell_pane("/opt/~x/bash", "ls").1[1], "ls; exec '/opt/~x/bash'");
-        assert_eq!(shell_pane("/usr/local/bin/zsh-5.9", "ls").1[1], "ls; exec /usr/local/bin/zsh-5.9");
+        assert_eq!(shell_pane("/opt/~x/bash", "ls").1[1], "ls\nexec '/opt/~x/bash'");
+        assert_eq!(shell_pane("/usr/local/bin/zsh-5.9", "ls").1[1], "ls\nexec /usr/local/bin/zsh-5.9");
     }
 
     #[test]

@@ -1,33 +1,84 @@
 #!/usr/bin/env bash
 # Live-test harness for zesh: zellij runs inside a dedicated tmux server, with its own
-# sockets, cache (permissions, resurrection data), config and logs, so tests never see or
-# touch the user's real sessions.
+# sockets, cache (permissions, resurrection data), config, logs and zoxide database, so tests
+# never see or touch the user's real sessions, config or zoxide entries.
 #
-#   scripts/zt.sh start <session> [cols] [rows]   start zellij <session> in tmux
+#   scripts/zt.sh fixtures                        create test dirs, git repo, sesh.toml, zoxide db
+#   scripts/zt.sh start <session> [cols] [rows]   start zellij <session> in tmux (zesh on Alt s)
 #   scripts/zt.sh screen                          print the visible screen
 #   scripts/zt.sh keys <tmux-keys>...             send keys (tmux send-keys syntax)
 #   scripts/zt.sh wait <regex> [timeout_s]        wait until the screen matches <regex>
+#   scripts/zt.sh grant [timeout_s]               accept the permission prompt if it shows up
+#   scripts/zt.sh pipe <session> <payload>        zellij pipe --plugin zesh, stdin from /dev/null
 #   scripts/zt.sh zj <zellij-args>...             run the zellij CLI in the test environment
 #   scripts/zt.sh log [lines]                     tail the zellij log (plugin stderr)
 #   scripts/zt.sh stop <session>...               kill and delete sessions, stop tmux
+#
+# Environment: ZT (base dir), ZT_TMUX (tmux socket name), ZT_WASM (plugin file).
 set -euo pipefail
 
 # Short base path on purpose: unix socket paths are limited to 108 bytes.
 ZT="${ZT:-$HOME/.claude/tmp/zt}"
-export ZELLIJ_SOCKET_DIR="$ZT/sock" XDG_CACHE_HOME="$ZT/cache" ZELLIJ_CONFIG_DIR="$ZT/config" TMPDIR="$ZT/tmp"
-TM=(tmux -L zesh-test)
+export ZELLIJ_SOCKET_DIR="$ZT/sock" XDG_CACHE_HOME="$ZT/cache" ZELLIJ_CONFIG_DIR="$ZT/config" \
+  TMPDIR="$ZT/tmp" _ZO_DATA_DIR="$ZT/zoxide"
+ZT_WASM="${ZT_WASM:-$(cd "$(dirname "$0")/.." && pwd)/target/wasm32-wasip1/release/zesh.wasm}"
+TM=(tmux -L "${ZT_TMUX:-zesh-test}")
 LOG="$TMPDIR/zellij-$(id -u)/zellij-log/zellij.log"
+FIX="$ZT/fixtures"
+
+write_config() {
+  cat >"$ZELLIJ_CONFIG_DIR/config.kdl" <<KDL
+show_startup_tips false
+show_release_notes false
+plugins {
+    zesh location="file:$ZT_WASM" {
+        config "$FIX/sesh.toml"
+    }
+}
+keybinds {
+    shared_except "locked" {
+        bind "Alt s" { LaunchOrFocusPlugin "zesh" { floating true; move_to_focused_tab true; }; }
+    }
+}
+KDL
+}
 
 cmd="${1:-}"
 shift || true
 case "$cmd" in
+fixtures)
+  mkdir -p "$FIX" "$_ZO_DATA_DIR" "$ZT/work/alpha/src" "$ZT/work/beta" "$ZT/work/gamma/sub" "$ZT/work/space dir"
+  git -C "$ZT/work/alpha" init -q -b main 2>/dev/null || true
+  cat >"$FIX/sesh.toml" <<TOML
+blacklist = ["^scratch$"]
+
+[default_session]
+preview_command = "ls -1 {}"
+
+[[session]]
+name = "zt-config"
+path = "$ZT/work/beta"
+startup_command = "echo ZT-STARTUP-OK"
+windows = ["zt-git"]
+alias = "zc"
+
+[[window]]
+name = "zt-git"
+startup_script = "echo ZT-WINDOW-OK"
+
+[[wildcard]]
+pattern = "$ZT/work/gamma/**"
+startup_command = "echo ZT-WILDCARD-OK"
+TOML
+  for d in alpha alpha/src beta gamma/sub "space dir"; do zoxide add "$ZT/work/$d"; done
+  echo "fixtures in $ZT"
+  ;;
 start)
-  mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR"
-  [[ -f "$ZELLIJ_CONFIG_DIR/config.kdl" ]] ||
-    printf '%s\n' 'show_startup_tips false' 'show_release_notes false' >"$ZELLIJ_CONFIG_DIR/config.kdl"
+  mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR" "$_ZO_DATA_DIR"
+  write_config
   "${TM[@]}" new-session -d -s h -x "${2:-160}" -y "${3:-45}" \
     -e "ZELLIJ_SOCKET_DIR=$ZELLIJ_SOCKET_DIR" -e "XDG_CACHE_HOME=$XDG_CACHE_HOME" \
-    -e "ZELLIJ_CONFIG_DIR=$ZELLIJ_CONFIG_DIR" -e "TMPDIR=$TMPDIR" \
+    -e "ZELLIJ_CONFIG_DIR=$ZELLIJ_CONFIG_DIR" -e "TMPDIR=$TMPDIR" -e "_ZO_DATA_DIR=$_ZO_DATA_DIR" \
     zellij -s "$1"
   ;;
 screen) "${TM[@]}" capture-pane -p -t h ;;
@@ -43,6 +94,19 @@ wait)
     sleep 0.2
   done
   ;;
+grant)
+  end=$((SECONDS + ${1:-3}))
+  while ((SECONDS < end)); do
+    if "${TM[@]}" capture-pane -p -t h | grep -qiE 'allow\?|\(y/n\)'; then
+      "${TM[@]}" send-keys -t h y
+      echo "granted"
+      exit 0
+    fi
+    sleep 0.2
+  done
+  echo "no permission prompt"
+  ;;
+pipe) timeout 10 zellij -s "$1" pipe --plugin zesh -- "$2" </dev/null ;;
 zj) zellij "$@" ;;
 log) tail -n "${1:-40}" "$LOG" ;;
 stop)
@@ -53,7 +117,7 @@ stop)
   "${TM[@]}" kill-server >/dev/null 2>&1 || true
   ;;
 *)
-  echo "usage: scripts/zt.sh start|screen|keys|wait|zj|log|stop" >&2
+  echo "usage: scripts/zt.sh fixtures|start|screen|keys|wait|grant|pipe|zj|log|stop" >&2
   exit 2
   ;;
 esac

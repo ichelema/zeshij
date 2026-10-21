@@ -41,3 +41,10 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   `payload None` della CLI (`cli_client.rs:136-160`): adottati coda della pipe, rifiuto di
   `ctrl+x` sulla corrente, ordine degli effetti, timer attribuiti per durata, `/cache/paths`.
 - Scritti `paths.rs`, `config.rs`, `history.rs` e gli scheletri con i contratti dei 5 moduli.
+- F3.5: workflow `zesh-implementa` (agenti 6–10, worktree): naming, sources, layout, matcher,
+  ui implementati con i loro test, tutti PASS nei rispettivi branch.
+- F3.6: merge su `main` (`ad08047`), 205 test PASS. Integrati i dubbi degli agenti:
+  `ui::visible` per i nomi mostrati (controlli → `?`), separatore `⏎exec` al posto di `; exec`
+  (A3), messaggio distinto quando la sonda del path fallisce, firme reali in architettura.md §4,
+  V5 risolto (`$` → `$$`). Tolto `#![allow(dead_code)]`: resta solo su `naming::root_name`
+  (pipe `root`, F5).

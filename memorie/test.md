@@ -20,10 +20,8 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-21 | esperimento E6a | sonda: `switch_session_with_layout(…, Stringified("layout { cwd \"/tmp\" pane }"), None)` | PASS | shell in `/tmp` reale: il KDL non viene tradotto (P4 aggirato) |
 | 2026-10-21 | esperimento E6b | come E6a, con cwd API `…/memorie` | PASS | vince la cwd assoluta del KDL |
 | 2026-10-21 | esperimento E6c | KDL con `default_tab_template` (tab-bar, status-bar) + 2 tab + startup, poi `close_self()` | PASS | barre presenti, tab `code`/`git`, `E6C-OK`, cwd API ok; pannello sonda chiuso nella sessione di partenza |
-
-## 2026-10-21 — Test unitari di config, paths, naming (parte orchestratore), history
-
-- **Comando**: `cargo test -q` (nativo) e `cargo clippy -q --all-targets`.
-- **Esito**: PASS, 28 test (config 16, paths 6, naming 3, history 3); registro dei path
-  compreso; clippy senza warning. `cargo wasm` compila (1,05 MB, moduli non ancora usati).
-- **Note**: test portati da `configurator_test.go`, `home_test.go`, `wildcard_test.go` di sesh.
+| 2026-10-21 | unit test | `cargo test -q` + `cargo clippy -q --all-targets` (config, paths, naming parte orchestratore, history) | PASS | 28 test (config 16, paths 6, naming 3, history 3), portati da `configurator_test.go`, `home_test.go`, `wildcard_test.go`; clippy pulito |
+| 2026-10-21 | build WASM | `cargo wasm -q` con `app.rs` e `main.rs` (moduli A1–A5 ancora `todo!()`) | PASS | 2,75 MB (`regex`, `toml`, `fuzzy-matcher`) |
+| 2026-10-21 | unit test | merge dei branch A1–A5 in un worktree temporaneo, `cargo test -q` | PASS | 183 test, merge senza conflitti (commit `ad08047`) |
+| 2026-10-21 | unit test | `cargo test -q` + `cargo clippy -q --all-targets` con `app.rs`, `main.rs`, `ui::visible`, separatore `⏎exec` | PASS | 205 test (naming 18, sources 42, layout 17, matcher 55, ui 28, config 16, paths 6, history 3, app 20); clippy 0 warning senza `allow(dead_code)` globale |
+| 2026-10-21 | build WASM | `cargo wasm` con tutti i moduli | PASS | 0 warning, 2,93 MB (2 927 372 byte) |

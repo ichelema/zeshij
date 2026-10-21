@@ -5,22 +5,18 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 3.5 — workflow di implementazione (5 agenti in worktree, un modulo
-  ciascuno: naming, sources, layout, matcher, ui). In parallelo l'orchestratore scrive `app.rs`.
-- **Ultimo passo completato**: F2.2 (critica integrata: architettura.md §13, D15–D17) e
-  F3.1–F3.4 + F3.7 (config, paths, history, scheletri) committati.
-- **Prossimo passo**: alla fine del workflow, merge dei 5 branch (F3.6), poi `app.rs` (F3.8) e
-  `main.rs` (F3.9).
+- **Fase corrente**: Fase 4 — build WASM e test dal vivo con `scripts/zt.sh` (scenari S1–S14
+  di PLAN.md), risultati in `memorie/test.md`.
+- **Ultimo passo completato**: F3.5–F3.9: 5 moduli uniti su `main` (`ad08047`), `app.rs` e
+  `main.rs` committati, 205 test PASS, clippy pulito.
+- **Prossimo passo**: `cargo wasm`, poi `scripts/zt.sh fixtures` → `start zt-a` → `Alt s` →
+  `grant` → scenari. Controllare che `/cache/history` e `/cache/paths` vengano scritti e che
+  `zoxide add` arrivi dopo `close_self`.
 - **Bloccanti**: nessuno.
 
-### Workflow in corso
-- Workflow `zesh-implementa` (F3.5), run `wf_cef944b2-6f8`, script
-  `~/.claude/projects/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/workflows/scripts/zesh-implementa-wf_cef944b2-6f8.js`
-  (resume solo nella stessa sessione). Gli agenti usano `CARGO_TARGET_DIR` = `target/` del
-  repository principale. Se la sessione cade: `git branch -a` e `git worktree list`
-  mostrano i branch degli agenti; un modulo è fatto se il suo branch ha un commit e
-  `cargo test -q <modulo>::` passa. Rilancia solo gli agenti dei moduli mancanti (contano nel
-  budget).
+### Note
+- I worktree e i branch `worktree-wf_cef944b2-6f8-1…5` sono uniti su `main`: si possono
+  rimuovere (`git worktree remove`, `git branch -d`).
 - Sorgente Zellij v0.45.1 (sola lettura) nella scratchpad della sessione:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/scratchpad/src/zellij`
   (in una nuova sessione la scratchpad cambia: riclona con
@@ -37,7 +33,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **10**. Previsti (D14): 3 in
 | 3 | F1 | zellij-api (deep-reasoner) | Mappa API Zellij 0.45.1 + esperimenti CLI → `reference/zellij-api.md` | fatto |
 | 4 | F1 | prior-art (deep-reasoner) | Progetti simili + harness test → `reference/prior-art.md` | fatto |
 | 5 | F2.2 | critica (deep-reasoner) | Critica avversaria di architettura.md | fatto: 3 alta, 5 media, 8 bassa → §13 |
-| 6–10 | F3.5 | A1 naming, A2 sources, A3 layout, A4 matcher, A5 ui (subagente del workflow, worktree) | Implementazione dei 5 moduli | in corso |
+| 6–10 | F3.5 | A1 naming, A2 sources, A3 layout, A4 matcher, A5 ui (subagente del workflow, worktree) | Implementazione dei 5 moduli | fatto: 5/5 PASS, uniti in `ad08047` |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).

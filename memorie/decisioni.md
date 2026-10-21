@@ -135,11 +135,15 @@ alternative scartate, conseguenze.
   non ci sono startup command né finestre e il path non inizia con `/host`, `/data`, `/cache` o
   `/tmp` (confronto per componenti, come `translate_plugin_path`). Negli altri casi genera il KDL
   di architettura.md §8 (cwd nel KDL, template delle barre, una tab per finestra).
-- **Shell**: `ModeInfo.shell`, poi `$SHELL`, poi `sh`. Per sh/bash/zsh/ksh/dash/fish il comando è
-  `<shell> -ic "<cmd>; exec <shell>"`: carica alias e funzioni dell'utente come il `send-keys` di
-  sesh. Per le altre shell (nushell, xonsh, …) `sh -c "<cmd>; exec <shell>"`.
+- **Shell**: `ModeInfo.shell`, poi `$SHELL`, poi `sh`. Per sh/bash/zsh/ksh/mksh/dash/fish il
+  comando è `<shell> -ic "<cmd>⏎exec <shell>"`: carica alias e funzioni dell'utente come il
+  `send-keys` di sesh. Per nushell `nu -e "<cmd>"`; per le altre shell (xonsh, …)
+  `sh -c "<cmd>⏎exec <shell>"`.
+- **Aggiornamento F3.6**: il separatore è un a capo e non `; ` (con `;` si rompono `cmd &`, un
+  `# commento` finale, un a capo finale e gli heredoc). Il parser KDL passa `cwd` e `command` a
+  `shellexpand`: `layout.rs` scrive `$` come `$$`, quindi i path con `$` funzionano (V5 risolto).
 - **Limite**: le sessioni con startup command o finestre non hanno gli swap layout del
-  `default_layout`; i path con `$` o `~` vengono espansi dal parser KDL (V5).
+  `default_layout`.
 
 ## D13 — Lettura di sesh.toml
 

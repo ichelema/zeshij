@@ -42,7 +42,7 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 | V2 | nome vuoto, `.`, `..` o troppo lungo per il socket → il client esce da Zellij | validazione e troncamento obbligatori, budget calcolato dalla cartella socket | `zellij-api.md` §11 |
 | V3 | switch verso la sessione corrente = errore (CLI: panic) | il connect verso la sessione corrente non chiama l'API | `lib.rs:1654` |
 | V4 | la cwd passata alle API viene tradotta se inizia con `/host`, `/data`, `/cache`, `/tmp` | la cwd va scritta **dentro** il KDL (`layout { cwd "…" }`) | P4, E6a/E6b |
-| V5 | il parser KDL espande `~` e `$VAR` nei `cwd` | path con `$` vengono alterati (limite documentato) | `zellij-api.md` §12 |
+| V5 | il parser KDL passa `cwd` e `command` a `shellexpand` (`~` iniziale, `$VAR`) | `layout.rs` scrive `$` come `$$` (un `$` letterale per `shellexpand`); i path generati sono assoluti, quindi il `~` iniziale non capita | `zellij-api.md` §12, test `paths_and_shells_survive_the_parser` |
 | V6 | il WASI eredita tutto l'ambiente del server (anche segreti) | mai registrare l'ambiente; leggere solo `HOME`, `SHELL`, `XDG_*`, `ZELLIJ_*`, `TMPDIR` | P7 |
 | V7 | il plugin vede solo `/host`, `/data`, `/cache`, `/tmp` | file dell'host (sesh.toml, directory) via `run_command` | `zellij-api.md` §7 |
 | V8 | `/cache` è persistente e comune a tutte le sessioni dello stesso URL | storico per `last` in `/cache/history` | D8 |
@@ -79,8 +79,9 @@ flowchart LR
 
 ## 4. Moduli e API
 
-Firme indicative: gli agenti di implementazione possono aggiungere funzioni private, non cambiare
-le pubbliche senza motivarlo.
+Firme reali dopo il merge di F3.6 (prima erano indicative). `Env<'a>` =
+`&'a dyn Fn(&str) -> Option<String>` (`paths.rs`). I doc comment nel codice sono il contratto
+completo; qui c'è la mappa.
 
 ### `paths.rs` (orchestratore)
 
@@ -107,51 +108,70 @@ le pubbliche senza motivarlo.
 
 - `probe_argv(path) -> Vec<String>`: `["sh","-c",PROBE_SCRIPT,"sh",path]`; lo script fa
   `cd -- "$1"`, stampa `pwd -P`, poi `git rev-parse --show-toplevel` e `git worktree list --porcelain`
-  separati da `\x1e`. Exit ≠ 0 = la directory non esiste.
+  separati da `\x1e`. Exit `NOT_A_DIRECTORY_EXIT` (3) = la directory non esiste; altri exit ≠ 0
+  = sonda fallita.
 - `parse_probe(stdout) -> Option<PathProbe { resolved, toplevel: Option<String>, porcelain }>`.
+- `NamingOptions::new(&Config, home)`.
 - `determine_git_root_path(porcelain) -> Option<String>` (sesh `namer/git.go:12-42`).
-- `session_name(&PathProbe, &NamingOptions) -> Result<String, String>` = sesh `Name()`;
-  `root_name(&PathProbe, &NamingOptions)` = sesh `RootName()`.
-- `convert_to_valid_name`, `last_n_components`, `apply_substitutions` (porting 1:1).
+- `session_name(&PathProbe, &NamingOptions) -> Result<String, String>` = sesh `Name()` senza il
+  bug #388; `root_name(&PathProbe, &NamingOptions)` = sesh `RootName()` (usata dalla pipe `root`).
+- `convert_to_valid_name`, `last_n_components`, `apply_substitutions(path, home, rules)` (porting 1:1).
 - `zellij_session_name(raw, separator, budget) -> Result<String, String>`: §7.
-- `name_budget(env: &dyn Fn(&str) -> Option<String>) -> usize`: §7.
+- `name_budget(Env) -> usize`: §7.
 
 ### `sources.rs` (agente)
 
-- `Source { Zellij, Dead, Config, Zoxide }`; `SessionData { name, connected_clients, is_current,
-  tabs: Vec<String>, creation_secs }`; `ZoxideItem { score, path }`.
-- `Entry { source, name, path: Option<String>, score, alias, icon, attached, is_current, tabs,
-  config_index: Option<usize>, dead_age_secs: Option<u64>, group }` + `key()` = `"<src>:<name>"`.
+- `Source { Zellij, Dead, Config, Zoxide }` + `tag()`; `SessionData { name, is_current,
+  tabs: Vec<String>, age_secs }` (`age_secs` = `SessionInfo.creation_time`, un'età);
+  `DeadSession { name, age_secs }`; `ZoxideItem { score, path }`.
+- `Entry { source, name, path: Option<String>, score, alias, alias_auto_connect, icon,
+  is_current, tabs, config_index: Option<usize>, dead_age_secs: Option<u64>, group }` + `key()` =
+  `"<tag>:<name>"`. `alias_auto_connect` vale anche senza alias: chi lo usa controlla l'alias.
+- `ListInput { config, blacklist, home, env, sources, live, dead, zoxide, history, paths,
+  hide_attached, hide_duplicates, separator, name_budget }`.
 - `parse_zoxide(stdout) -> Vec<ZoxideItem>` (score opzionale come sesh `zoxide/list.go`).
 - `build_entries(&ListInput) -> Vec<Entry>`: sorgenti → gruppi `sort_order` (score zoxide
   prestato per path) → blacklist (regex sul nome) → hide-attached → dedup (§12 per i livelli).
+  Con `[[session]]` ripetute vince la prima; `group` può saltare indici.
 - `wildcard_matches(pattern_expanded, path) -> bool` (sesh `config_wildcard.go:63-77`: `/**` finale
-  = prefisso con almeno un carattere dopo; altrimenti `path.Match`); `find_wildcard`.
-- `resolve_icon(&Entry, &Config) -> Option<String>` (precedenza nome > path > prima wildcard).
+  = prefisso con almeno un carattere dopo; altrimenti `path.Match`);
+  `find_wildcard(&Config, path, home, Env)`.
+- `resolve_icon(&ListInput, &Entry) -> Option<String>` (precedenza nome > path > prima wildcard).
 
 ### `layout.rs` (agente)
 
-- `startup_command(&Config, StartupQuery) -> Option<String>`: precedenze di sesh
-  (`--command` > `[[session]]` per nome > `[[wildcard]]` per path, con disable > `[default_session]`
-  salvo disable); `{}` → path.
-- `windows(&Config, names, session_path, home, env) -> Result<Vec<WindowSpec>, String>`.
-- `creation_plan(&NewSession, shell, Template) -> Option<String>`: `None` = basta la cwd, `Some(kdl)`
-  = layout generato (§8); `kdl_string(s) -> String` (escape).
+- `resolve(&Config, Option<&SessionConfig>, Option<&WildcardConfig>, path) -> Resolved { startup,
+  windows, preview }`: `applyFallbacks` di sesh (`[[session]]` > `[[wildcard]]` >
+  `[default_session]`, con i `disable_*`); `{}` → path nello startup; preview di default `ls {}`.
+  L'argomento `command` della pipe vince su `startup` e lo applica `app.rs`.
+- `window_specs(&Config, names, session_path, home, Env) -> Result<Vec<WindowSpec { name, path,
+  script }>, String>`.
+- `NewSession { name, path, startup: Option<String>, windows }`;
+  `creation_plan(&NewSession, shell, Template) -> Option<String>`: `None` = basta la cwd,
+  `Some(kdl)` = layout generato (§8).
+- `needs_kdl_cwd(path)`, `shell_pane(shell, cmd) -> (String, Vec<String>)`, `kdl_string(s)` (escape).
 - Test con il parser reale `zellij_utils::input::layout::Layout::from_kdl` (dev-dependency).
 
 ### `matcher.rs` (agente)
 
-- `filter(items: &[MatchItem], query, &FilterOptions) -> FilterResult { mode, matches }` con
-  `MatchItem { name, alias }`, `Match { index, score, positions }`, modi `Normal`, `Alias`, `Index`.
+- `filter(&[Candidate { name, alias }], &[AliasDef { alias, target, auto_connect }], raw,
+  &FilterOptions { alias_prefix, separator_aware }) -> Vec<Hit { row: Row::{Item(i), Alias(i)},
+  positions, chip_len }>`; `mode(raw, opts) -> (Mode::{Normal, Alias, Index}, query)`;
+  `exact_alias(aliases, raw, opts) -> Option<&AliasDef>`. `app.rs` passa solo alias non vuoti.
 - Regole di sesh `tui.go:819-937`: alias esatto = unica riga; sigillo alias (default `/`); `#`
-  = index mode; `separator_aware`; ranking: score decrescente, a parità ordine di lista.
-- Motore: `fuzzy_matcher::skim::SkimMatcherV2` (come il session-manager).
+  = index mode; `separator_aware`; ranking: punteggio skim decrescente, poi meno caratteri non
+  abbinati (al massimo 5 contano), poi ordine di lista.
+- Motore: `fuzzy_matcher::skim::SkimMatcherV2` (come il session-manager), un matcher nuovo per
+  candidato: con la cache condivisa i punteggi cambiano e `use_cache(false)` va in panic (0.3.7).
 
 ### `ui.rs` (agente)
 
-Helper puri di formattazione: `display_width`, `truncate_ansi`, `pad_to`, `windows_text`
-(elisione `+N`), `highlight`, `icon_cell`, `ansi_color_code`, `preview_split`, `confirm_box`,
-`clip_lines`. Il layout complessivo della schermata lo compone `app.rs`.
+Helper puri di formattazione, consapevoli delle sequenze ANSI: `display_width`, `truncate`,
+`pad`, `visible` (controlli → `?`, uno a uno: per nomi, path, tab e messaggi), `sanitize` (tiene
+solo le SGR: per l'output della preview), `clip_lines`, `highlight`, `windows_text` (elisione
+`+N`), `icon_width`, `icon_cell`, `alias_chip`, `preview_split`, `border_char`, `confirm_box`
+(altezza variabile: `app.rs` la scrive solo sulle righe del pannello). Il layout complessivo della
+schermata lo compone `app.rs`.
 
 ### `history.rs` (orchestratore)
 
@@ -170,11 +190,11 @@ Helper puri di formattazione: `display_width`, `truncate_ansi`, `pad_to`, `windo
 | `Switch { name }` | `switch_session(Some(name))` |
 | `Create { name, cwd, kdl: None }` | `switch_session_with_cwd(Some(name), Some(cwd))` |
 | `Create { name, cwd, kdl: Some(kdl) }` | `switch_session_with_layout(Some(name), Stringified(kdl), Some(cwd))` |
-| `Kill { name }` / `DeleteDead { name }` | `kill_sessions` / `delete_dead_session` → `App::on_remove_result` |
+| `Kill { name }` / `DeleteDead { name }` | `kill_sessions` / `delete_dead_session` → `App::on_removed` |
 | `RecordHistory { left }` / `RecordPath { name, path }` | `history::record` / `history::record_path` |
 | `SetTimeout(f64)` | `set_timeout` |
-| `CliBlock { pipe_id }` | `block_cli_pipe_input` |
-| `CliOutput { pipe_id, text }` / `CliUnblock { pipe_id }` | `cli_pipe_output` / `unblock_cli_pipe_input` |
+| `CliBlock(pipe_id)` | `block_cli_pipe_input` |
+| `CliOutput { pipe_id, text }` / `CliUnblock(pipe_id)` | `cli_pipe_output` / `unblock_cli_pipe_input` |
 | `RenamePane` | `rename_plugin_pane(own id, "zesh")` |
 | `Close` | `close_self()` |
 
@@ -328,18 +348,20 @@ layout {
         pane size=2 borderless=true { plugin location="zellij:status-bar" }
     }
     tab focus=true {
-        pane command="<shell>" { args "-ic" "<startup>; exec <shell>"; close_on_exit true; }
+        pane command="<shell>" { args "-ic" "<startup>\nexec <shell>"; close_on_exit true; }
     }
     tab name="<window>" cwd="<path window>" {
-        pane command="<shell>" { args "-ic" "<startup_script>; exec <shell>"; close_on_exit true; }
+        pane command="<shell>" { args "-ic" "<startup_script>\nexec <shell>"; close_on_exit true; }
     }
 }
 ```
 
-- `<shell>`: `ModeInfo.shell`, poi `$SHELL`, poi `sh`. `-ic` per sh/bash/zsh/ksh/dash/fish
-  (alias e funzioni della shell utente disponibili, come con `send-keys`); altre shell:
-  `sh -c "<cmd>; exec <shell>"`.
-- Escape KDL di ogni stringa (`\`, `"`, controlli). Path con `$` non supportati (V5).
+- `<shell>`: `ModeInfo.shell`, poi `$SHELL`, poi `sh`. `-ic` per sh/bash/zsh/ksh/mksh/dash/fish
+  (alias e funzioni della shell utente disponibili, come con `send-keys`); `nu -e "<cmd>"`; altre
+  shell: `sh -c "<cmd>\nexec <shell>"`. Un a capo, non `;`, chiude `<cmd>`: `cmd &`, un
+  `# commento` finale, un a capo finale e gli heredoc restano validi (test
+  `exec_survives_commands_that_break_with_a_semicolon`). Uno startup vuoto dà un `pane` semplice.
+- Escape KDL di ogni stringa (`\`, `"`, controlli); `$` → `$$` in `cwd` e `command` (V5).
 - Limite: i layout generati non hanno gli swap layout di quello di default.
 
 ## 9. Picker

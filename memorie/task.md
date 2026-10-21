@@ -20,4 +20,7 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F3.3 | `src/config.rs` | FATTO | 16 test portati da sesh | D13 |
 | F3.4 | Scheletri naming, sources, layout, matcher, ui | FATTO | contratti nei doc comment | architettura.md §4 |
 | F3.7 | `src/history.rs` (storico, `/cache/paths`) | FATTO | 3 test | D8, D17 |
-| F3.5 | Workflow di implementazione (5 agenti) | IN CORSO | — | RIPRESA.md |
+| F3.5 | Workflow di implementazione (5 agenti) | FATTO | 5/5 PASS nei worktree | RIPRESA.md |
+| F3.6 | Merge dei 5 branch, test completi, dubbi degli agenti | FATTO | 205 test, clippy pulito | test.md, D12 |
+| F3.8 | `src/app.rs` (macchina a stati, 20 test) | FATTO | ordine degli effetti D15, timer D16 | architettura.md §5 |
+| F3.9 | `src/main.rs` (guscio) | FATTO | coda di effetti con risposte sincrone | D9 |
