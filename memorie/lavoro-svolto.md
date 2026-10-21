@@ -20,3 +20,8 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Letti in prima persona i file centrali di sesh: `connector/*` (catena di strategie),
   `namer/*` (sostituzioni → git → directory, poi `.`/`:`/spazi → `_`), `startup/*`
   (finestre prima, poi startup command: config → wildcard → default).
+- L'utente ha installato `rust-wasm` e `tmux`: build WASM ok, harness `scripts/zt.sh` provato.
+- Plugin sonda usa e getta (scratchpad `probe/`) ed esperimenti E1–E5 con client reale:
+  scelta la creazione di sessione via layout KDL generato (D7); trovati P4–P9.
+- Incidente: la sonda ha stampato l'intero ambiente (con una chiave API) nei log; rimozione dei
+  log in coda per l'approvazione dell'utente; sonda corretta (P7).

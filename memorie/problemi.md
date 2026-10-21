@@ -34,3 +34,60 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Workaround**: leggere lo schermo con `tmux capture-pane` (`scripts/zt.sh screen`).
 - **Nota**: `scripts/zt.sh wait` deve cercare un testo del contenuto, non del titolo del
   pannello: il titolo contiene il path del .wasm (quindi anche "zesh").
+
+## P4 — La cwd passata alle API viene tradotta nella sandbox (APERTO, workaround da provare)
+
+- **Sintomo**: esperimento E3, `switch_session_with_cwd(Some("zesh-test-p3"), Some("/tmp"))`:
+  la shell parte in `~/.claude/tmp/zt/tmp/zellij-1001` invece che in `/tmp`.
+- **Causa**: `translate_plugin_path` (`zellij-server/src/plugins/zellij_exports.rs:142`) traduce
+  i path che iniziano con `/host`, `/data`, `/cache`, `/tmp` e i path relativi nelle cartelle
+  della sandbox del plugin; gli altri path assoluti passano invariati. Se `cwd` è `None`, il
+  server usa la cwd del plugin (`zellij_exports.rs:2980`).
+- **Rischio**: progetti reali sotto `/data/…`, `/tmp/…`, `/host/…`, `/cache/…` finirebbero nella
+  cartella sbagliata.
+- **Workaround da provare (E6)**: mettere la cwd assoluta dentro il layout KDL generato
+  (`layout { cwd "…" … }`): il KDL non passa da `translate_plugin_path`. In E2 la tab con
+  `cwd="/tmp"` nel KDL è partita davvero in `/tmp`.
+
+## P5 — CLI zellij da `run_command`: cwd ignorata e `write-chars` senza effetto (AGGIRATO)
+
+- **Sintomo**: esperimento E4: `zellij attach --create-background NOME options --default-cwd P`
+  crea la sessione ma la shell parte nella cartella temporanea del server; poi
+  `zellij -s NOME action write-chars "…"` (sessione senza client) non scrive niente.
+- **Workaround**: non usare la CLI per creare sessioni; usare
+  `switch_session_with_layout` con layout generato (decisioni.md D7).
+
+## P6 — `zellij pipe` dalla CLI non termina (APERTO)
+
+- **Sintomo**: `zellij -s S pipe --plugin file:… --name N -- payload` resta bloccato (rc 124
+  dopo `timeout 15`), anche se il plugin riceve il messaggio e chiama
+  `unblock_cli_pipe_input(id)` con l'id preso da `PipeSource::Cli(id)`.
+- **Da verificare**: argomento corretto di `unblock_cli_pipe_input` (nome della pipe o id?) e
+  semantica di `cli_pipe_output`. Serve per i comandi CLI di zesh (`list`, `connect`, `last`).
+
+## P7 — Il modulo WASI riceve tutto l'ambiente del server, segreti compresi (MITIGATO)
+
+- **Fatto**: `std::env::vars()` dentro il plugin restituisce tutte le variabili del server
+  Zellij (`HOME`, `SHELL`, `XDG_*`, `ZELLIJ_SESSION_NAME`, … e anche chiavi API).
+- **Incidente**: la sonda ha stampato l'intero ambiente nel pannello e nel log: una chiave API
+  dell'utente è finita in log locali e nell'output della sessione. La rimozione dei log è in
+  coda per l'approvazione dell'utente (guardia "Blast Radius"); la sonda ora stampa solo
+  `HOME`, `SHELL`, `ZELLIJ_SESSION_NAME`, `XDG_CONFIG_HOME`. Consigliato all'utente di ruotare
+  la chiave.
+- **Regola per zesh**: mai registrare o mostrare l'ambiente; leggere solo le variabili che
+  servono (`HOME`, `XDG_CONFIG_HOME`, `SHELL`).
+
+## P8 — Se il render supera le righe del pannello, il contenuto scorre (REGOLA)
+
+- **Sintomo**: la sonda stampava una riga lunghissima: il pannello ha fatto scorrere l'output
+  e la prima riga (`PROBE READY`) è sparita.
+- **Regola per zesh**: `render(rows, cols)` non stampa mai più di `rows` righe e tronca ogni
+  riga a `cols` colonne (larghezza Unicode).
+
+## P9 — Nomi di sessione con `/` scartati in silenzio (REGOLA)
+
+- **Fatto**: `switch_session` con un nome che contiene `/` registra solo
+  `log::error!("Session names cannot contain '/'")` e non cambia sessione
+  (`zellij_exports.rs:2971`).
+- **Conseguenza**: i nomi in stile sesh (`repo/subdir`, `dir_length > 1`) vanno convertiti
+  prima di creare o cercare una sessione Zellij.

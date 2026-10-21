@@ -9,7 +9,8 @@
 - **Ultimo passo completato**: Fase 0 (setup, memorie, clone di sesh, git init).
 - **Prossimo passo**: leggere le 4 reference prodotte dal workflow, controllarle a campione,
   poi Fase 2 (architettura e piano dettagliato).
-- **Bloccanti**: P1 (`rust-wasm` da installare, a cura dell'utente) blocca solo la Fase 4.
+- **Bloccanti**: nessuno. `rust-wasm` e `tmux` installati dall'utente; harness dal vivo
+  `scripts/zt.sh` provato (smoke test PASS).
 
 ### Workflow in corso
 - Run `wf_00216d46-253` (zesh-analisi), avviato il 2026-10-21. Script:
@@ -58,8 +59,13 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 
 ## Ambiente
 
-- Rust 1.99.1 dal pacchetto Arch `rust` (senza rustup). Target WASI dal pacchetto `rust-wasm`.
-- zellij 0.45.1, zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise, python 3.13 (mise).
+- Rust 1.99.1 dal pacchetto Arch `rust` (senza rustup); target `wasm32-wasip1` dal pacchetto
+  `rust-wasm` (installato). Build: `cargo wasm` → `target/wasm32-wasip1/release/zesh.wasm`.
+  Test unitari: `cargo test` (nativo).
+- zellij 0.45.1, tmux 3.8, zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise,
+  python 3.13 (mise).
 - `sudo` chiede la password: le installazioni di sistema le fa l'utente.
-- Nessun display grafico: test dal vivo con `tmux` (se installato) o harness Python.
+- Nessun display grafico: test dal vivo con `scripts/zt.sh` (zellij in tmux, ambiente isolato
+  sotto `~/.claude/tmp/zt`). Lo schermo dei plugin si legge solo con `scripts/zt.sh screen`
+  (`dump-screen` è vuoto sui pannelli plugin, problemi.md P3).
 - La sessione Zellij `main` dell'utente esiste (EXITED): non toccarla.

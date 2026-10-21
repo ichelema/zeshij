@@ -57,3 +57,19 @@ alternative scartate, conseguenze.
   (`zellij-utils/src/consts.rs:329`); la scratchpad della sessione è troppo lunga.
 - **Alternative scartate**: zellij-mcp-server (D4); sessioni in background (nessun client);
   pexpect+pyte (emulazione parziale del terminale).
+
+## D7 — Creazione di una nuova sessione: layout KDL generato
+
+- **Decisione**: le sessioni nuove nascono con
+  `switch_session_with_layout(Some(nome), LayoutInfo::Stringified(kdl), cwd)`. Il KDL contiene
+  le tab (window di sesh) e lo startup command come
+  `pane command="$SHELL" { args "-ic" "<cmd>; exec $SHELL" }`.
+- **Prove**: esperimento E2 (test.md): sessione creata, client spostato, cwd applicata, tab
+  `main` e `second` create, startup command eseguito, shell interattiva dopo il comando.
+- **Alternative scartate**: `switch_session_with_cwd` + comandi digitati dopo (nessuna API per
+  scrivere in un'altra sessione); CLI `attach --create-background` + `write-chars` (P5).
+- **Aperti per la Fase 2**: tab-bar e status-bar (il KDL generato non le include: va aggiunto
+  un `default_tab_template` o va usato il layout di default dell'utente); cwd dentro il KDL per
+  evitare P4; shell senza `-i -c` (nushell).
+- **Corollario**: chiamare `close_self()` prima di cambiare sessione. In E5 la sessione
+  resuscitata conteneva il pannello floating del plugin aperto al momento del kill.
