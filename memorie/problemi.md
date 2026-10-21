@@ -58,13 +58,19 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Workaround**: non usare la CLI per creare sessioni; usare
   `switch_session_with_layout` con layout generato (decisioni.md D7).
 
-## P6 — `zellij pipe` dalla CLI non termina (APERTO)
+## P6 — `zellij pipe` dalla CLI non termina (RISOLTO: era lo stdin)
 
-- **Sintomo**: `zellij -s S pipe --plugin file:… --name N -- payload` resta bloccato (rc 124
-  dopo `timeout 15`), anche se il plugin riceve il messaggio e chiama
-  `unblock_cli_pipe_input(id)` con l'id preso da `PipeSource::Cli(id)`.
-- **Da verificare**: argomento corretto di `unblock_cli_pipe_input` (nome della pipe o id?) e
-  semantica di `cli_pipe_output`. Serve per i comandi CLI di zesh (`list`, `connect`, `last`).
+- **Sintomo**: `zellij -s S pipe --plugin file:… --name N -- payload` restava bloccato (rc 124
+  dopo `timeout 15`), anche se il plugin riceveva il messaggio e chiamava
+  `unblock_cli_pipe_input(id)` con l'id di `PipeSource::Cli(id)` (uso corretto).
+- **Causa** (`zellij-client/src/cli_client.rs:136-176`): se lo stdin NON è un terminale, dopo
+  l'unblock la CLI legge altre righe dallo stdin; lo stdin dell'ambiente agente è una pipe che
+  resta aperta, quindi `read_line` aspetta per sempre. Con uno stdin terminale la CLI esce
+  subito dopo l'unblock (`process::exit(0)`).
+- **Soluzione**: negli script usare `zellij pipe … -- payload < /dev/null`: a EOF la CLI manda
+  un ultimo messaggio con `payload = None` ed esce.
+- **Regola per zesh**: `pipe()` ignora i messaggi CLI con `payload` `None` (ma li sblocca), e
+  chiama sempre `unblock_cli_pipe_input` dopo aver gestito un messaggio CLI.
 
 ## P7 — Il modulo WASI riceve tutto l'ambiente del server, segreti compresi (MITIGATO)
 
