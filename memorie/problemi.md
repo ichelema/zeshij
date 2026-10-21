@@ -74,6 +74,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 
 ## P7 — Il modulo WASI riceve tutto l'ambiente del server, segreti compresi (MITIGATO)
 
+- **Causa radice**: `WasiCtxBuilder::inherit_env()` in `plugin_loader.rs:446`.
 - **Fatto**: `std::env::vars()` dentro il plugin restituisce tutte le variabili del server
   Zellij (`HOME`, `SHELL`, `XDG_*`, `ZELLIJ_SESSION_NAME`, … e anche chiavi API).
 - **Incidente**: la sonda ha stampato l'intero ambiente nel pannello e nel log: una chiave API

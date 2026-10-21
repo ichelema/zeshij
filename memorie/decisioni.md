@@ -77,3 +77,17 @@ alternative scartate, conseguenze.
   (default, compact, file dell'utente).
 - **Corollario**: chiamare `close_self()` prima di cambiare sessione. In E5 la sessione
   resuscitata conteneva il pannello floating del plugin aperto al momento del kill.
+
+## D8 — Storico delle sessioni (per `last`) in `/cache`
+
+- **Fatti** (sorgente v0.45.1): il WASI monta sempre `/host`, `/data`, `/cache`, `/tmp`, senza
+  permessi (`zellij-server/src/plugins/plugin_loader.rs:420-447`).
+  `/data` = `~/.cache/zellij/<uuid sessione>/<url plugin>/<plugin_id>-<client_id>`: una sola
+  istanza e una sola sessione, rimossa allo scaricamento del plugin
+  (`wasm_bridge.rs:125-129`, `wasm_bridge.rs:546`); la doc dice "condivisa", il codice no.
+  `/cache` = `~/.cache/zellij/<url plugin>/plugin_cache`: persistente, comune a tutte le
+  sessioni e istanze con lo stesso URL, mai rimossa (`wasm_bridge.rs:130-134`).
+- **Decisione**: lo storico delle sessioni visitate sta in `/cache/history` (lettura e scrittura
+  con `std::fs`, nessun permesso aggiuntivo).
+- **Limite**: lo storico è legato all'URL del plugin: due URL diversi (path diverso, alias)
+  hanno storici separati. `last` vede solo i cambi di sessione fatti con zesh.
