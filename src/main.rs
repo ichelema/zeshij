@@ -1,3 +1,14 @@
+// ponytail: skeleton phase, remove in F3.9 once app.rs uses every module.
+#![allow(dead_code)]
+
+mod config;
+mod layout;
+mod matcher;
+mod naming;
+mod paths;
+mod sources;
+mod ui;
+
 use std::collections::BTreeMap;
 use zellij_tile::prelude::*;
 

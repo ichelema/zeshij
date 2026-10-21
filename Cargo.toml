@@ -11,6 +11,11 @@ serde = { version = "1", features = ["derive"] }
 toml = "1.1"
 fuzzy-matcher = { version = "0.3.7", default-features = false }
 unicode-width = "0.2"
+regex = "1"
+
+[dev-dependencies]
+# The real Zellij KDL layout parser, to validate generated layouts in native tests.
+zellij-utils = "=0.45.1"
 
 [profile.release]
 lto = true
