@@ -5,14 +5,17 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 4 — build WASM e test dal vivo con `scripts/zt.sh` (scenari S1–S14
-  di PLAN.md), risultati in `memorie/test.md`.
-- **Ultimo passo completato**: F3.5–F3.9: 5 moduli uniti su `main` (`ad08047`), `app.rs` e
-  `main.rs` committati, 205 test PASS, clippy pulito.
-- **Prossimo passo**: `cargo wasm`, poi `scripts/zt.sh fixtures` → `start zt-a` → `Alt s` →
-  `grant` → scenari. Controllare che `/cache/history` e `/cache/paths` vengano scritti e che
-  `zoxide add` arrivi dopo `close_self`.
+- **Fase corrente**: Fase 5 — pipe `list` (F5.1) e `root` (F5.2); poi Fase 6 (review con 3
+  agenti), poi eventuale F5.3–F5.4, poi Fase 7 (README e report).
+- **Ultimo passo completato**: Fase 4: scenari S1–S14 dal vivo, tutti PASS salvo S8b (limite
+  P11); correzioni D18; problemi P10–P14. 207 test PASS.
+- **Prossimo passo**: F5.1/F5.2 in `app.rs` (comandi della pipe accanto a `connect` e `last`),
+  test unitari, prova dal vivo con `scripts/zt.sh pipe <sessione> list`.
 - **Bloccanti**: nessuno.
+- **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
+  `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
+  `cargo wasm` serve una sessione nuova (o `start-or-reload-plugin`). Un `Escape` per comando
+  (P14).
 
 ### Note
 - I worktree e i branch `worktree-wf_cef944b2-6f8-1…5` sono uniti su `main`: si possono

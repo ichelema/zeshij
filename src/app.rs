@@ -365,10 +365,9 @@ impl App {
             BareKey::Char('u') if ctrl => self.move_cursor(-half),
             BareKey::Char('d') if ctrl => self.move_cursor(half),
             BareKey::Char('x') if ctrl => self.ask_remove(),
-            BareKey::Char('o') if ctrl => {
-                self.preview_on = !self.preview_on;
-                self.preview.key = None;
-            }
+            // Zellij's default preset takes Ctrl o (session mode) first: Tab always gets here.
+            BareKey::Tab => self.toggle_preview(),
+            BareKey::Char('o') if ctrl => self.toggle_preview(),
             BareKey::Char('w') if ctrl => {
                 let kept = self.query.trim_end().trim_end_matches(|c: char| !c.is_whitespace()).len();
                 let q = self.query[..kept].to_string();
@@ -639,7 +638,8 @@ impl App {
     }
 
     fn rebuild(&mut self) {
-        let keep = self.selected_key();
+        // Sources answer in any order: until the first key the cursor stays on the top row.
+        let keep = if self.interacted { self.selected_key() } else { None };
         let entries = sources::build_entries(&ListInput {
             config: &self.config,
             blacklist: &self.blacklist,
@@ -1079,6 +1079,17 @@ impl App {
         }
     }
 
+    /// Zellij's floating panes are half the screen wide, often below sesh's 100-column
+    /// minimum: say so instead of ignoring the key.
+    fn toggle_preview(&mut self) {
+        self.preview_on = !self.preview_on;
+        self.preview.key = None;
+        if self.preview_on && !self.preview_fits() {
+            let min = self.config.tui.preview_min_cols();
+            self.status = Some(format!("Preview needs a pane at least {min} columns wide ([tui] preview_min_width)"));
+        }
+    }
+
     fn preview_fits(&self) -> bool {
         self.preview_on
             && ui::preview_split(self.cols, self.config.tui.preview_width_pct(), self.config.tui.preview_min_cols()).is_some()
@@ -1236,7 +1247,7 @@ impl App {
         lines.truncate(rows - help as usize);
         lines.resize(rows - help as usize, String::new());
         if help {
-            lines.push("\x1b[2m  enter connect · ctrl+x remove · ctrl+o preview · esc close\x1b[22m".into());
+            lines.push("\x1b[2m  enter connect · ctrl+x remove · tab preview · esc close\x1b[22m".into());
         }
         lines.truncate(rows);
         if let Some(c) = &self.confirm {
@@ -1250,12 +1261,20 @@ impl App {
                 _ => None,
             };
             let detail = detail.map(ui::visible);
-            let boxed = ui::confirm_box(question, &ui::visible(&c.entry.name), detail.as_deref(), c.yes, list_cols);
-            let top = HEADER_ROWS + list_rows.saturating_sub(boxed.len()) / 2;
-            for (k, l) in boxed.into_iter().enumerate() {
-                if let Some(slot) = lines.get_mut(top + k) {
-                    let left = list_cols.saturating_sub(ui::display_width(&l)) / 2;
-                    *slot = format!("{}{l}", " ".repeat(left));
+            let name = ui::visible(&c.entry.name);
+            let boxed = ui::confirm_box(question, &name, detail.as_deref(), c.yes, list_cols);
+            if boxed.len() > rows.saturating_sub(HEADER_ROWS) {
+                // Too small for the dialog: one line in the status row, the keys stay the same.
+                if let Some(slot) = lines.get_mut(1) {
+                    *slot = format!("  \x1b[33m{question} {name} (y/n)\x1b[39m");
+                }
+            } else {
+                let top = HEADER_ROWS + list_rows.saturating_sub(boxed.len()) / 2;
+                for (k, l) in boxed.into_iter().enumerate() {
+                    if let Some(slot) = lines.get_mut(top + k) {
+                        let left = list_cols.saturating_sub(ui::display_width(&l)) / 2;
+                        *slot = format!("{}{l}", " ".repeat(left));
+                    }
                 }
             }
         }
@@ -1669,6 +1688,36 @@ mod tests {
     }
 
     #[test]
+    fn cursor_stays_on_top_while_sources_arrive() {
+        let mut app = new_app();
+        app.on_permissions(true);
+        let cfg = "[[session]]\nname = \"cfg\"\npath = \"/c\"\n";
+        app.on_command(Some(0), cfg.as_bytes(), b"", &ctx("config", &[]));
+        app.on_command(Some(0), b"", b"", &ctx("zoxide", &[]));
+        app.on_sessions(vec![live("main", true), live("work", false)], Vec::new());
+        assert_eq!(app.cursor, 0, "config arrived first, the sessions went above it");
+        app.on_key(&bare(BareKey::Down));
+        let picked = app.selected_key();
+        app.on_sessions(vec![live("new", false), live("main", true), live("work", false)], Vec::new());
+        assert_eq!(app.selected_key(), picked, "after a key the cursor follows its entry");
+    }
+
+    #[test]
+    fn tab_and_ctrl_o_toggle_the_preview() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+        app.render(40, 160);
+        let fx = app.on_key(&bare(BareKey::Tab));
+        assert!(app.preview_on);
+        assert!(fx.contains(&Effect::SetTimeout(PREVIEW_DEBOUNCE_SECS)), "{fx:?}");
+        app.on_key(&ctrl('o'));
+        assert!(!app.preview_on);
+        app.render(40, 80);
+        app.on_key(&bare(BareKey::Tab));
+        assert!(app.status.as_deref().unwrap_or_default().contains("100 columns"), "{:?}", app.status);
+    }
+
+    #[test]
     fn zoxide_entries_are_removed_with_the_frecency_command() {
         let mut app = new_app();
         boot(&mut app, None, "1 /home/u/old\n", vec![live("main", true)]);
@@ -1760,6 +1809,9 @@ mod tests {
             assert!(lines.len() <= rows, "{rows}x{cols}: {} lines", lines.len());
             for l in &lines {
                 assert!(ui::display_width(l) <= cols, "{rows}x{cols}: {l:?}");
+            }
+            if rows >= 2 && cols >= 20 {
+                assert!(out.contains("Kill session?"), "{rows}x{cols}: the question is always visible\n{out}");
             }
         }
     }

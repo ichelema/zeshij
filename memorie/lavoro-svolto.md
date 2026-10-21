@@ -48,3 +48,9 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   (A3), messaggio distinto quando la sonda del path fallisce, firme reali in architettura.md §4,
   V5 risolto (`$` → `$$`). Tolto `#![allow(dead_code)]`: resta solo su `naming::root_name`
   (pipe `root`, F5).
+- F4: build WASM (2,93 MB) e scenari S1–S14 dal vivo con `scripts/zt.sh`, tutti PASS salvo
+  S8b (limite P11). Corretti dal vivo: `tab` per la preview (Zellij prende `Ctrl o`, P10),
+  messaggio quando il pannello è troppo stretto per la preview, cursore in cima finché l'utente
+  non preme un tasto, conferma su una riga nei pannelli piccoli (D18). Trovati nel sorgente di
+  Zellij: `caller_cwd` nell'identità del picker (P11), pipe senza client bloccata (P12),
+  serializzazione ogni 60 s e kill che cancella la resurrezione (P13).

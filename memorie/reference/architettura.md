@@ -268,9 +268,15 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
   `payload None` dopo lo sblocco (`cli_client.rs:136-160`); se zesh si è già chiuso, quel
   messaggio **rilancia** il plugin nella sessione lasciata: un'istanza che come primo input
   riceve un `payload None` si chiude subito.
-- Pipe con più client attaccati alla sessione: ogni istanza riceve il messaggio e sposta il
-  proprio client (critica F4, limite documentato). Identità del plugin = URL + configurazione
-  (critica F5): README consiglia un alias in `plugins {}` usato sia dal keybinding sia dalla pipe.
+- Identità del plugin = URL + configurazione (critica F5): README consiglia un alias in
+  `plugins {}` usato sia dal keybinding sia dalla pipe. Verificato in F4 (P11):
+  `LaunchOrFocusPlugin` aggiunge `caller_cwd` alla configurazione, quindi la pipe non raggiunge
+  il picker aperto e la gestisce un'istanza nascosta tutta sua, che risponde e si chiude. Con
+  il picker aperto, il picker resta nella sessione lasciata (limite documentato).
+- Pipe verso una sessione senza client: Zellij non carica il plugin e la CLI aspetta per
+  sempre (P12). La pipe si usa dalla sessione corrente.
+- Pipe con più client attaccati alla sessione: il client spostato è quello che Zellij associa
+  all'istanza della pipe (non verificato con più client).
 
 ### Last
 
@@ -372,15 +378,18 @@ layout {
 > ● 󰆍 dotfiles  nvim git +1                       righe: cursore, icona, chip alias, nome, tab
     ~/c/project
   ──────────────────────────                      separatore di gruppo (opzionale)
-  ⏎ connect · ^x remove · ^o preview · esc        ultima riga: aiuto (se rows ≥ 8)
+  ⏎ connect · ^x remove · tab preview · esc       ultima riga: aiuto (se rows ≥ 8)
 ```
 
 Tasti di sesh (`tui.go:544-606`): `enter` connect; `esc` chiude (zesh: prima svuota la query);
 `ctrl+c` chiude; `up`/`ctrl+p`/`ctrl+k`, `down`/`ctrl+n`/`ctrl+j`; `ctrl+u`/`ctrl+d` mezza
 pagina; `ctrl+x` rimozione con conferma (viva → kill; EXITED → delete; zoxide →
 `remove_command`; config → messaggio; **sessione corrente → rifiutata con un messaggio**, perché
-`kill_sessions` sulla corrente fa uscire da Zellij tutti i suoi client, critica F2); `ctrl+o`
-preview; `#` index mode (1–9); prefisso alias (`/`). Dal textinput: caratteri, `backspace`,
+`kill_sessions` sulla corrente fa uscire da Zellij tutti i suoi client, critica F2); `tab`
+preview (zesh, D18) e `ctrl+o` preview (sesh; il preset di default di Zellij lo intercetta,
+come `ctrl+p` e `ctrl+n`: P10); `#` index mode (1–9); prefisso alias (`/`). Pannello troppo
+stretto per la preview → messaggio; riquadro di conferma troppo alto → domanda su una riga
+nella riga di stato; cursore sulla prima riga finché l'utente non preme un tasto (D18). Dal textinput: caratteri, `backspace`,
 `ctrl+w` (cancella una parola). Dialogo di conferma (`confirm.go:95-116`): `y`/`Y` conferma;
 `n`/`N`/`q`/`esc` annulla; `enter` = bottone attivo (default Yes); `←`/`→`/`tab`/`shift+tab`/
 `h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
@@ -425,10 +434,13 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | Fallback di finestre e preview | il connect ignora `[default_session] windows` e le finestre/preview della wildcard per le `[[session]]`; `--json` li dichiara | una sola regola, `applyFallbacks` (`lister/format.go:115-132`) | coerenza tra lista, preview e sessione creata |
 | `ctrl+x` sulla sessione corrente | `kill-session` (segue `detach-on-destroy`) | rifiutato con un messaggio | in Zellij tutti i client della sessione escono (critica F2) |
 | Bug #388 (worktree "fratello") | nome `master/Users/…` | se il path non sta sotto l'ancora git si usa `show-toplevel` come ancora, altrimenti `dirName` | bug (critica F14) |
-| Startup command | digitato con `send-keys` nella shell | `<shell> -ic "<cmd>; exec <shell>"`: la shell legge la sua config due volte e il comando non entra nella history | non si può scrivere in un'altra sessione (D7) |
+| Startup command | digitato con `send-keys` nella shell | `<shell> -ic "<cmd>⏎exec <shell>"`: la shell legge la sua config due volte e il comando non entra nella history | non si può scrivere in un'altra sessione (D7) |
 | Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zesh (`/cache/paths`) | Zellij non lo espone (critica F7) |
 | `[icons]` `zellij` e `dead` | chiavi sconosciute = errore | accettate | un `sesh.toml` condiviso con sesh non deve usarle (critica F12) |
-| Pipe con più client | `ResolveClient` sceglie un client | ogni istanza sposta il proprio client | un'istanza per client (critica F4) |
+| Pipe con più client | `ResolveClient` sceglie un client | la pipe la gestisce un'istanza nascosta, che sposta il client associato da Zellij | identità con `caller_cwd` (P11); non verificato con più client |
+| Tasto della preview | `ctrl+o` | `tab` (e `ctrl+o`) | il preset di default di Zellij intercetta `Ctrl o` (P10, D18) |
+| Preview in un pannello stretto | nascosta in silenzio | messaggio con la larghezza minima | il pannello flottante è largo metà schermo (D18) |
+| Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zesh: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
 
 ## 13. Esito della critica
 

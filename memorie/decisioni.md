@@ -195,3 +195,21 @@ alternative scartate, conseguenze.
   funzionano il dedup zoxide/sessione, la preview col path e lo `zoxide add` al riconnettersi.
 - **Decisione**: alla creazione zesh scrive `nome\tpath` in `/cache/paths` (stesso meccanismo
   atomico dello storico, max 200 righe). Vale solo per le sessioni create da zesh.
+
+## D18 — Correzioni dai test dal vivo (F4)
+
+- **Contesto**: gli scenari S1–S14 con `scripts/zt.sh` hanno mostrato quattro problemi di uso
+  reale che i test unitari non vedevano.
+- **Decisioni**:
+  1. `tab` apre e chiude la preview; `ctrl+o` resta (P10). La riga di aiuto mostra `tab preview`.
+  2. Se il pannello è più stretto di `[tui] preview_min_width` (default 100, come sesh),
+     `tab` mostra `Preview needs a pane at least N columns wide` invece di non fare niente. Il
+     default resta quello di sesh: il pannello flottante di Zellij è largo metà schermo, e il
+     README indica l'opzione.
+  3. Finché l'utente non preme un tasto, il cursore resta sulla prima riga: le sorgenti
+     arrivano in ordine variabile, e seguire la voce selezionata spostava il cursore.
+  4. Se il riquadro di conferma non entra nel pannello, la domanda va su una riga sola nella
+     riga di stato (`Kill session? <nome> (y/n)`); i tasti restano gli stessi.
+- **Conseguenze**: test `tab_and_ctrl_o_toggle_the_preview`,
+  `cursor_stays_on_top_while_sources_arrive` (fallisce senza il fix) e asserzione in
+  `render_fits_any_pane` (la domanda è sempre visibile).

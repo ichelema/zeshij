@@ -25,3 +25,26 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-21 | unit test | merge dei branch A1–A5 in un worktree temporaneo, `cargo test -q` | PASS | 183 test, merge senza conflitti (commit `ad08047`) |
 | 2026-10-21 | unit test | `cargo test -q` + `cargo clippy -q --all-targets` con `app.rs`, `main.rs`, `ui::visible`, separatore `⏎exec` | PASS | 205 test (naming 18, sources 42, layout 17, matcher 55, ui 28, config 16, paths 6, history 3, app 20); clippy 0 warning senza `allow(dead_code)` globale |
 | 2026-10-21 | build WASM | `cargo wasm` con tutti i moduli | PASS | 0 warning, 2,93 MB (2 927 372 byte) |
+| 2026-10-21 | dal vivo S1 | `zt.sh start zt-a`, `Alt s`, `grant` | PASS | sessione corrente, `[zc] zt-config`, 5 voci zoxide con `~`; niente icone di default (`show_icons` false come sesh); con `show_icons = true` glifi Nerd Font e chip a mezzaluna, bordo allineato (80 caratteri per riga) |
+| 2026-10-21 | dal vivo S14 | query `alp`, poi `Escape` | PASS | il filtro mostra `alpha/src` e `alpha`; `Esc` svuota la query, il picker resta |
+| 2026-10-21 | dal vivo S11 | `ctrl+o` sulla voce `alpha` | FAIL → corretto | Zellij prende `Ctrl o` (SESSION): P10, D18 → `tab` |
+| 2026-10-21 | dal vivo S11 | `tab` in pannello di 78 colonne | PASS dopo D18 | messaggio `Preview needs a pane at least 100 columns wide`; con `preview_min_width = 70`: `ls -1` di `alpha` (`src`), sessione viva (nome, `1 tab`, `• Tab #1`), cartella vuota `No preview` |
+| 2026-10-21 | dal vivo cursore | apertura del picker con le sorgenti in ordine diverso | FAIL → corretto | il cursore seguiva `[zc] zt-config`; D18 punto 3 |
+| 2026-10-21 | dal vivo S2 | `Enter` su `[zc] zt-config` | PASS | sessione nuova, tab 1 con `ZT-STARTUP-OK` e shell interattiva, tab `zt-git` con `ZT-WINDOW-OK`, cwd `beta`, barre presenti; `/cache/history` = `zt-a`, `/cache/paths` = `zt-config⇥…/beta`, punteggio zoxide di `beta` 12 contro 8 (`zoxide add` eseguito) |
+| 2026-10-21 | dal vivo S3 | `space` → `~/…/space dir` | PASS | sessione `space_dir` (spazi → `_` come sesh), layout di default, cwd giusta |
+| 2026-10-21 | dal vivo S9 | `alpha/src` (repo git `alpha`) | PASS | sessione `alpha∕src` (U+2215), cwd `alpha/src` |
+| 2026-10-21 | dal vivo S4 | `zt-a` (viva) dal picker | PASS | switch, picker chiuso; nessun pannello zesh nelle sessioni lasciate |
+| 2026-10-21 | dal vivo S6 | `ctrl+x` su `space_dir`, `y` | PASS | riquadro di conferma, kill, voce sparita (non diventa EXITED: P13) |
+| 2026-10-21 | dal vivo S6b | `ctrl+x` sulla sessione corrente | PASS | `Can't remove the current session`, nessun kill |
+| 2026-10-21 | dal vivo S6 zoxide | `ctrl+x` su `~/…/gamma`, `y` | PASS | riquadro con nome e path completo, voce tolta da lista e database |
+| 2026-10-21 | dal vivo S5 | `zt-dead` EXITED (`save-session` + `Ctrl q`), poi `Enter` | PASS | voce `zt-dead (exited)`, sessione resuscitata, client spostato |
+| 2026-10-21 | dal vivo S7 | `zt.sh pipe zt-dead last` | PASS | `switching to session zt-a`, rc 0, 77 ms |
+| 2026-10-21 | dal vivo S8d | stessa pipe con `</dev/null` | PASS | nella sessione lasciata restano solo `zellij:link` e il terminale |
+| 2026-10-21 | dal vivo S8a | `pipe zt-a "connect …/gamma/sub"` con zesh chiuso | PASS | `creating session sub`, rc 0, 52 ms, startup della wildcard `ZT-WILDCARD-OK`, nessun pannello rimasto |
+| 2026-10-21 | dal vivo S8b | pipe `connect zt-config` con il picker aperto in `sub` | LIMITE | la pipe usa una seconda istanza (identità con `caller_cwd`), il picker resta aperto in `sub`: P11 |
+| 2026-10-21 | dal vivo S8c | `pipe zt-config "connect zt-nonexistent-xyz"` | PASS | `zesh: no connection found for 'zt-nonexistent-xyz'`, rc 0 (un plugin non imposta il codice di uscita) |
+| 2026-10-21 | dal vivo pipe | pipe verso sessioni senza client (`sub`, `zt-a`) | LIMITE | la CLI aspetta, rc 124 con `timeout`: P12 |
+| 2026-10-21 | dal vivo S10 | `zc` esatto, `/`, poi `za` con `alias_auto_connect` | PASS | `zc` → una riga; `/` → voci con alias; `za` → connect automatico, sessione `zt-auto` in `gamma` |
+| 2026-10-21 | dal vivo S12 | finestra 44×14 (pannello 20×4) | PASS dopo D18 | nessun panic né scroll, testo troncato con `…`; la conferma tagliata diventa `Kill session? zt-…` nella riga di stato |
+| 2026-10-21 | dal vivo S13 | riga TOML non valida in `sesh.toml` | PASS | `invalid config …: TOML parse…`, lista senza voci di config |
+| 2026-10-21 | dal vivo keybinding | `Alt b` → `MessagePlugin "zesh" { payload "last"; }` | PASS | ritorno a `zt-small`, nessun pannello rimasto |

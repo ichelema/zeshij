@@ -99,3 +99,53 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   (`zellij_exports.rs:2971`).
 - **Conseguenza**: i nomi in stile sesh (`repo/subdir`, `dir_length > 1`) vanno convertiti
   prima di creare o cercare una sessione Zellij.
+
+## P10 — `Ctrl o`, `Ctrl p`, `Ctrl n` non arrivano al plugin (AGGIRATO)
+
+- **Sintomo** (F4, S11): `ctrl+o` non apre la preview; Zellij passa in modalità SESSION.
+- **Causa**: il preset di default lega in normal mode `Ctrl b g h n o p q s t`
+  (`zellij setup --dump-config`); un tasto legato non arriva mai al plugin in focus.
+- **Soluzione**: `tab` apre e chiude la preview (D18); `ctrl+o` resta per il preset
+  `unlock-first`. Per muoversi restano `↑`/`ctrl+k` e `↓`/`ctrl+j`.
+
+## P11 — La pipe CLI non raggiunge il picker aperto da `LaunchOrFocusPlugin` (LIMITE)
+
+- **Sintomo** (F4, S8b): con il picker aperto, `zellij pipe --plugin zesh -- connect x` avvia
+  una seconda istanza (log: `Loaded plugin … zesh.wasm`, poi `Bye from plugin 4`); il picker
+  resta aperto nella sessione lasciata.
+- **Causa**: `LaunchOrFocusPlugin` aggiunge `caller_cwd` (cwd del pannello in focus) alla
+  configurazione (`dump-layout` lo mostra); l'identità è URL + configurazione
+  (`wasm_bridge.rs:1664-1683`), quindi picker e pipe hanno identità diverse.
+- **Conseguenza**: ogni pipe è gestita da un'istanza nascosta tutta sua, che si chiude dopo la
+  risposta. Il caso "picker aperto + pipe" lascia il picker aperto: limite documentato nel
+  README. Il punto F4 della critica ("ogni istanza riceve il messaggio") non vale per il picker.
+
+## P12 — Pipe verso una sessione senza client: la CLI aspetta per sempre (LIMITE)
+
+- **Sintomo** (F4): `zellij -s <sessione senza client> pipe --plugin zesh -- …` non risponde
+  (`timeout` → rc 124); log: `Action CliPipe did not complete within 1s timeout`, nessun
+  `Loaded plugin`.
+- **Causa**: Zellij non carica il plugin in una sessione senza client (lato Zellij, zesh non
+  parte nemmeno).
+- **Conseguenza**: la pipe si usa dalla sessione corrente (dove c'è il client). README: usare
+  `timeout` negli script che puntano ad altre sessioni.
+
+## P13 — Sessioni EXITED: serve un quit dopo una serializzazione (FATTO DI ZELLIJ)
+
+- **Fatto**: `kill_sessions` e `zellij kill-session` cancellano `session_info/<nome>`
+  (`sessions.rs:355`, `zellij_exports.rs:3004`): una sessione uccisa non diventa EXITED. Il
+  quit cancella solo `session-metadata.kdl` (`background_jobs.rs:714-726`); la sessione resta
+  resuscitabile solo se `session-layout.kdl` esiste. L'intervallo di serializzazione di default
+  è 60 s (`DEFAULT_SERIALIZATION_INTERVAL`, `background_jobs.rs:124`), non 1 s come dice la
+  documentazione; senza client il layout non viene scritto.
+- **Per i test**: `serialization_interval 1` nella config di test e `zellij action
+  save-session` prima del `Ctrl q`.
+- **Conseguenza per zesh**: `ctrl+x` su una sessione viva la toglie per sempre (anche in sesh
+  `kill-session` è definitivo); la conferma lo dice già ("Kill session?").
+
+## P14 — Due `Escape` di fila diventano un tasto solo (TEST)
+
+- **Sintomo** (F4): `scripts/zt.sh keys Escape Escape` svuota la query ma non chiude il picker;
+  il `Alt s` seguente rimette in focus l'istanza vecchia, con la config vecchia.
+- **Causa**: il parser di input legge `ESC ESC` ravvicinati come un solo tasto.
+- **Regola per i test**: un `Escape` per comando, con una pausa tra i due.

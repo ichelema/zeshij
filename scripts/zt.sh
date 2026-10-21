@@ -5,6 +5,7 @@
 #
 #   scripts/zt.sh fixtures                        create test dirs, git repo, sesh.toml, zoxide db
 #   scripts/zt.sh start <session> [cols] [rows]   start zellij <session> in tmux (zesh on Alt s)
+#   scripts/zt.sh attach <session> [cols] [rows]  same, attaching an existing or exited session
 #   scripts/zt.sh screen                          print the visible screen
 #   scripts/zt.sh keys <tmux-keys>...             send keys (tmux send-keys syntax)
 #   scripts/zt.sh wait <regex> [timeout_s]        wait until the screen matches <regex>
@@ -30,6 +31,8 @@ write_config() {
   cat >"$ZELLIJ_CONFIG_DIR/config.kdl" <<KDL
 show_startup_tips false
 show_release_notes false
+// Default 60 s (background_jobs.rs): short-lived test sessions would never become EXITED.
+serialization_interval 1
 plugins {
     zesh location="file:$ZT_WASM" {
         config "$FIX/sesh.toml"
@@ -38,6 +41,7 @@ plugins {
 keybinds {
     shared_except "locked" {
         bind "Alt s" { LaunchOrFocusPlugin "zesh" { floating true; move_to_focused_tab true; }; }
+        bind "Alt b" { MessagePlugin "zesh" { payload "last"; }; }
     }
 }
 KDL
@@ -62,6 +66,12 @@ startup_command = "echo ZT-STARTUP-OK"
 windows = ["zt-git"]
 alias = "zc"
 
+[[session]]
+name = "zt-auto"
+path = "$ZT/work/gamma"
+alias = "za"
+alias_auto_connect = true
+
 [[window]]
 name = "zt-git"
 startup_script = "echo ZT-WINDOW-OK"
@@ -69,17 +79,22 @@ startup_script = "echo ZT-WINDOW-OK"
 [[wildcard]]
 pattern = "$ZT/work/gamma/**"
 startup_command = "echo ZT-WILDCARD-OK"
+
+# The floating pane is ~78 columns wide in a 160-column terminal (sesh minimum: 100).
+[tui]
+preview_min_width = 70
 TOML
   for d in alpha alpha/src beta gamma/sub "space dir"; do zoxide add "$ZT/work/$d"; done
   echo "fixtures in $ZT"
   ;;
-start)
+start | attach)
   mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR" "$_ZO_DATA_DIR"
   write_config
+  if [ "$cmd" = start ]; then z=(zellij -s "$1"); else z=(zellij attach "$1"); fi
   "${TM[@]}" new-session -d -s h -x "${2:-160}" -y "${3:-45}" \
     -e "ZELLIJ_SOCKET_DIR=$ZELLIJ_SOCKET_DIR" -e "XDG_CACHE_HOME=$XDG_CACHE_HOME" \
     -e "ZELLIJ_CONFIG_DIR=$ZELLIJ_CONFIG_DIR" -e "TMPDIR=$TMPDIR" -e "_ZO_DATA_DIR=$_ZO_DATA_DIR" \
-    zellij -s "$1"
+    "${z[@]}"
   ;;
 screen) "${TM[@]}" capture-pane -p -t h ;;
 keys) "${TM[@]}" send-keys -t h "$@" ;;
@@ -117,7 +132,7 @@ stop)
   "${TM[@]}" kill-server >/dev/null 2>&1 || true
   ;;
 *)
-  echo "usage: scripts/zt.sh fixtures|start|screen|keys|wait|grant|pipe|zj|log|stop" >&2
+  echo "usage: scripts/zt.sh fixtures|start|attach|screen|keys|wait|grant|pipe|zj|log|stop" >&2
   exit 2
   ;;
 esac

@@ -76,9 +76,12 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 
 ### Fase 4 — Build WASM e test dal vivo
 
-- [ ] F4.1 Harness: nomi tmux e sessione parametrici; zoxide isolato (`_ZO_DATA_DIR`) e
+- [x] F4.1 Harness: nomi tmux e sessione parametrici; zoxide isolato (`_ZO_DATA_DIR`) e
   `sesh.toml` di test; layout di test che carica il plugin; passo che accetta i permessi.
-- [ ] F4.2 Scenari, ognuno registrato in test.md:
+  (`zt.sh`: `fixtures`, `start`, `attach`, `grant`, `pipe`, `serialization_interval 1`.)
+- [x] F4.2 Scenari, ognuno registrato in test.md. Esito: tutti PASS, S8b limite (P11);
+  corretti dal vivo `tab` per la preview, messaggio di preview stretta, cursore in cima,
+  conferma compatta (D18). Nuovi limiti P12 (pipe senza client), P13 (EXITED).
 
 | # | Scenario | Atteso |
 | --- | --- | --- |
