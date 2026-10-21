@@ -44,3 +44,16 @@ alternative scartate, conseguenze.
 - **Alternative scartate**: `[build] target = "wasm32-wasip1"` come nell'esempio ufficiale:
   obbliga a passare il target host a ogni `cargo test`.
 - **Profilo release**: `lto`, `strip`, `codegen-units = 1`, come Zellij.
+
+## D6 — Harness per i test dal vivo
+
+- **Decisione**: `scripts/zt.sh` avvia zellij dentro un server tmux dedicato (`tmux -L zesh-test`)
+  con ambiente isolato: `ZELLIJ_SOCKET_DIR`, `XDG_CACHE_HOME` (permessi, resurrezione),
+  `ZELLIJ_CONFIG_DIR` (config minima) e `TMPDIR` (log) sotto `~/.claude/tmp/zt`.
+- **Motivazione**: un client reale serve per provare `switch_session`; tmux legge lo schermo
+  (`capture-pane`) e invia tasti (`send-keys`). L'isolamento impedisce di vedere o toccare le
+  sessioni dell'utente.
+- **Vincolo**: base path corta, perché il path di un socket Unix ha al massimo 108 byte
+  (`zellij-utils/src/consts.rs:329`); la scratchpad della sessione è troppo lunga.
+- **Alternative scartate**: zellij-mcp-server (D4); sessioni in background (nessun client);
+  pexpect+pyte (emulazione parziale del terminale).

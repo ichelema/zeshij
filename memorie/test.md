@@ -7,3 +7,7 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | --- | --- | --- | --- | --- |
 | 2026-10-21 | build nativa | `cargo check -q` (scheletro) | PASS | prima build 48 s: scarica e compila zellij-tile 0.45.1 |
 | 2026-10-21 | unit test | `cargo test -q` (scheletro) | PASS | 0 test; conferma che `register_plugin!` compila in nativo |
+| 2026-10-21 | build WASM | `cargo wasm -q` (scheletro) | PASS | prima build 83 s; `zesh.wasm` 1,05 MB |
+| 2026-10-21 | smoke dal vivo | `scripts/zt.sh start zesh-test-smoke` + `launch-or-focus-plugin --floating file:…/zesh.wasm` | PASS | il pannello floating mostra `zesh`; plugin caricato in ~7 ms (interprete Wasmi) |
+| 2026-10-21 | smoke dal vivo | `zellij action dump-screen --pane-id plugin_3` | FAIL atteso | schermo vuoto sui pannelli plugin → problemi.md P3 |
+| 2026-10-21 | isolamento | `scripts/zt.sh stop …` + `zellij ls` utente | PASS | l'ambiente di test non vede la sessione `main` dell'utente e viceversa |
