@@ -1,0 +1,3 @@
+# `cargo test` runs natively; `cargo wasm` builds the plugin.
+[alias]
+wasm = "build --release --target wasm32-wasip1"

@@ -1,0 +1,18 @@
+[package]
+name = "zesh"
+version = "0.1.0"
+edition = "2024"
+description = "Smart session manager for Zellij: a port of sesh as a Zellij plugin"
+publish = false
+
+[dependencies]
+zellij-tile = "=0.45.1"
+serde = { version = "1", features = ["derive"] }
+toml = "1.1"
+fuzzy-matcher = { version = "0.3.7", default-features = false }
+unicode-width = "0.2"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
