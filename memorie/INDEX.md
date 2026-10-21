@@ -20,10 +20,11 @@ non a fine sessione. Una voce deve essere comprensibile senza il contesto della 
 
 | File | Contenuto |
 | --- | --- |
-| [reference/sesh-analisi.md](reference/sesh-analisi.md) | Inventario delle funzioni di sesh (comandi, flag, config, algoritmi) e portabilità su Zellij |
+| [reference/sesh-liste-ui.md](reference/sesh-liste-ui.md) | sesh: sorgenti delle liste, config, naming, ordinamento, dedup, picker, tasti, preview |
+| [reference/sesh-connect.md](reference/sesh-connect.md) | sesh: catena di connect, startup command, finestre, wildcard, last, clone, root, layer tmux |
 | [reference/zellij-api.md](reference/zellij-api.md) | Mappa operazioni tmux → API plugin Zellij 0.45.1, con firme e permessi verificati |
 | [reference/prior-art.md](reference/prior-art.md) | Plugin e tool esistenti per gestire sessioni Zellij: cosa fanno, lezioni utili |
-| [reference/architettura.md](reference/architettura.md) | Architettura di zesh: moduli, flussi, permessi, formato config |
+| [reference/architettura.md](reference/architettura.md) | **Contratto di progetto**: vincoli Zellij, moduli e API, flussi, config, nomi, layout KDL, picker, test, deviazioni da sesh |
 
 ## Altri file nella radice del progetto
 

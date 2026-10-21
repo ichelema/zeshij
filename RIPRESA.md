@@ -5,19 +5,18 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 1 — Analisi (workflow in corso).
-- **Ultimo passo completato**: Fase 0 (setup, memorie, clone di sesh, git init).
-- **Prossimo passo**: leggere le 4 reference prodotte dal workflow, controllarle a campione,
-  poi Fase 2 (architettura e piano dettagliato).
-- **Bloccanti**: nessuno. `rust-wasm` e `tmux` installati dall'utente; harness dal vivo
-  `scripts/zt.sh` provato (smoke test PASS).
+- **Fase corrente**: Fase 2.2 (critica dell'architettura, agente in background) e, in
+  parallelo, Fase 3.1–3.4 (dipendenze, `paths.rs`, `config.rs`, scheletri) fatte
+  dall'orchestratore.
+- **Ultimo passo completato**: F2.1 — `memorie/reference/architettura.md`, D9–D14, PLAN dettagliato.
+- **Prossimo passo**: integrare i finding della critica in architettura.md; finire F3.1–F3.4 e
+  committare; poi il workflow F3.5 (5 agenti in worktree).
+- **Bloccanti**: nessuno.
 
-### Workflow in corso
-- Run `wf_00216d46-253` (zesh-analisi), avviato il 2026-10-21. Script:
-  `~/.claude/projects/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/workflows/scripts/zesh-analisi-wf_00216d46-253.js`
-- Se la sessione cade prima della fine: controlla quali file esistono in `memorie/reference/`;
-  rilancia con `Workflow({scriptPath, resumeFromRunId: "wf_00216d46-253"})` (solo nella stessa
-  sessione) oppure rilancia solo gli agenti mancanti (contano nel budget).
+### Agente in corso
+- Critica avversaria (deep-reasoner, sola lettura) avviata il 2026-10-21. Se la sessione cade
+  prima della risposta: il risultato è perso; rilanciala solo se architettura.md non contiene
+  ancora una sezione "Esito della critica" (conta nel budget).
 - Sorgente Zellij v0.45.1 (sola lettura) nella scratchpad della sessione:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/scratchpad/src/zellij`
   (in una nuova sessione la scratchpad cambia: riclona con
@@ -25,14 +24,15 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **4**.
+Limite dell'utente: **20 agenti in totale**. Usati: **5**. Previsti (D14): 5 in F3.5, 3 in F6.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
-| 1 | F1 | sesh-liste-ui (deep-reasoner) | Inventario liste, config, nomi, picker, preview → `reference/sesh-liste-ui.md` | in corso |
-| 2 | F1 | sesh-connect (deep-reasoner) | Inventario connect, startup, last, clone, layer tmux → `reference/sesh-connect.md` | in corso |
-| 3 | F1 | zellij-api (deep-reasoner) | Mappa API Zellij 0.45.1 + esperimenti CLI → `reference/zellij-api.md` | in corso |
-| 4 | F1 | prior-art (deep-reasoner) | Progetti simili + harness test → `reference/prior-art.md` | in corso |
+| 1 | F1 | sesh-liste-ui (deep-reasoner) | Inventario liste, config, nomi, picker, preview → `reference/sesh-liste-ui.md` | fatto |
+| 2 | F1 | sesh-connect (deep-reasoner) | Inventario connect, startup, last, clone, layer tmux → `reference/sesh-connect.md` | fatto |
+| 3 | F1 | zellij-api (deep-reasoner) | Mappa API Zellij 0.45.1 + esperimenti CLI → `reference/zellij-api.md` | fatto |
+| 4 | F1 | prior-art (deep-reasoner) | Progetti simili + harness test → `reference/prior-art.md` | fatto |
+| 5 | F2.2 | critica (deep-reasoner) | Critica avversaria di architettura.md | in corso |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).

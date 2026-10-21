@@ -1,7 +1,8 @@
 # PLAN — zesh: sesh come plugin Zellij
 
-> Versione preliminare (Fase 0). La Fase 2 completa questo piano con l'architettura e i task
-> dettagliati, usando le reference prodotte in Fase 1.
+> Piano operativo. Architettura e contratto dei moduli: [memorie/reference/architettura.md](memorie/reference/architettura.md).
+> Decisioni con motivazione: [memorie/decisioni.md](memorie/decisioni.md). Stato e budget agenti:
+> [RIPRESA.md](RIPRESA.md).
 
 ## Obiettivo
 
@@ -14,9 +15,10 @@ più connessione, creazione e cambio di sessione.
 
 - Zellij 0.45.1 installato; Rust 1.99.1 dal pacchetto Arch; target `wasm32-wasip1`.
 - Massimo 20 agenti in totale (contatore in [RIPRESA.md](RIPRESA.md)).
-- Test dal vivo senza toccare la config Zellij dell'utente: config dir e sessioni di test
-  separate (prefisso `zesh-test-`).
-- `upstream/sesh` è solo un riferimento: nessun codice Go eseguito.
+- Test dal vivo solo nell'ambiente isolato di `scripts/zt.sh`: mai la config Zellij, le sessioni,
+  il database zoxide o il `sesh.toml` dell'utente.
+- `upstream/sesh` è solo un riferimento in lettura: nessun codice Go eseguito.
+- Il plugin non registra mai l'ambiente (contiene segreti, P7).
 
 ## Fasi
 
@@ -25,30 +27,84 @@ più connessione, creazione e cambio di sessione.
 - [x] F0.2 Clone di sesh in `upstream/sesh`
 - [x] F0.3 Repository git locale
 - [x] F0.4 Sistema di memorie, RIPRESA.md, PLAN.md
+- [x] F0.5 Scheletro del crate (D5)
+- [x] F0.6 Harness dei test dal vivo `scripts/zt.sh` (D6)
 
 ### Fase 1 — Analisi (workflow, 4 agenti)
-- [ ] F1.1 Inventario sesh: liste, sorgenti, config, nomi, ordinamento, picker, preview
-- [ ] F1.2 Inventario sesh: connect, startup, finestre, last, clone, mkdir, root, worktree, layer tmux
-- [ ] F1.3 Mappa API Zellij 0.45.1 (firme verificate con `cargo check` nativo)
-- [ ] F1.4 Prior art: plugin e tool esistenti per sessioni Zellij
+- [x] F1.1 Inventario sesh: liste, sorgenti, config, nomi, picker, preview → `reference/sesh-liste-ui.md`
+- [x] F1.2 Inventario sesh: connect, startup, finestre, last, layer tmux → `reference/sesh-connect.md`
+- [x] F1.3 Mappa API Zellij 0.45.1 → `reference/zellij-api.md`
+- [x] F1.4 Prior art e harness → `reference/prior-art.md`
+- [x] F1.5 Esperimenti dal vivo E1–E6 (test.md) e decisioni D7–D8
 
 ### Fase 2 — Architettura e piano dettagliato
-- [ ] F2.1 Architettura (`memorie/reference/architettura.md`) e perimetro MVP / estensioni
-- [ ] F2.2 Critica avversaria del piano (1 agente) e correzioni
+- [x] F2.1 `reference/architettura.md`, decisioni D9–D14, questo piano
+- [ ] F2.2 Critica avversaria dell'architettura (1 agente) e correzioni
 
 ### Fase 3 — Implementazione MVP
-- [ ] Task da definire in Fase 2
+
+| ID | Task | Chi | Criteri di accettazione |
+| --- | --- | --- | --- |
+| F3.1 | Dipendenze `regex` e dev-dependency `zellij-utils =0.45.1` | orchestratore | `cargo test` nativo e `cargo wasm` compilano; `Layout::from_kdl` usabile nei test |
+| F3.2 | `src/paths.rs` | orchestratore | test: `$VAR`, `${VAR}`, variabile assente, `~` iniziale e a metà, `shorten_home` al confine di directory, `shell_quote` con `'` |
+| F3.3 | `src/config.rs` | orchestratore | test: config di esempio di sesh, default, chiavi ignorate, errori di validazione, import, `sort_order` (stringhe e liste), opzioni del plugin, durate Go |
+| F3.4 | Scheletri di `naming`, `sources`, `layout`, `matcher`, `ui` (tipi e firme pubbliche, corpo `todo!()`); commit | orchestratore | `cargo test` compila |
+| F3.5 | Workflow di implementazione: 5 agenti, uno per modulo, ognuno nel suo worktree | A1–A5 | test portati da sesh e casi di architettura.md; `cargo test` verde; nessuna modifica fuori dal modulo assegnato |
+| F3.6 | Merge dei 5 branch e integrazione | orchestratore | `cargo test` verde su `main` |
+| F3.7 | `src/history.rs` | orchestratore | test di `push` e `pick_last` (corrente, inesistente, blacklist, limite 50) |
+| F3.8 | `src/app.rs` (macchina a stati) | orchestratore | test: avvio e permessi, lista, connect per ogni tipo di voce, catena della pipe `connect`, `last`, rimozione con conferma, alias e auto-connect, preview, render entro `rows`×`cols` |
+| F3.9 | `src/main.rs` e build WASM | orchestratore | `cargo wasm` senza warning; dimensione del `.wasm` in test.md |
+
+Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
+
+- **A1 naming**: casi dei test Go di `namer/`; probe con path con spazi e apici; worktree (bare,
+  normale, `git_namer_use_worktree_root`); `zellij_session_name` con `/`, vuoto, `.`, `..`,
+  troncamento multibyte; `name_budget` per le tre origini della cartella del socket.
+- **A2 sources**: `parse_zoxide` (con e senza score, righe vuote); gruppi di `sort_order`
+  (default, nomi sconosciuti, gruppi fusi per score), blacklist, hide-attached, dedup a livelli,
+  `wildcard_matches` (casi dei test Go), `resolve_icon`.
+- **A3 layout**: precedenze dello startup command (tutti i casi di sesh-connect.md),
+  `{}` → path, finestre → tab, `creation_plan` `None`/`Some`, ogni KDL validato con
+  `Layout::from_kdl` (numero e nomi delle tab, cwd, comando, argomenti), escape di `"`, `\`, a capo.
+- **A4 matcher**: alias esatto, sigillo alias, modalità `#`, `separator_aware`, ordinamento
+  stabile, posizioni per l'evidenziazione.
+- **A5 ui**: larghezza con ANSI e caratteri larghi, troncamento con `…`, `windows_text` con `+N`,
+  `preview_split`, `confirm_box`, `clip_lines`.
 
 ### Fase 4 — Build WASM e test dal vivo
-- [ ] Bloccata da P1 finché `rust-wasm` non è installato
 
-### Fase 5 — Funzioni estese
-- [ ] Task da definire in Fase 2
+- [ ] F4.1 Harness: nomi tmux e sessione parametrici; zoxide isolato (`_ZO_DATA_DIR`) e
+  `sesh.toml` di test; layout di test che carica il plugin; passo che accetta i permessi.
+- [ ] F4.2 Scenari, ognuno registrato in test.md:
+
+| # | Scenario | Atteso |
+| --- | --- | --- |
+| S1 | apertura del picker | voci delle 3 sorgenti, icone, nessuna riga oltre il pannello |
+| S2 | connect a una voce di config con startup command e 2 finestre | sessione nuova, 3 tab, cwd giusta, comando eseguito |
+| S3 | connect a una directory zoxide senza startup | sessione nuova con il `default_layout`, cwd giusta |
+| S4 | connect a una sessione viva | switch, picker chiuso |
+| S5 | connect a una sessione EXITED | sessione resuscitata |
+| S6 | `ctrl+x` su una sessione viva | conferma, kill, voce sparita |
+| S7 | pipe `last` | ritorno alla sessione precedente |
+| S8 | pipe `connect <path>` da CLI | sessione creata o raggiunta; la CLI non resta bloccata |
+| S9 | nome con `/` (git namer) | sessione creata con `∕` |
+| S10 | modalità alias e auto-connect | connect dopo il ritardo |
+| S11 | preview `ctrl+o` | contenuto a destra, nessun overflow |
+| S12 | pannello piccolo (20×6) | nessun panic, nessuno scroll |
+
+### Fase 5 — Estensioni (se c'è tempo, in ordine)
+- [ ] F5.1 Pipe `list` (righe compatibili con `sesh list`)
+- [ ] F5.2 Pipe `root`
+- [ ] F5.3 Preview dello schermo di una sessione viva (`zellij action dump-screen`)
+- [ ] F5.4 Sorgente layout (analogo di tmuxinator) e `[[session]] layout`
 
 ### Fase 6 — Review avversaria e fix
-- [ ] Task da definire in Fase 2
+- [ ] F6.1 Workflow di review: 3 revisori (fedeltà a sesh; Zellij e sicurezza; UI e robustezza)
+- [ ] F6.2 Fix dei finding confermati, con test
 
 ### Fase 7 — Documentazione e chiusura
-- [ ] README.md
-- [ ] Memorie e RIPRESA.md aggiornate
-- [ ] Report dettagliato finale all'utente
+- [ ] F7.1 README.md in italiano: cos'è, build, installazione, configurazione (KDL del plugin e
+  `sesh.toml`), tasti, pipe, differenze da sesh, limiti, sviluppo e test
+- [ ] F7.2 Memorie e RIPRESA.md aggiornate; retain dei fatti durevoli in Hindsight
+- [ ] F7.3 Report dettagliato all'utente, con le domande aperte: nome pubblico (`zesh` è già
+  usato da roberte777/zesh), licenza (sesh è MIT), remote git

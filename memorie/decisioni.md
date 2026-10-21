@@ -91,3 +91,72 @@ alternative scartate, conseguenze.
   con `std::fs`, nessun permesso aggiuntivo).
 - **Limite**: lo storico è legato all'URL del plugin: due URL diversi (path diverso, alias)
   hanno storici separati. `last` vede solo i cambi di sessione fatti con zesh.
+
+## D9 — Nucleo puro e guscio sottile
+
+- **Contesto**: in nativo le API di `zellij-tile` che leggono una risposta (`get_session_list`,
+  `kill_sessions`, `delete_dead_session`, …) bloccano o vanno in panic; i test dal vivo sono lenti.
+- **Decisione**: tutta la logica sta in `App` (`src/app.rs`) e nei moduli puri. `App` riceve input
+  già convertiti e restituisce una lista di `Effect`; solo `src/main.rs` chiama le API e
+  reimmette le risposte sincrone come input.
+- **Motivazione**: connect, last, rimozione, pipe e render si provano con `cargo test`, senza Zellij.
+- **Conseguenze**: i test dal vivo (Fase 4) controllano solo il guscio e l'integrazione reale.
+
+## D10 — Nomi delle sessioni Zellij
+
+- **Contesto**: con `/` nel nome `switch_session*` non fa nulla e il plugin non riceve errori;
+  con un nome vuoto, `.`, `..` o troppo lungo per il socket il client esce da Zellij
+  (architettura.md §2, V1–V2). I nomi di sesh contengono `/` quando `dir_length > 1` o con il
+  namer git (`repo/sottocartella`).
+- **Decisione**: ogni nome che diventa sessione passa da `naming::zellij_session_name`: `/` →
+  `session_separator` (default `∕`, U+2215 DIVISION SLASH, simile a `/` a schermo), trim, rifiuto
+  di vuoto, `.` e `..`, troncamento al budget in byte su confine di carattere. Budget e cartella
+  del socket in architettura.md §7.
+- **Alternative scartate**: `_` come separatore (collide con `convert_to_valid_name`: `a.b` e
+  `a/b` diventano entrambi `a_b`); rifiutare i nomi con `/` (rompe `dir_length > 1` e il namer git).
+- **Limite**: due path lunghi diversi possono dare lo stesso nome troncato.
+
+## D11 — Sessioni EXITED e ordine delle sessioni
+
+- **Decisione**: le sessioni EXITED (resurrectable) fanno parte della sorgente `zellij` (alias
+  `tmux` in `sort_order`), dopo le vive, con icona `dead` (default: icona zellij in grigio,
+  colore 90). Nel dedup valgono come le vive (livello 0). Ordine delle vive: la sessione
+  corrente, poi lo storico di zesh (`/cache/history`), poi `creation_time` decrescente. Ordine
+  delle EXITED: età crescente (la più recente prima).
+- **Motivazione**: `switch_session` resuscita una sessione EXITED, quindi per l'utente è una
+  sessione raggiungibile. Zellij non espone `last_attached`.
+
+## D12 — Creazione: cwd semplice o layout generato
+
+- **Contesto**: D7 ha provato il layout KDL generato. Senza layout nella richiesta, una sessione
+  nuova usa il layout con cui è partito il client, cioè di solito il `default_layout`
+  dell'utente con i suoi swap layout (`src/commands.rs:642-855`).
+- **Decisione**: `layout::creation_plan` restituisce `None` (→ `switch_session_with_cwd`) quando
+  non ci sono startup command né finestre e il path non inizia con `/host`, `/data`, `/cache` o
+  `/tmp` (confronto per componenti, come `translate_plugin_path`). Negli altri casi genera il KDL
+  di architettura.md §8 (cwd nel KDL, template delle barre, una tab per finestra).
+- **Shell**: `ModeInfo.shell`, poi `$SHELL`, poi `sh`. Per sh/bash/zsh/ksh/dash/fish il comando è
+  `<shell> -ic "<cmd>; exec <shell>"`: carica alias e funzioni dell'utente come il `send-keys` di
+  sesh. Per le altre shell (nushell, xonsh, …) `sh -c "<cmd>; exec <shell>"`.
+- **Limite**: le sessioni con startup command o finestre non hanno gli swap layout del
+  `default_layout`; i path con `$` o `~` vengono espansi dal parser KDL (V5).
+
+## D13 — Lettura di sesh.toml
+
+- **Decisione**: il plugin legge `sesh.toml` con `run_command(["sh","-c","cat -- \"$1\"","sh",path])`
+  (il WASI non vede i file dell'host). Gli import si leggono tutti con un secondo comando che
+  stampa ogni file preceduto dal suo path, separati da `\0`. I path degli import relativi sono
+  relativi alla cartella del file di config (il plugin non ha una cwd utile).
+- **Errori**: file assente = config vuota senza messaggio; TOML non valido o regex non valida =
+  messaggio nel picker e lista senza la parte di config. Le chiavi di sesh non supportate
+  (tmux, tmuxinator, terminal, …) sono ignorate senza errore; `strict_mode` è ignorato.
+- **Alternative scartate**: `FullHdAccess` (non dà comunque accesso ai path assoluti dell'host).
+
+## D14 — Perimetro e uso degli agenti
+
+- **Perimetro**: MVP, estensioni ed esclusioni in architettura.md §1.
+- **Agenti** (budget D2, 4 usati in Fase 1): 1 critica avversaria dell'architettura (Fase 2);
+  5 implementatori in worktree separati, un modulo ciascuno (Fase 3: naming, sources, layout,
+  matcher, ui); 3 revisori avversari (Fase 6). Totale previsto 13, riserva 7.
+- **Scritti dall'orchestratore**: `config.rs`, `paths.rs`, `history.rs`, `app.rs`, `main.rs`,
+  l'harness e il README: sono i punti di integrazione o dipendono da tutto il resto.

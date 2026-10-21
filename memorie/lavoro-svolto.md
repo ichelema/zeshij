@@ -25,3 +25,15 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   scelta la creazione di sessione via layout KDL generato (D7); trovati P4–P9.
 - Incidente: la sonda ha stampato l'intero ambiente (con una chiave API) nei log; rimozione dei
   log in coda per l'approvazione dell'utente; sonda corretta (P7).
+
+## 2026-10-21 — Sessione 1: analisi e architettura (Fasi 1–2)
+
+- Workflow di analisi completato: 4 reference in `memorie/reference/` (sesh-liste-ui,
+  sesh-connect, zellij-api, prior-art), lette per intero dall'orchestratore.
+- Esperimento E6 (cwd nel KDL, template delle barre, ordine switch → close_self): PASS (D7).
+- Scoperto P6 (`zellij pipe` legge lo stdin non terminale) e D8 (storico in `/cache`).
+- Controllato nel sorgente Zellij: una sessione nuova senza layout nella richiesta usa il layout
+  di partenza del client (`src/commands.rs:642-855`) → D12; limite del socket 108/104 byte
+  (`zellij-client/src/lib.rs:357`) → D10.
+- Scritti `memorie/reference/architettura.md`, le decisioni D9–D14 e il `PLAN.md` dettagliato.
+- Avviata la critica avversaria dell'architettura (agente 5/20, deep-reasoner, sola lettura).

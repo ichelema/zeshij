@@ -10,5 +10,8 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F0.3 | Repository git locale e `.gitignore` | FATTO | branch `main` | decisioni.md D1 |
 | F0.4 | Sistema di memorie, RIPRESA.md, PLAN.md | FATTO | Struttura in `memorie/INDEX.md` | — |
 | F0.5 | Scheletro crate `zesh` (Cargo.toml, alias `cargo wasm`, main.rs minimo) | FATTO | compila in nativo, `cargo test` gira | decisioni.md D5 |
-| F1 | Workflow di analisi (4 agenti) | IN CORSO | run `wf_00216d46-253` | RIPRESA.md |
 | F0.6 | Harness test dal vivo `scripts/zt.sh` (zellij in tmux, ambiente isolato) | FATTO | smoke test PASS | decisioni.md D6 |
+| F1.1–F1.4 | Workflow di analisi (4 agenti) | FATTO | 4 reference, lette per intero | `reference/` |
+| F1.5 | Esperimenti dal vivo E1–E6 con plugin sonda | FATTO | creazione via KDL provata | test.md, D7, D8 |
+| F2.1 | Architettura, decisioni D9–D14, PLAN dettagliato | FATTO | — | `reference/architettura.md` |
+| F2.2 | Critica avversaria dell'architettura | IN CORSO | agente 5/20 (deep-reasoner, sola lettura) | RIPRESA.md |
