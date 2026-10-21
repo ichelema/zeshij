@@ -121,8 +121,8 @@ alternative scartate, conseguenze.
 - **Decisione**: le sessioni EXITED (resurrectable) fanno parte della sorgente `zellij` (alias
   `tmux` in `sort_order`), dopo le vive, con icona `dead` (default: icona zellij in grigio,
   colore 90). Nel dedup valgono come le vive (livello 0). Ordine delle vive: la sessione
-  corrente, poi lo storico di zesh (`/cache/history`), poi `creation_time` decrescente. Ordine
-  delle EXITED: età crescente (la più recente prima).
+  corrente, poi lo storico di zesh (`/cache/history`), poi età crescente (`creation_time` è
+  un'età: la sessione più giovane prima). Ordine delle EXITED: età crescente.
 - **Motivazione**: `switch_session` resuscita una sessione EXITED, quindi per l'utente è una
   sessione raggiungibile. Zellij non espone `last_attached`.
 
@@ -160,3 +160,34 @@ alternative scartate, conseguenze.
   matcher, ui); 3 revisori avversari (Fase 6). Totale previsto 13, riserva 7.
 - **Scritti dall'orchestratore**: `config.rs`, `paths.rs`, `history.rs`, `app.rs`, `main.rs`,
   l'harness e il README: sono i punti di integrazione o dipendono da tutto il resto.
+
+## D15 — Protocollo della pipe e ordine degli effetti
+
+- **Contesto**: critica F1 e F3, controllate nel sorgente: una pipe che lancia zesh arriva
+  prima dei permessi (`wasm_bridge.rs:1198-1200`, `:1504-1535`); la pipe CLI si sblocca al
+  ritorno di `pipe()` salvo blocco esplicito, e una pipe bloccata non si sblocca più se il plugin
+  si scarica (`plugins/pipes.rs:122-136`); con stdin non terminale la CLI manda un
+  `payload None` dopo lo sblocco (`cli_client.rs:136-160`).
+- **Decisione**: comandi della pipe in coda finché `App` non è pronta; `block_cli_pipe_input`
+  in `pipe()`, poi sempre output + sblocco prima di `Switch`/`Create`/`Close`; messaggi
+  successivi con lo stesso pipe id ignorati; un'istanza il cui primo input è un `payload None`
+  si chiude subito (altrimenti resterebbe aperta nella sessione lasciata).
+- **Ordine degli effetti**: `RecordHistory` → `RecordPath` → `zoxide add` → `CliOutput` →
+  `CliUnblock` → `Switch`/`Create` → `Close` (architettura.md §5).
+
+## D16 — Timer senza orologio
+
+- **Contesto**: `Timer(elapsed)` porta il tempo misurato e i timer non si cancellano
+  (`zellij_exports.rs:2481-2503`); servono refresh (1 s), auto-connect (default 150 ms) e
+  debounce della preview (60 ms).
+- **Decisione**: `App` tiene i timer in attesa `(durata, scopo)` e attribuisce ogni `Timer` al
+  timer con la durata più lunga ≤ `elapsed` (a parità il più vecchio); un solo refresh armato;
+  auto-connect e preview con numero di sequenza. Logica pura e testabile.
+- **Alternativa scartata**: `std::time::Instant` nel guscio (non provato nel WASI di Zellij).
+
+## D17 — Path delle sessioni create da zesh
+
+- **Contesto**: Zellij non espone la cartella di una sessione (critica F7): senza path non
+  funzionano il dedup zoxide/sessione, la preview col path e lo `zoxide add` al riconnettersi.
+- **Decisione**: alla creazione zesh scrive `nome\tpath` in `/cache/paths` (stesso meccanismo
+  atomico dello storico, max 200 righe). Vale solo per le sessioni create da zesh.

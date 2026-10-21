@@ -37,3 +37,7 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   (`zellij-client/src/lib.rs:357`) → D10.
 - Scritti `memorie/reference/architettura.md`, le decisioni D9–D14 e il `PLAN.md` dettagliato.
 - Avviata la critica avversaria dell'architettura (agente 5/20, deep-reasoner, sola lettura).
+- Critica dell'architettura ricevuta (16 finding). Controllati nel sorgente F1, F2, F3, F6 e il
+  `payload None` della CLI (`cli_client.rs:136-160`): adottati coda della pipe, rifiuto di
+  `ctrl+x` sulla corrente, ordine degli effetti, timer attribuiti per durata, `/cache/paths`.
+- Scritti `paths.rs`, `config.rs`, `history.rs` e gli scheletri con i contratti dei 5 moduli.

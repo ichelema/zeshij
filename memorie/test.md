@@ -20,3 +20,10 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-21 | esperimento E6a | sonda: `switch_session_with_layout(…, Stringified("layout { cwd \"/tmp\" pane }"), None)` | PASS | shell in `/tmp` reale: il KDL non viene tradotto (P4 aggirato) |
 | 2026-10-21 | esperimento E6b | come E6a, con cwd API `…/memorie` | PASS | vince la cwd assoluta del KDL |
 | 2026-10-21 | esperimento E6c | KDL con `default_tab_template` (tab-bar, status-bar) + 2 tab + startup, poi `close_self()` | PASS | barre presenti, tab `code`/`git`, `E6C-OK`, cwd API ok; pannello sonda chiuso nella sessione di partenza |
+
+## 2026-10-21 — Test unitari di config, paths, naming (parte orchestratore), history
+
+- **Comando**: `cargo test -q` (nativo) e `cargo clippy -q --all-targets`.
+- **Esito**: PASS, 30 test (config 15, paths 6, naming 3, history 4, + 2 dopo l'aggiunta di
+  `/cache/paths`); clippy senza warning. `cargo wasm` compila (1,05 MB, moduli non ancora usati).
+- **Note**: test portati da `configurator_test.go`, `home_test.go`, `wildcard_test.go` di sesh.

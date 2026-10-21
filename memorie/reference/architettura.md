@@ -171,23 +171,39 @@ Helper puri di formattazione: `display_width`, `truncate_ansi`, `pad_to`, `windo
 | `Create { name, cwd, kdl: None }` | `switch_session_with_cwd(Some(name), Some(cwd))` |
 | `Create { name, cwd, kdl: Some(kdl) }` | `switch_session_with_layout(Some(name), Stringified(kdl), Some(cwd))` |
 | `Kill { name }` / `DeleteDead { name }` | `kill_sessions` / `delete_dead_session` → `App::on_remove_result` |
-| `SaveHistory(Vec<String>)` | scrittura di `/cache/history` |
+| `RecordHistory { left }` / `RecordPath { name, path }` | `history::record` / `history::record_path` |
 | `SetTimeout(f64)` | `set_timeout` |
+| `CliBlock { pipe_id }` | `block_cli_pipe_input` |
 | `CliOutput { pipe_id, text }` / `CliUnblock { pipe_id }` | `cli_pipe_output` / `unblock_cli_pipe_input` |
+| `RenamePane` | `rename_plugin_pane(own id, "zesh")` |
 | `Close` | `close_self()` |
 
 ## 5. Flussi
 
 ### Avvio
 
-1. `load`: `PluginOptions` dalla configurazione; ambiente (`HOME`, `SHELL`, `XDG_*`,
-   `ZELLIJ_SESSION_NAME`, `ZELLIJ_SOCKET_DIR`, `TMPDIR`); `request_permission` (§10);
-   `subscribe`; lettura di `/cache/history`.
-2. `PermissionRequestResult(Granted)` → `RefreshSessions`, `RunCommand(cat sesh.toml)`,
-   `SetTimeout(1.0)`.
-3. config pronta (e import letti) → `RunCommand(zoxide list)` → lista completa.
-4. Ogni `Timer` con picker visibile → `RefreshSessions` + nuovo `SetTimeout(1.0)`; la lista si
-   ricostruisce solo se i dati cambiano; la selezione resta sulla stessa chiave.
+**L'ordine degli eventi non è garantito** (critica F1): quando una pipe lancia zesh, Zellij
+rigioca gli eventi in cache nell'ordine di arrivo, quindi `pipe()` arriva prima di
+`PermissionRequestResult` (`wasm_bridge.rs:1198-1200`, `:1504-1535`). `App` accetta ogni input
+in qualunque momento e mette in coda i comandi della pipe finché non è **pronta** (permessi
+concessi, config letta, zoxide letto o fallito).
+
+1. `load`: `subscribe` (§10) **prima** di `request_permission`; `PluginOptions` dalla
+   configurazione; ambiente letto per chiave (mai tutto); `/cache/history` e `/cache/paths`.
+2. `PermissionRequestResult(Granted)` → `rename_plugin_pane` (titolo `zesh`, serve
+   `ChangeApplicationState`), `RefreshSessions`, `RunCommand(cat sesh.toml)`, timer di refresh.
+   `Denied` → messaggio nel picker; i comandi in coda rispondono con errore.
+3. config pronta (e import letti) → `RunCommand(zoxide list)` → lista completa → la coda
+   della pipe viene eseguita.
+4. Timer di refresh (uno solo armato alla volta, 1 s) con picker visibile → `RefreshSessions`;
+   la lista si ricostruisce solo se i dati cambiano; la selezione resta sulla stessa chiave.
+   `Visible(false)` ferma il refresh; `Visible(true)` o un tasto lo riavviano.
+
+**Timer** (critica F6): `Timer(elapsed)` porta il tempo misurato, non quello chiesto
+(`zellij_exports.rs:2481-2503`), e i timer non si cancellano. `App` tiene la lista dei timer
+in attesa `(durata, scopo)` e attribuisce ogni `Timer` a quello con la durata più lunga
+≤ `elapsed` (a parità il più vecchio). Auto-connect e preview hanno un numero di sequenza:
+un timer scaduto di una sequenza vecchia non fa nulla.
 
 ### Connect
 
@@ -211,6 +227,30 @@ flowchart TD
 Catena per `connect <target>` da pipe (sesh `connector/connect.go`): `RemoveIcon` → alias →
 sessione viva per nome → EXITED per nome → `[[session]]` per nome → probe del path espanso
 (directory esistente) → `zoxide query <target>` + probe → errore `no connection found for '<t>'`.
+L'argomento `command=<cmd>` della pipe (`zellij pipe --args command=…`) è il `--command` di sesh:
+priorità 0, niente finestre (critica F11).
+
+**Ordine degli effetti** (critica F3), obbligatorio e controllato dai test di `App`:
+`RecordHistory` → `RecordPath` (solo creazione) → `RunCommand(zoxide add)` → `CliOutput` →
+`CliUnblock` → `Switch`/`Create` → `Close`. Dopo lo switch il client lascia la sessione e il
+plugin viene scaricato: nessuna pipe CLI può restare bloccata, altrimenti `zellij pipe` resta
+appesa per sempre (`plugins/pipes.rs:128-136`).
+
+### Protocollo della pipe
+
+- Comando: dal payload (`connect <target>`, `last`) oppure dal `name` del messaggio
+  (`--name connect -- <target>`); senza `--name` la CLI usa come nome l'URL del plugin
+  (`cli_client.rs:100-106`).
+- Pipe CLI: `block_cli_pipe_input(id)` in `pipe()` (la catena è asincrona), poi sempre
+  `cli_pipe_output` con l'esito + `unblock_cli_pipe_input`, anche per errori e chiusura.
+- Messaggi successivi con lo stesso pipe id (righe dello stdin dopo lo sblocco) e messaggi con
+  `payload None` senza `--name` noto: ignorati. Con stdin non terminale la CLI manda un
+  `payload None` dopo lo sblocco (`cli_client.rs:136-160`); se zesh si è già chiuso, quel
+  messaggio **rilancia** il plugin nella sessione lasciata: un'istanza che come primo input
+  riceve un `payload None` si chiude subito.
+- Pipe con più client attaccati alla sessione: ogni istanza riceve il messaggio e sposta il
+  proprio client (critica F4, limite documentato). Identità del plugin = URL + configurazione
+  (critica F5): README consiglia un alias in `plugins {}` usato sia dal keybinding sia dalla pipe.
 
 ### Last
 
@@ -313,11 +353,15 @@ layout {
   ⏎ connect · ^x remove · ^o preview · esc        ultima riga: aiuto (se rows ≥ 8)
 ```
 
-Tasti (sesh `tui.go:544-606`): `enter` connect; `esc` svuota la query, se vuota chiude; `ctrl+c`
-chiude; `up`/`ctrl+p`/`ctrl+k`, `down`/`ctrl+n`/`ctrl+j`, `tab`/`shift+tab`; `ctrl+u`/`ctrl+d`
-mezza pagina; `pageup`/`pagedown`; `ctrl+x` rimozione con conferma (viva → kill; EXITED →
-delete; zoxide → `remove_command`; config → messaggio); `ctrl+o` preview; `backspace`; `ctrl+w`
-cancella una parola; `#` index mode (1–9); prefisso alias (`/`).
+Tasti di sesh (`tui.go:544-606`): `enter` connect; `esc` chiude (zesh: prima svuota la query);
+`ctrl+c` chiude; `up`/`ctrl+p`/`ctrl+k`, `down`/`ctrl+n`/`ctrl+j`; `ctrl+u`/`ctrl+d` mezza
+pagina; `ctrl+x` rimozione con conferma (viva → kill; EXITED → delete; zoxide →
+`remove_command`; config → messaggio; **sessione corrente → rifiutata con un messaggio**, perché
+`kill_sessions` sulla corrente fa uscire da Zellij tutti i suoi client, critica F2); `ctrl+o`
+preview; `#` index mode (1–9); prefisso alias (`/`). Dal textinput: caratteri, `backspace`,
+`ctrl+w` (cancella una parola). Dialogo di conferma (`confirm.go:95-116`): `y`/`Y` conferma;
+`n`/`N`/`q`/`esc` annulla; `enter` = bottone attivo (default Yes); `←`/`→`/`tab`/`shift+tab`/
+`h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
 
 Preview: viva → tab e pannelli da `SessionInfo`; EXITED → informazioni; config con
 `preview_command` → `$SHELL -c`; config senza o zoxide → `default_session.preview_command` o
@@ -326,8 +370,9 @@ Preview: viva → tab e pannelli da `SessionInfo`; EXITED → informazioni; conf
 ## 10. Permessi ed eventi
 
 Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicationState`,
-`RunCommands`, `ReadCliPipes`. Eventi: `PermissionRequestResult`, `ModeUpdate`, `SessionUpdate`,
-`Key`, `RunCommandResult`, `Timer`, `Visible`.
+`RunCommands`, `ReadCliPipes`. Eventi: `PermissionRequestResult`, `ModeUpdate`, `Key`,
+`RunCommandResult`, `Timer`, `Visible`. Niente `SessionUpdate`: l'unica fonte delle sessioni è
+`get_session_list()` (al permesso e ogni secondo), così non c'è da fondere evento e snapshot.
 
 ## 11. Strategia di test
 
@@ -355,3 +400,35 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | `ShortenHome` | prefisso semplice (`/home/user2` → `~2`) | prefisso al confine di directory | bug |
 | `strict_mode` | supportato | ignorato | zesh non supporta tutte le chiavi di sesh |
 | Config non valida | il comando fallisce | errore nel picker, lista senza config | robustezza |
+| Fallback di finestre e preview | il connect ignora `[default_session] windows` e le finestre/preview della wildcard per le `[[session]]`; `--json` li dichiara | una sola regola, `applyFallbacks` (`lister/format.go:115-132`) | coerenza tra lista, preview e sessione creata |
+| `ctrl+x` sulla sessione corrente | `kill-session` (segue `detach-on-destroy`) | rifiutato con un messaggio | in Zellij tutti i client della sessione escono (critica F2) |
+| Bug #388 (worktree "fratello") | nome `master/Users/…` | se il path non sta sotto l'ancora git si usa `show-toplevel` come ancora, altrimenti `dirName` | bug (critica F14) |
+| Startup command | digitato con `send-keys` nella shell | `<shell> -ic "<cmd>; exec <shell>"`: la shell legge la sua config due volte e il comando non entra nella history | non si può scrivere in un'altra sessione (D7) |
+| Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zesh (`/cache/paths`) | Zellij non lo espone (critica F7) |
+| `[icons]` `zellij` e `dead` | chiavi sconosciute = errore | accettate | un `sesh.toml` condiviso con sesh non deve usarle (critica F12) |
+| Pipe con più client | `ResolveClient` sceglie un client | ogni istanza sposta il proprio client | un'istanza per client (critica F4) |
+
+## 13. Esito della critica
+
+Critica avversaria del 2026-10-21 (agente 5/20, sola lettura). I finding con gravità alta e
+media sono stati controllati nel sorgente Zellij dall'orchestratore prima di adottarli.
+
+| Finding | Gravità | Esito |
+| --- | --- | --- |
+| F1 pipe prima dei permessi e della config | alta | adottato: coda dei comandi pipe finché `App` non è pronta (§5) |
+| F2 `ctrl+x` sulla sessione corrente | alta | adottato: rifiutato con un messaggio (§9) |
+| F3 ordine degli effetti, blocco della pipe CLI | alta | adottato: ordine obbligatorio e protocollo della pipe (§5); in più il `payload None` che rilancia il plugin |
+| F4 più client, un'istanza ciascuno | media | documentato (§5, §12) |
+| F5 identità URL + configurazione | media | README: alias in `plugins {}` |
+| F6 `Visible` e `Timer` | media | adottato: refresh unico, attribuzione dei timer per durata, sequenze (§5) |
+| F7 dedup zoxide contro le vive | media | adottato: `/cache/paths` (`history.rs`) |
+| F8 nomi con `/` tra sorgenti | media | già nel contratto di `sources.rs` (confronti sul nome Zellij); test aggiunto ai criteri di A2 |
+| F9 direzione dell'ordine | bassa | corretto D11: età crescente |
+| F10 tasti non di sesh | bassa | tolti `tab`, `pageup`, `pagedown` dalla lista; aggiunti i tasti del dialogo (§9) |
+| F11 `--command` e `--root` | bassa | `command=` supportato come argomento della pipe; `--root` resta un'estensione (F5.2) |
+| F12 `[icons]` condiviso con sesh | bassa | documentato (§12) |
+| F13 finestra non definita, tab senza script | bassa | già nel contratto di `layout.rs` (`pane` semplice); errore nel log e nell'output della pipe |
+| F14 bug #388 | bassa | adottato nel contratto di A1 (§12) |
+| F15 `rename_plugin_pane` | bassa | adottato dopo `Granted` (§5) |
+| F16 scrittura concorrente di `/cache` | bassa | già fatto: file temporaneo + `rename` |
+| Alternativa: niente `SessionUpdate` | — | adottata (§10) |

@@ -5,6 +5,7 @@
 use crate::config::{Config, Sources, WildcardConfig};
 use crate::paths::Env;
 use regex::Regex;
+use std::collections::HashMap;
 
 /// Where an entry comes from. `Zellij` and `Dead` form one source for `sort_order`
 /// (`"zellij"` or `"tmux"`), live sessions first.
@@ -62,7 +63,8 @@ pub struct Entry {
     /// Shown and matched: the session name, the `[[session]]` name, or the zoxide path with the
     /// home shortened to `~` (`paths::shorten_home`).
     pub name: String,
-    /// Absolute path when known: expanded `[[session]].path` (None when empty), zoxide path.
+    /// Absolute path when known: expanded `[[session]].path` (None when empty), zoxide path,
+    /// `ListInput::paths` for live and EXITED sessions.
     pub path: Option<String>,
     /// zoxide score; 0 for the other sources.
     pub score: f64,
@@ -105,6 +107,9 @@ pub struct ListInput<'a> {
     pub zoxide: &'a [ZoxideItem],
     /// Session names left with zesh, most recent first (`history.rs`).
     pub history: &'a [String],
+    /// Session name → working directory of the sessions zesh created (`history::load_paths`):
+    /// the only path a live or EXITED session can have (Zellij does not expose one).
+    pub paths: &'a HashMap<String, String>,
     pub hide_attached: bool,
     pub hide_duplicates: bool,
     /// Arguments of `naming::zellij_session_name`, to compare `[[session]]` names with
@@ -137,8 +142,9 @@ pub fn parse_zoxide(stdout: &str) -> Vec<ZoxideItem> {
 /// 3. Blacklist on the name (`config::is_blacklisted`).
 /// 4. `hide_attached`: drop the current live session (before dedup, as sesh).
 /// 5. `hide_duplicates` (`lister/dedup.go`): level 0 Zellij and EXITED never dropped; level 1
-///    config dropped when a kept level-0 entry has its Zellij name; level 2 zoxide dropped
-///    when a kept config entry has the same path. Order preserved.
+///    config dropped when a kept level-0 entry has its Zellij name (`[[session]] name = "a/b"`
+///    vs live `a∕b`); level 2 zoxide dropped when a kept level-0 or config entry has the same
+///    path. Empty keys never match. Order preserved.
 /// 6. `alias`, `alias_auto_connect`, `icon` filled in.
 pub fn build_entries(input: &ListInput) -> Vec<Entry> {
     let _ = input;

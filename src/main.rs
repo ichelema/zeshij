@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 mod config;
+mod history;
 mod layout;
 mod matcher;
 mod naming;

@@ -39,7 +39,7 @@ più connessione, creazione e cambio di sessione.
 
 ### Fase 2 — Architettura e piano dettagliato
 - [x] F2.1 `reference/architettura.md`, decisioni D9–D14, questo piano
-- [ ] F2.2 Critica avversaria dell'architettura (1 agente) e correzioni
+- [x] F2.2 Critica avversaria dell'architettura (1 agente) e correzioni (architettura.md §13, D15–D17)
 
 ### Fase 3 — Implementazione MVP
 
@@ -51,21 +51,24 @@ più connessione, creazione e cambio di sessione.
 | F3.4 | Scheletri di `naming`, `sources`, `layout`, `matcher`, `ui` (tipi e firme pubbliche, corpo `todo!()`); commit | orchestratore | `cargo test` compila |
 | F3.5 | Workflow di implementazione: 5 agenti, uno per modulo, ognuno nel suo worktree | A1–A5 | test portati da sesh e casi di architettura.md; `cargo test` verde; nessuna modifica fuori dal modulo assegnato |
 | F3.6 | Merge dei 5 branch e integrazione | orchestratore | `cargo test` verde su `main` |
-| F3.7 | `src/history.rs` | orchestratore | test di `push` e `pick_last` (corrente, inesistente, blacklist, limite 50) |
-| F3.8 | `src/app.rs` (macchina a stati) | orchestratore | test: avvio e permessi, lista, connect per ogni tipo di voce, catena della pipe `connect`, `last`, rimozione con conferma, alias e auto-connect, preview, render entro `rows`×`cols` |
-| F3.9 | `src/main.rs` e build WASM | orchestratore | `cargo wasm` senza warning; dimensione del `.wasm` in test.md |
+| F3.7 | `src/history.rs` (storico e `/cache/paths`) | orchestratore | test di `push`, `pick_last` (corrente, inesistente, blacklist, limite 50) e del registro dei path |
+| F3.8 | `src/app.rs` (macchina a stati) | orchestratore | test: avvio e permessi in qualunque ordine, pipe prima dei permessi (coda), lista, connect per ogni tipo di voce, catena della pipe `connect`, `last`, ordine degli effetti (nessuno `Switch`/`Close` con pipe CLI bloccate), `payload None`, rimozione con conferma e rifiuto sulla corrente, alias e auto-connect, preview, attribuzione dei timer, render entro `rows`×`cols` |
+| F3.9 | `src/main.rs` e build WASM | orchestratore | `cargo wasm` senza warning; nessun `allow(dead_code)` globale; dimensione del `.wasm` in test.md |
 
 Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 
 - **A1 naming**: casi dei test Go di `namer/`; probe con path con spazi e apici; worktree (bare,
   normale, `git_namer_use_worktree_root`); `zellij_session_name` con `/`, vuoto, `.`, `..`,
-  troncamento multibyte; `name_budget` per le tre origini della cartella del socket.
+  troncamento multibyte; `name_budget` per le tre origini della cartella del socket; bug #388
+  non riprodotto (path fuori dall'ancora → `show-toplevel`, altrimenti `dirName`).
 - **A2 sources**: `parse_zoxide` (con e senza score, righe vuote); gruppi di `sort_order`
   (default, nomi sconosciuti, gruppi fusi per score), blacklist, hide-attached, dedup a livelli,
-  `wildcard_matches` (casi dei test Go), `resolve_icon`.
+  `wildcard_matches` (casi dei test Go), `resolve_icon`; `[[session]] name = "a/b"` contro la
+  sessione viva `a∕b` (dedup, alias, icona); path delle vive da `ListInput::paths`.
 - **A3 layout**: precedenze dello startup command (tutti i casi di sesh-connect.md),
   `{}` → path, finestre → tab, `creation_plan` `None`/`Some`, ogni KDL validato con
-  `Layout::from_kdl` (numero e nomi delle tab, cwd, comando, argomenti), escape di `"`, `\`, a capo.
+  `Layout::from_kdl` (numero e nomi delle tab, cwd, comando, argomenti), escape di `"`, `\`, a capo;
+  nessun `pane command` quando non c'è comando; path con `"`, `\` e spazi.
 - **A4 matcher**: alias esatto, sigillo alias, modalità `#`, `separator_aware`, ordinamento
   stabile, posizioni per l'evidenziazione.
 - **A5 ui**: larghezza con ANSI e caratteri larghi, troncamento con `…`, `windows_text` con `+N`,
@@ -85,12 +88,18 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 | S4 | connect a una sessione viva | switch, picker chiuso |
 | S5 | connect a una sessione EXITED | sessione resuscitata |
 | S6 | `ctrl+x` su una sessione viva | conferma, kill, voce sparita |
+| S6b | `ctrl+x` sulla sessione corrente | messaggio, nessun kill |
 | S7 | pipe `last` | ritorno alla sessione precedente |
-| S8 | pipe `connect <path>` da CLI | sessione creata o raggiunta; la CLI non resta bloccata |
+| S8a | pipe `connect <path>` con zesh non in esecuzione | zesh parte, mette in coda, connette; la CLI esce con rc 0 entro 2 s e stampa l'esito; nessun pannello resta aperto |
+| S8b | pipe con zesh già aperto (stessa identità) | nessuna seconda istanza |
+| S8c | pipe `connect` verso un target inesistente | `no connection found for 'x'` sullo stdout della CLI |
+| S8d | pipe con stdin non terminale (`< /dev/null`) | il `payload None` finale non lascia pannelli aperti nella sessione lasciata |
 | S9 | nome con `/` (git namer) | sessione creata con `∕` |
 | S10 | modalità alias e auto-connect | connect dopo il ritardo |
 | S11 | preview `ctrl+o` | contenuto a destra, nessun overflow |
 | S12 | pannello piccolo (20×6) | nessun panic, nessuno scroll |
+| S13 | config con TOML non valido | messaggio, lista senza config |
+| S14 | `esc` con query non vuota | svuota la query, il picker resta aperto |
 
 ### Fase 5 — Estensioni (se c'è tempo, in ordine)
 - [ ] F5.1 Pipe `list` (righe compatibili con `sesh list`)

@@ -78,6 +78,9 @@ pub fn parse_probe(stdout: &str) -> Option<PathProbe> {
 /// sesh `Name(path)` (`namer/namer.go:35-60`): the first non-empty result of
 /// `nameSubstitution`, `gitName`, `dirName`, each passed through [`convert_to_valid_name`].
 /// Error `could not determine name from path` when all are empty.
+/// Not ported: sesh bug #388 (`git_test.go:374-386`). When the path is not under the git anchor
+/// (a sibling worktree), `gitName` uses `toplevel` as the anchor, or yields "" (→ `dirName`)
+/// when there is none.
 pub fn session_name(probe: &PathProbe, opts: &NamingOptions) -> Result<String, String> {
     let _ = (probe, opts);
     todo!("A1")
