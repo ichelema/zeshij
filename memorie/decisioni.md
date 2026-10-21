@@ -68,8 +68,12 @@ alternative scartate, conseguenze.
   `main` e `second` create, startup command eseguito, shell interattiva dopo il comando.
 - **Alternative scartate**: `switch_session_with_cwd` + comandi digitati dopo (nessuna API per
   scrivere in un'altra sessione); CLI `attach --create-background` + `write-chars` (P5).
-- **Aperti per la Fase 2**: tab-bar e status-bar (il KDL generato non le include: va aggiunto
-  un `default_tab_template` o va usato il layout di default dell'utente); cwd dentro il KDL per
-  evitare P4; shell senza `-i -c` (nushell).
+- **Chiusi con E6**: (1) `default_tab_template` con `zellij:tab-bar` e `zellij:status-bar`
+  nel KDL generato dà una sessione con le barre (E6c); (2) la cwd assoluta va scritta nel KDL
+  (`layout { cwd "…" … }`): non passa da `translate_plugin_path` e vince sulla cwd dell'API
+  (E6a, E6b); (3) ordine: prima `switch_session_with_layout`, poi `close_self()`: il cambio
+  avviene e il pannello del plugin si chiude nella sessione di partenza (E6c).
+- **Aperto per la Fase 2**: shell senza `-i -c` (nushell); template delle barre configurabile
+  (default, compact, file dell'utente).
 - **Corollario**: chiamare `close_self()` prima di cambiare sessione. In E5 la sessione
   resuscitata conteneva il pannello floating del plugin aperto al momento del kill.

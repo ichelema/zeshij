@@ -35,7 +35,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Nota**: `scripts/zt.sh wait` deve cercare un testo del contenuto, non del titolo del
   pannello: il titolo contiene il path del .wasm (quindi anche "zesh").
 
-## P4 — La cwd passata alle API viene tradotta nella sandbox (APERTO, workaround da provare)
+## P4 — La cwd passata alle API viene tradotta nella sandbox (AGGIRATO)
 
 - **Sintomo**: esperimento E3, `switch_session_with_cwd(Some("zesh-test-p3"), Some("/tmp"))`:
   la shell parte in `~/.claude/tmp/zt/tmp/zellij-1001` invece che in `/tmp`.
@@ -45,9 +45,10 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   server usa la cwd del plugin (`zellij_exports.rs:2980`).
 - **Rischio**: progetti reali sotto `/data/…`, `/tmp/…`, `/host/…`, `/cache/…` finirebbero nella
   cartella sbagliata.
-- **Workaround da provare (E6)**: mettere la cwd assoluta dentro il layout KDL generato
+- **Workaround verificato (E6a, E6b)**: mettere la cwd assoluta dentro il layout KDL generato
   (`layout { cwd "…" … }`): il KDL non passa da `translate_plugin_path`. In E2 la tab con
-  `cwd="/tmp"` nel KDL è partita davvero in `/tmp`.
+  `cwd="/tmp"` nel KDL è partita davvero in `/tmp`. E6a: `layout { cwd "/tmp" pane }` con cwd API
+  `None` → shell in `/tmp` reale. E6b: stessa cosa con cwd API diversa → vince la cwd del KDL.
 
 ## P5 — CLI zellij da `run_command`: cwd ignorata e `write-chars` senza effetto (AGGIRATO)
 

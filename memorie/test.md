@@ -17,3 +17,6 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-21 | esperimento E4 | sonda: `run_command(zellij attach --create-background … --default-cwd …)` + `write-chars` | FAIL | cwd ignorata, nessun testo scritto → problemi.md P5 |
 | 2026-10-21 | esperimento E5 | sonda: `kill_sessions(&["zesh-test-p1"])` poi `switch_session(Some("zesh-test-p1"))` | PASS | kill → `Ok(())`, sessione EXITED; switch la resuscita (anche il pannello floating aperto) |
 | 2026-10-21 | esperimento pipe | `zellij pipe --plugin … --name … -- payload` | FAIL | la CLI non termina (rc 124); il plugin riceve il messaggio → problemi.md P6 |
+| 2026-10-21 | esperimento E6a | sonda: `switch_session_with_layout(…, Stringified("layout { cwd \"/tmp\" pane }"), None)` | PASS | shell in `/tmp` reale: il KDL non viene tradotto (P4 aggirato) |
+| 2026-10-21 | esperimento E6b | come E6a, con cwd API `…/memorie` | PASS | vince la cwd assoluta del KDL |
+| 2026-10-21 | esperimento E6c | KDL con `default_tab_template` (tab-bar, status-bar) + 2 tab + startup, poi `close_self()` | PASS | barre presenti, tab `code`/`git`, `E6C-OK`, cwd API ok; pannello sonda chiuso nella sessione di partenza |
