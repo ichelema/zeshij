@@ -105,8 +105,8 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 | S14 | `esc` con query non vuota | svuota la query, il picker resta aperto |
 
 ### Fase 5 — Estensioni (se c'è tempo, in ordine)
-- [ ] F5.1 Pipe `list` (righe compatibili con `sesh list`)
-- [ ] F5.2 Pipe `root`
+- [x] F5.1 Pipe `list` (righe compatibili con `sesh list`; flag `-c -t -z -H -d -i`)
+- [x] F5.2 Pipe `root` (`root [path]`)
 - [ ] F5.3 Preview dello schermo di una sessione viva (`zellij action dump-screen`)
 - [ ] F5.4 Sorgente layout (analogo di tmuxinator) e `[[session]] layout`
 

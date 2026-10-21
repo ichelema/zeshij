@@ -48,3 +48,6 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-21 | dal vivo S12 | finestra 44×14 (pannello 20×4) | PASS dopo D18 | nessun panic né scroll, testo troncato con `…`; la conferma tagliata diventa `Kill session? zt-…` nella riga di stato |
 | 2026-10-21 | dal vivo S13 | riga TOML non valida in `sesh.toml` | PASS | `invalid config …: TOML parse…`, lista senza voci di config |
 | 2026-10-21 | dal vivo keybinding | `Alt b` → `MessagePlugin "zesh" { payload "last"; }` | PASS | ritorno a `zt-small`, nessun pannello rimasto |
+| 2026-10-21 | unit test | `list_prints_names_with_sesh_flags`, `root_answers_with_the_root_name` | PASS | 209 test, clippy 0 warning |
+| 2026-10-21 | dal vivo F5.1 | `pipe zt-list list`, `list -tH`, `list -z -i` | PASS | ordine della lista; `-tH` solo sessioni senza la corrente; glifo zoxide `\e[36m` + nome |
+| 2026-10-21 | dal vivo F5.2 | `root`, `root …/alpha/src`, `root` nella sessione `alpha` creata da zesh | PASS | errore `no known path…`; `alpha`; `alpha`; nessun pannello rimasto |

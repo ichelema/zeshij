@@ -258,9 +258,18 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 
 ### Protocollo della pipe
 
-- Comando: dal payload (`connect <target>`, `last`) oppure dal `name` del messaggio
-  (`--name connect -- <target>`); senza `--name` la CLI usa come nome l'URL del plugin
-  (`cli_client.rs:100-106`).
+- Comando: dal payload (`connect <target>`, `last`, `list [-ctzHdi]`, `root [path]`) oppure
+  dal `name` del messaggio (`--name connect -- <target>`, solo `connect` e `last`); senza
+  `--name` la CLI usa come nome l'URL del plugin (`cli_client.rs:100-106`).
+- `list` (F5.1): un nome per riga nell'ordine della lista; `-c` `-t` `-z` scelgono le sorgenti
+  (nessuna = `sources` del plugin; `-t` = sessioni Zellij vive ed EXITED), `-H` nasconde la
+  corrente, `-d` toglie i duplicati, `-i` mette il glifo colorato della sorgente, che
+  `connect` toglie. Forme lunghe `--config`, `--tmux`/`--zellij`, `--zoxide`,
+  `--hide-attached`, `--hide-duplicates`, `--icons`. Non portati: `--format`, `--json`, `-b`,
+  `-p`, `-T`, `-n`, `--icons-exclude`.
+- `root` (F5.2): `RootName` di sesh sul path della sessione corrente (`/cache/paths`, quindi
+  solo per le sessioni create da zesh) o su `root <path>`; senza path noto: errore
+  `no known path for session X (use: root <path>)`.
 - Pipe CLI: `block_cli_pipe_input(id)` in `pipe()` (la catena è asincrona), poi sempre
   `cli_pipe_output` con l'esito + `unblock_cli_pipe_input`, anche per errori e chiusura.
 - Messaggi successivi con lo stesso pipe id (righe dello stdin dopo lo sblocco) e messaggi con

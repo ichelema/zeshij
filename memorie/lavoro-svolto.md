@@ -54,3 +54,5 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   non preme un tasto, conferma su una riga nei pannelli piccoli (D18). Trovati nel sorgente di
   Zellij: `caller_cwd` nell'identità del picker (P11), pipe senza client bloccata (P12),
   serializzazione ogni 60 s e kill che cancella la resurrezione (P13).
+- F5.1–F5.2: pipe `list` (flag di sesh `-c -t -z -H -d -i`) e `root [path]`, con test
+  unitari e prova dal vivo; `naming::root_name` ora è usato (nessun `allow(dead_code)`).

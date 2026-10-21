@@ -88,8 +88,6 @@ pub fn session_name(probe: &PathProbe, opts: &NamingOptions) -> Result<String, S
 }
 
 /// sesh `RootName(path)` (`namer/namer.go:62-84`), with `gitRootName` (`namer/git.go:107-133`).
-// ponytail: only the `root` pipe (F5) calls it, remove the allow when that pipe lands.
-#[allow(dead_code)]
 pub fn root_name(probe: &PathProbe, opts: &NamingOptions) -> Result<String, String> {
     first_name(probe, opts, git_root_name(probe, opts))
         .ok_or_else(|| format!("could not determine root name from path: {}", probe.resolved))

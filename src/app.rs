@@ -2,7 +2,7 @@
 //! a method that returns the [`Effect`]s for `main.rs` to run; nothing here calls the Zellij
 //! host, so the whole flow is tested natively.
 
-use crate::config::{self, Config, FrecencyConfig, Glyphs, PluginOptions};
+use crate::config::{self, Config, FrecencyConfig, Glyphs, PluginOptions, Sources};
 use crate::history;
 use crate::layout::{self, NewSession};
 use crate::matcher::{self, AliasDef, Candidate, FilterOptions, Hit, Mode, Row};
@@ -91,6 +91,8 @@ enum Step {
     /// Probe of a directory; when it is not one, `zoxide query <target>` if set.
     Probe { path: String, then_query: Option<String> },
     ZoxideQuery { target: String },
+    /// Probe for the `root` pipe: answer with sesh `RootName` of the path.
+    Root { path: String },
 }
 
 struct Pending {
@@ -637,26 +639,30 @@ impl App {
         }
     }
 
-    fn rebuild(&mut self) {
-        // Sources answer in any order: until the first key the cursor stays on the top row.
-        let keep = if self.interacted { self.selected_key() } else { None };
-        let entries = sources::build_entries(&ListInput {
+    fn list_input(&self, sources: Sources, hide_attached: bool, hide_duplicates: bool) -> ListInput<'_> {
+        ListInput {
             config: &self.config,
             blacklist: &self.blacklist,
             home: &self.home,
             env: &*self.env,
-            sources: self.opts.sources,
+            sources,
             live: &self.live,
             dead: &self.dead,
             zoxide: &self.zoxide,
             history: &self.history,
             paths: &self.paths,
-            hide_attached: self.opts.hide_attached,
-            hide_duplicates: self.opts.hide_duplicates,
+            hide_attached,
+            hide_duplicates,
             separator: &self.opts.session_separator,
             name_budget: self.budget,
-        });
-        self.entries = entries;
+        }
+    }
+
+    fn rebuild(&mut self) {
+        // Sources answer in any order: until the first key the cursor stays on the top row.
+        let keep = if self.interacted { self.selected_key() } else { None };
+        let o = &self.opts;
+        self.entries = sources::build_entries(&self.list_input(o.sources, o.hide_attached, o.hide_duplicates));
         self.refilter(keep);
     }
 
@@ -851,10 +857,20 @@ impl App {
         let Some(p) = self.take_pending(seq) else {
             return Vec::new();
         };
-        let Step::Probe { path, then_query } = p.step else {
-            return Vec::new();
-        };
         let probe = if exit == Some(0) { naming::parse_probe(out) } else { None };
+        let (path, then_query) = match p.step {
+            Step::Probe { path, then_query } => (path, then_query),
+            Step::Root { path } => {
+                let result = match probe {
+                    Some(probe) => naming::root_name(&probe, &NamingOptions::new(&self.config, &self.home)),
+                    None => Err(format!("directory not found: {path}")),
+                };
+                let mut fx = self.answer(&p.origin, result);
+                fx.extend(self.drain());
+                return fx;
+            }
+            Step::ZoxideQuery { .. } => return Vec::new(),
+        };
         let mut fx = match (probe, then_query) {
             (None, Some(target)) => return self.start_zoxide_query(target, p.origin, p.command),
             (None, None) if exit == Some(naming::NOT_A_DIRECTORY_EXIT) => {
@@ -974,10 +990,74 @@ impl App {
                 "connect" if !r.arg.is_empty() => self.connect_target(r.arg, r.origin, r.command),
                 "connect" => self.fail(&r.origin, "connect needs a target".into()),
                 "last" => self.last(r.origin),
-                other => self.fail(&r.origin, format!("unknown command '{other}' (use: connect <target>, last)")),
+                "list" => self.list(&r.arg, r.origin),
+                "root" => self.root(r.arg, r.origin),
+                other => self.fail(
+                    &r.origin,
+                    format!("unknown command '{other}' (use: connect <target>, last, list [-ctzHdi], root [path])"),
+                ),
             });
         }
         fx
+    }
+
+    /// sesh `list` (`seshcli/list.go:82-103`): one name per line, in list order. `-c` `-t` `-z`
+    /// pick the sources (none = the plugin's `sources`; `-t` = Zellij sessions, live and
+    /// exited), `-H` hides the current session, `-d` hides duplicates, `-i` prefixes the colored
+    /// source glyph (`icon.go:73-89`), which `connect` strips again.
+    fn list(&mut self, args: &str, origin: Origin) -> Vec<Effect> {
+        let none = Sources { zellij: false, config: false, zoxide: false };
+        let (mut wanted, mut hide_attached, mut hide_duplicates, mut icons) = (none, false, false, false);
+        for word in args.split_whitespace() {
+            let flags: Vec<char> = match word {
+                "--config" => vec!['c'],
+                "--tmux" | "--zellij" => vec!['t'],
+                "--zoxide" => vec!['z'],
+                "--hide-attached" => vec!['H'],
+                "--hide-duplicates" => vec!['d'],
+                "--icons" => vec!['i'],
+                w if w.starts_with('-') && !w.starts_with("--") && w.len() > 1 => w[1..].chars().collect(),
+                w => return self.fail(&origin, format!("list: unexpected argument '{w}'")),
+            };
+            for f in flags {
+                match f {
+                    'c' => wanted.config = true,
+                    't' => wanted.zellij = true,
+                    'z' => wanted.zoxide = true,
+                    'H' => hide_attached = true,
+                    'd' => hide_duplicates = true,
+                    'i' => icons = true,
+                    other => return self.fail(&origin, format!("list: unknown flag -{other}")),
+                }
+            }
+        }
+        let o = &self.opts;
+        let sources = if wanted == none { o.sources } else { wanted };
+        let input = self.list_input(sources, hide_attached || o.hide_attached, hide_duplicates || o.hide_duplicates);
+        let lines: Vec<String> = sources::build_entries(&input)
+            .into_iter()
+            .map(|e| {
+                let g = self.glyphs.get(e.source);
+                if icons { format!("\x1b[{}m{}\x1b[39m {}", g.color, g.icon, e.name) } else { e.name }
+            })
+            .collect();
+        self.answer(&origin, Ok(lines.join("\n")))
+    }
+
+    /// sesh `root` (`seshcli/root.go:14-30`): `RootName` of the current session's path, or of
+    /// `path`. zesh knows only the paths of the sessions it created (`/cache/paths`, D17), so
+    /// scripts can pass `$(pwd)`.
+    fn root(&mut self, arg: String, origin: Origin) -> Vec<Effect> {
+        let current = self.current.clone().unwrap_or_default();
+        let path = if arg.is_empty() { self.paths.get(&current).cloned() } else { Some(paths::expand_path(&arg, &self.home, &*self.env)) };
+        let Some(path) = path else {
+            return self.fail(&origin, format!("no known path for session {current} (use: root <path>)"));
+        };
+        self.seq += 1;
+        let seq = self.seq;
+        let argv = naming::probe_argv(&path);
+        self.pending = Some(Pending { seq, origin, command: None, step: Step::Root { path } });
+        vec![cmd("probe", argv, &[("seq", seq.to_string())])]
     }
 
     /// The answer to whoever asked: CLI output and unblock, or the picker's status line.
@@ -986,6 +1066,7 @@ impl App {
             Origin::Cli(id) => {
                 self.blocked.retain(|b| b != id);
                 let text = match result {
+                    Ok(t) if t.is_empty() => t,
                     Ok(t) => format!("{t}\n"),
                     Err(e) => format!("zesh: {e}\n"),
                 };
@@ -1001,7 +1082,12 @@ impl App {
     }
 
     fn fail(&mut self, origin: &Origin, message: String) -> Vec<Effect> {
-        let mut fx = self.reply(origin, Err(message));
+        self.answer(origin, Err(message))
+    }
+
+    /// A final answer that moves no client.
+    fn answer(&mut self, origin: &Origin, result: Result<String, String>) -> Vec<Effect> {
+        let mut fx = self.reply(origin, result);
         // An instance launched by the pipe has nothing left to show.
         if matches!(origin, Origin::Cli(_)) && !self.interacted {
             fx.extend(self.close());
@@ -1634,6 +1720,71 @@ mod tests {
         assert!(last.contains(&Effect::CliUnblock("p".into())));
         assert_eq!(last.last(), Some(&Effect::Close), "launched by the pipe: nothing left to show");
         assert_effect_order(&[first, fx, last].concat());
+    }
+
+    fn cli_text(fx: &[Effect]) -> &str {
+        fx.iter()
+            .find_map(|e| match e {
+                Effect::CliOutput { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .expect("CliOutput")
+    }
+
+    #[test]
+    fn list_prints_names_with_sesh_flags() {
+        let mut app = new_app();
+        let cfg = "[[session]]\nname = \"cfg\"\npath = \"/c\"\n";
+        boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true), live("work", false)]);
+        let all = app.on_pipe(Origin::Cli("a".into()), "zesh", Some("list"), &no_args());
+        assert_eq!(cli_text(&all), "main\nwork\ncfg\n~/z\n");
+        assert_eq!(all.last(), Some(&Effect::Close), "launched by the pipe: nothing left to show");
+        let mut app = new_app();
+        boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true), live("work", false)]);
+        let fx = app.on_pipe(Origin::Cli("b".into()), "zesh", Some("list -tH --zoxide"), &no_args());
+        assert_eq!(cli_text(&fx), "work\n~/z\n");
+        let mut app = new_app();
+        boot(&mut app, Some(cfg), "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("c".into()), "zesh", Some("list -c -i"), &no_args());
+        let g = &app.glyphs.config;
+        assert_eq!(cli_text(&fx), format!("\x1b[{}m{}\x1b[39m cfg\n", g.color, g.icon));
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("d".into()), "zesh", Some("list -x"), &no_args());
+        assert_eq!(cli_text(&fx), "zesh: list: unknown flag -x\n");
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("e".into()), "zesh", Some("list -H"), &no_args());
+        assert_eq!(cli_text(&fx), "", "empty list: no blank line");
+        assert!(fx.contains(&Effect::CliUnblock("e".into())));
+    }
+
+    #[test]
+    fn root_answers_with_the_root_name() {
+        let git = "/r/nu/src\n\u{1e}/r/nu\n\u{1e}worktree /r/nu\nHEAD abc\nbranch refs/heads/main\n\n";
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("nu∕src", true)]);
+        app.paths.insert("nu∕src".into(), "/r/nu/src".into());
+        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("root"), &no_args());
+        let (argv, c) = run_of(&first, "probe").expect("probe");
+        assert_eq!(argv.last().map(String::as_str), Some("/r/nu/src"));
+        let seq = c["seq"].clone();
+        let fx = app.on_command(Some(0), git.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        assert_eq!(cli_text(&fx), "nu\n");
+        assert_eq!(fx.last(), Some(&Effect::Close));
+
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("q".into()), "zesh", Some("root"), &no_args());
+        assert_eq!(cli_text(&fx), "zesh: no known path for session main (use: root <path>)\n");
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let first = app.on_pipe(Origin::Cli("r".into()), "zesh", Some("root ~/code"), &no_args());
+        let (argv, c) = run_of(&first, "probe").expect("probe");
+        assert_eq!(argv.last().map(String::as_str), Some("/home/u/code"));
+        let seq = c["seq"].clone();
+        let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
+        assert_eq!(cli_text(&fx), "zesh: directory not found: /home/u/code\n");
     }
 
     #[test]
