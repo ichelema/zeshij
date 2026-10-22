@@ -63,3 +63,4 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F14.2 | Fixture di `scripts/zt.sh` e README | FATTO | `$FIX/zeshij.toml`; README: nome nuovo dove indica il file di zeshij, sezione `zeshij.toml` con copia o link e `import` relativi, riga nuova nelle differenze da sesh | D30.4, D30.6 |
 | F14.3 | Prove dal vivo | FATTO | `f14-live.mjs` (nuovo): 9 controlli PASS sul default senza `config`; regressioni f8 (26), f10 (15), f11 (11), f12 (11), f13 (23) PASS | D30.8 |
 | F14.4 | Architettura, memorie, commit, push | FATTO | — | RIPRESA.md |
+| F14.5 | Installazione chiesta dall'utente | FATTO | build `ce831c0c…` nel sorgente chezmoi; `chezmoi apply` solo di `zeshij.wasm` e del README di Zellij (un apply completo avrebbe sovrascritto `~/.claude/settings.json`); commit `2794ed2` dei dotfiles con push; link del tour spostato; `tour-live.mjs` PASS | RIPRESA.md |

@@ -12,16 +12,17 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F14.4, commit "feat!: config file zeshij.toml instead of
-  sesh.toml (phase 14)" e push di `main`. 262 test PASS, clippy pulito, `zeshij.wasm`
-  2 992 284 byte; dal vivo 9 controlli PASS con `f14-live.mjs`, regressioni PASS con
-  `f8-live.mjs` (26), `f10-live.mjs` (15), `f11-live.mjs` (11), `f12-live.mjs` (11) e
-  `f13-live.mjs` (23). Gli script sono nella scratchpad della sessione `552afb26`:
+- **Ultimo passo completato**: F14.5, installazione chiesta dall'utente. La build di `ff4bfd1`
+  (sha256 `ce831c0c…`) è nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`;
+  commit `2794ed2` dei dotfiles con push; link del tour spostato in
+  `~/.config/zeshij/zeshij.toml` (→ `/mnt/data/test_zeshij/sesh.toml`); `tour-live.mjs` PASS.
+  F14.4: commit "feat!: config file zeshij.toml instead of sesh.toml (phase 14)" e push di
+  `main`. 262 test PASS, clippy pulito, `zeshij.wasm` 2 992 284 byte; dal vivo 9 controlli PASS
+  con `f14-live.mjs`, regressioni PASS con `f8-live.mjs` (26), `f10-live.mjs` (15),
+  `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
+  scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: aspettare l'utente. Passi che restano all'utente dopo la Fase 14: copiare
-  il nuovo `zeshij.wasm` in `~/.local/share/chezmoi/dot_config/zellij/plugins/`, poi
-  `chezmoi apply` e commit dei dotfiles; spostare il link del tour da `~/.config/sesh/sesh.toml`
-  a `~/.config/zeshij/zeshij.toml`.
+- **Prossimo passo**: aspettare l'utente.
 - **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10):
   `clone`, `picker --no-alias-auto` (`preview <nome>` fatto nella Fase 13).
   Altre idee: `[default_session] layout`, refresh periodico della preview.
@@ -102,4 +103,10 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 - Nessun display grafico: test dal vivo con `scripts/zt.sh` (zellij in tmux, ambiente isolato
   sotto `~/.claude/tmp/zt`). Lo schermo dei plugin si legge solo con `scripts/zt.sh screen`
   (`dump-screen` è vuoto sui pannelli plugin, problemi.md P3).
-- La sessione Zellij `main` dell'utente esiste (EXITED): non toccarla.
+- Sessioni Zellij dell'utente: il 2026-10-22 c'è solo `tour` (EXITED); `main` non c'è più. Non
+  toccarle.
+- Installazione dell'utente: plugin da chezmoi (`dot_config/zellij/plugins/zeshij.wasm`, alias
+  `zeshij` senza `config` in `config.kdl.tmpl`); config `~/.config/zeshij/zeshij.toml`, link a
+  `/mnt/data/test_zeshij/sesh.toml` (il tour). `chezmoi status` ha una modifica dell'utente in
+  sospeso su `~/.claude/settings.json` (`MM`): applica solo i target di zeshij, mai un
+  `chezmoi apply` completo.

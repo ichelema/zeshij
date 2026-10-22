@@ -171,3 +171,5 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F14.2 Fixture di `scripts/zt.sh` e README
 - [x] F14.3 Prove dal vivo: default senza `config` (`f14-live.mjs`) e regressioni f8–f13
 - [x] F14.4 Architettura, memorie, commit, push
+- [x] F14.5 Installazione (chiesta dall'utente): plugin in chezmoi, apply dei soli target di
+  zeshij, commit dei dotfiles, link del tour in `~/.config/zeshij/zeshij.toml`

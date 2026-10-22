@@ -146,3 +146,9 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   copia o link di un `sesh.toml` e `import` relativi, riga nuova nelle differenze da sesh.
 - Dal vivo: `f14-live.mjs` (nuovo, 9 controlli) prova il default senza `config`; regressioni
   delle Fasi 8, 10, 11, 12 e 13 PASS. Nessun agente usato.
+- Su richiesta dell'utente (F14.5): build nuova nel sorgente chezmoi, `chezmoi apply` solo dei
+  target di zeshij, perché un apply completo avrebbe sovrascritto la modifica dell'utente a
+  `~/.claude/settings.json`. Nel README di Zellij dei dotfiles `sesh.toml` → `zeshij.toml`.
+  Commit `2794ed2` dei dotfiles con push. Link del tour spostato da `~/.config/sesh/sesh.toml` a
+  `~/.config/zeshij/zeshij.toml`; `~/.config/sesh/` resta, vuota. `tour-live.mjs` conferma
+  che il plugin nuovo legge il tour dal path nuovo.
