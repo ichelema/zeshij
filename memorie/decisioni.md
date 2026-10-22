@@ -539,3 +539,35 @@ alternative scartate, conseguenze.
      scaricata, riceverebbe `zeshij: permissions denied` (`on_pipe`). Non riprodotta: 0 casi su
      260 pipe in sequenza e sfalsate. Nelle stesse prove la CLI di Zellij ha risposto 2 volte
      `There is no active session!` (P23).
+
+## D30 — File di config `zeshij.toml` (Fase 14)
+
+- **Contesto**: l'utente ha chiesto che il file di configurazione non si chiami più `sesh.toml`
+  ma `zeshij.toml`. Il path di default nasce solo in `config::config_path`: era
+  `$XDG_CONFIG_HOME/sesh/sesh.toml`, altrimenti `~/.config/sesh/sesh.toml`, come in sesh
+  (`configurator/configurator.go:53,226-238`).
+- **Decisioni** ("(utente)" = data dall'utente):
+  1. (utente) Default `$XDG_CONFIG_HOME/zeshij/zeshij.toml`; con `XDG_CONFIG_HOME` assente o
+     vuota, `~/.config/zeshij/zeshij.toml`. Il formato non cambia: stesse chiavi di sesh.
+  2. (utente) Nessun ripiego su `sesh.toml`: se `zeshij.toml` manca, zeshij usa la config vuota
+     senza messaggi, anche se `sesh/sesh.toml` esiste. Il README spiega come riusare un
+     `sesh.toml`: copia o link come `zeshij.toml`.
+  3. (utente) L'opzione KDL `config "<path>"` resta com'è.
+  4. (utente) Restano com'erano i commenti sul modello di sesh (`config.rs`, `naming.rs`,
+     `sources.rs`) e i test di `naming.rs` con `sesh` nei path. Con la stessa regola restano i
+     test di `resolved_imports` e `parent_dir` (path espliciti, non il default) e, nel README,
+     `sesh.toml` dove indica un file di sesh (riga di `strict_mode`, esempi di copia e link).
+  5. Cambiati anche il doc comment di `Config::fallback`, che parla della presenza del file, e
+     due test di `app.rs` che dipendono dal default (`permissions_start_loading`,
+     `imports_are_read_and_merged`). In architettura.md cambiano le righe dove `sesh.toml` è il
+     file letto da zeshij (§1, §2 V7, §5, §6.1, §11), più una riga in §12.
+  6. Un `import` relativo parte dalla cartella del file di config (architettura.md §12). Dopo il
+     cambio parte da `~/.config/zeshij`, anche quando `zeshij.toml` è un link a
+     `~/.config/sesh/sesh.toml`: il README lo scrive nella sezione `zeshij.toml`.
+  7. (utente) Fixture di `scripts/zt.sh`: `$FIX/zeshij.toml`.
+  8. zt.sh passa sempre `config`, quindi per il default `f14-live.mjs` manda la pipe a
+     `file:<wasm>`: stessi permessi, perché Zellij li salva per path del `.wasm`
+     (`permissions.kdl`). Il server di test gira con `XDG_CONFIG_HOME=$ZT/xdg`; lo script legge
+     solo quella variabile dal processo server (`/proc/<pid>/environ`, P7) e si ferma se non è
+     quella isolata.
+  9. Nessun revisore: resta 1 agente su 20 e l'utente ha chiesto di lavorare da solo.

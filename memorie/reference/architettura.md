@@ -25,12 +25,12 @@ motivazione sono in `memorie/decisioni.md` (D7–D14).
 
 zeshij è un plugin Zellij (Rust, `zellij-tile =0.45.1`, `wasm32-wasip1`) che porta il flusso di sesh
 dentro Zellij: un picker floating con le sessioni Zellij (vive ed EXITED), le sessioni di
-`sesh.toml` e le directory di zoxide; la connessione crea o raggiunge la sessione con le stesse
+`zeshij.toml` e le directory di zoxide; la connessione crea o raggiunge la sessione con le stesse
 regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI via `zellij pipe`.
 
 | Livello | Funzioni |
 | --- | --- |
-| **MVP** | lettura di `sesh.toml` (chiavi in §6); sorgenti zellij (vive + EXITED), config, zoxide; `sort_order` con gruppi, blacklist, hide-attached, dedup; icone; picker con fuzzy, tasti di sesh, `show_windows`, separatore di gruppo, modalità `#` e `/` (alias, auto-connect); preview (`ctrl+o`); rimozione con conferma (`ctrl+x`); connect completo (catena di sesh, naming git/dir/sostituzioni, startup command, finestre → tab, wildcard, `zoxide add`); `last`; pipe `connect` e `last` |
+| **MVP** | lettura di `zeshij.toml` (chiavi in §6); sorgenti zellij (vive + EXITED), config, zoxide; `sort_order` con gruppi, blacklist, hide-attached, dedup; icone; picker con fuzzy, tasti di sesh, `show_windows`, separatore di gruppo, modalità `#` e `/` (alias, auto-connect); preview (`ctrl+o`); rimozione con conferma (`ctrl+x`); connect completo (catena di sesh, naming git/dir/sostituzioni, startup command, finestre → tab, wildcard, `zoxide add`); `last`; pipe `connect` e `last` |
 | **Estensioni** (se c'è tempo, in ordine) | pipe `list` (righe compatibili con `sesh list`, icone opzionali); pipe `root`; sorgente layout (analogo di tmuxinator) e `[[session]] layout`; preview dello schermo di una sessione viva via `zellij action dump-screen` |
 | **Fase 8** (chiesta dopo il report, D23) | pipe `mkdir`; `list -b`, `list --json`, `list --format`; `-s`/`--switch` accettato senza effetto |
 | **Fase 10** (D26) | `connect -r`/`--root`: la catena di `connect` sulla root git del target (sesh `RootDir`) |
@@ -49,7 +49,7 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 | V4 | la cwd passata alle API viene tradotta se inizia con `/host`, `/data`, `/cache`, `/tmp` | la cwd va scritta **dentro** il KDL (`layout { cwd "…" }`) | P4, E6a/E6b |
 | V5 | il parser KDL passa `cwd` e `command` a `shellexpand` (`~` iniziale, `$VAR`) | `layout.rs` scrive `$` come `$$` (un `$` letterale per `shellexpand`); i path generati sono assoluti, quindi il `~` iniziale non capita | `zellij-api.md` §12, test `paths_and_shells_survive_the_parser` |
 | V6 | il WASI eredita tutto l'ambiente del server (anche segreti) | mai registrare l'ambiente; leggere solo `HOME`, `SHELL`, `XDG_*`, `ZELLIJ_*`, `TMPDIR` | P7 |
-| V7 | il plugin vede solo `/host`, `/data`, `/cache`, `/tmp` | file dell'host (sesh.toml, directory) via `run_command` | `zellij-api.md` §7 |
+| V7 | il plugin vede solo `/host`, `/data`, `/cache`, `/tmp` | file dell'host (zeshij.toml, directory) via `run_command` | `zellij-api.md` §7 |
 | V8 | `/cache` è persistente e comune a tutte le sessioni dello stesso URL | storico per `last` in `/cache/history` | D8 |
 | V9 | `SessionUpdate` da solo vede solo la sessione corrente finché qualcuno non chiama `get_session_list()` | `get_session_list()` dopo i permessi e ogni 1 s mentre il picker è visibile | `zellij-api.md` §2 |
 | V10 | dopo lo switch il pannello del plugin resta nella sessione lasciata | `close_self()` subito dopo lo switch | E5, E6c |
@@ -226,7 +226,7 @@ concessi, config letta, zoxide letto o fallito).
 1. `load`: `subscribe` (§10) **prima** di `request_permission`; `PluginOptions` dalla
    configurazione; ambiente letto per chiave (mai tutto); `/cache/history` e `/cache/paths`.
 2. `PermissionRequestResult(Granted)` → `rename_plugin_pane` (titolo `zeshij`, serve
-   `ChangeApplicationState`), `RefreshSessions`, `RunCommand(cat sesh.toml)`, timer di refresh.
+   `ChangeApplicationState`), `RefreshSessions`, `RunCommand(cat zeshij.toml)`, timer di refresh.
    `Denied` → messaggio nel picker; i comandi in coda rispondono con errore.
 3. config pronta (e import letti) → `RunCommand(zoxide list)` → lista completa → la coda
    della pipe viene eseguita.
@@ -337,10 +337,11 @@ corrente, esistente (viva o EXITED) e non in blacklist; altrimenti `no last sess
 
 ## 6. Configurazione
 
-### 6.1 `sesh.toml`
+### 6.1 `zeshij.toml`
 
 Percorso: chiave `config` della configurazione del plugin, altrimenti
-`$XDG_CONFIG_HOME/sesh/sesh.toml`, altrimenti `$HOME/.config/sesh/sesh.toml`. File assente =
+`$XDG_CONFIG_HOME/zeshij/zeshij.toml`, altrimenti `$HOME/.config/zeshij/zeshij.toml` (D30: il path
+di sesh con il nome di zeshij; nessun ripiego su `sesh/sesh.toml`). File assente =
 config vuota. Letto con `run_command(["sh","-c","cat -- \"$1\"","sh",path])`. Import con un secondo
 comando (tutti insieme). Errori di parsing o validazione: mostrati nel picker, lista senza config.
 
@@ -475,7 +476,7 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | KDL | ogni layout generato | `Layout::from_kdl` di `zellij-utils` (dev-dependency) |
 | App | macchina a stati: input → `Effect` | `cargo test` |
 | Render | nessuna riga oltre `rows`/`cols` | `cargo test` su più dimensioni |
-| Dal vivo | scenari reali | `scripts/zt.sh` (zellij in tmux, ambiente isolato, zoxide e sesh.toml di test) |
+| Dal vivo | scenari reali | `scripts/zt.sh` (zellij in tmux, ambiente isolato, zoxide e zeshij.toml di test) |
 
 ## 12. Deviazioni volute da sesh
 
@@ -489,6 +490,7 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | `esc` | esce | svuota la query, poi chiude | convenzione dei plugin Zellij |
 | zoxide assente | `sesh list` fallisce | messaggio di stato, lista senza zoxide | robustezza |
 | Wildcard via zoxide | finestre e disable ignorati (incoerenza) | applicati come per le directory | stessa directory, stesso risultato |
+| File di config | `$XDG_CONFIG_HOME/sesh/sesh.toml` | `$XDG_CONFIG_HOME/zeshij/zeshij.toml`, stesse chiavi; `sesh.toml` non viene letto | richiesta dell'utente (D30) |
 | import relativi | alla cwd del processo | alla cartella del file di config | il plugin non ha una cwd significativa |
 | `ShortenHome` | prefisso semplice (`/home/user2` → `~2`) | prefisso al confine di directory | bug |
 | `strict_mode` | supportato | ignorato | zeshij non supporta tutte le chiavi di sesh |

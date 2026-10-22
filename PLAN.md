@@ -16,7 +16,7 @@ più connessione, creazione e cambio di sessione.
 - Zellij 0.45.1 installato; Rust 1.99.1 dal pacchetto Arch; target `wasm32-wasip1`.
 - Massimo 20 agenti in totale (contatore in [RIPRESA.md](RIPRESA.md)).
 - Test dal vivo solo nell'ambiente isolato di `scripts/zt.sh`: mai la config Zellij, le sessioni,
-  il database zoxide o il `sesh.toml` dell'utente.
+  il database zoxide, lo `zeshij.toml` o il `sesh.toml` dell'utente.
 - `upstream/sesh` è solo un riferimento in lettura: nessun codice Go eseguito.
 - Il plugin non registra mai l'ambiente (contiene segreti, P7).
 
@@ -164,3 +164,10 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F13.1 `preview` come sesh: unit test, mutazioni, prove dal vivo
 - [x] F13.2 Review avversaria con 1 revisore (R9) e fix
 - [x] F13.3 README, architettura, memorie, commit, push
+
+### Fase 14 — File di config `zeshij.toml` (D30)
+- [x] F14.1 `config_path` → `$XDG_CONFIG_HOME/zeshij/zeshij.toml`, senza ripiego su `sesh.toml`:
+  unit test, mutazioni
+- [x] F14.2 Fixture di `scripts/zt.sh` e README
+- [x] F14.3 Prove dal vivo: default senza `config` (`f14-live.mjs`) e regressioni f8–f13
+- [x] F14.4 Architettura, memorie, commit, push

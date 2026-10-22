@@ -134,3 +134,15 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - R9 ha trovato 4 finding di gravità bassa, tutti corretti (D29.7). Il ramo delle directory usa
   ora la sonda di `connect`; `preview_text` non taglia più una CSI a metà. 262 test, 5
   mutazioni prese, prove dal vivo e regressioni PASS. Fatto di Zellij nuovo: P23.
+
+## 2026-10-22 — Fase 14: `zeshij.toml`
+
+- L'utente ha chiesto che il file di configurazione si chiami `zeshij.toml` e non più
+  `sesh.toml`. Decisioni in D30.
+- `config::config_path` dà `$XDG_CONFIG_HOME/zeshij/zeshij.toml` (senza `XDG_CONFIG_HOME`:
+  `~/.config/zeshij/zeshij.toml`), senza ripiego su `sesh.toml`. Prima i test con il path nuovo
+  (3 falliti), poi il fix: 262 test, 2 mutazioni prese.
+- Fixture di `scripts/zt.sh` rinominata in `zeshij.toml`. README: sezione `zeshij.toml` con
+  copia o link di un `sesh.toml` e `import` relativi, riga nuova nelle differenze da sesh.
+- Dal vivo: `f14-live.mjs` (nuovo, 9 controlli) prova il default senza `config`; regressioni
+  delle Fasi 8, 10, 11, 12 e 13 PASS. Nessun agente usato.

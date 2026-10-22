@@ -5,16 +5,23 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 13 completa: comando `preview <nome>` della pipe (D29, P22,
+- **Fase corrente**: nessuna. Fase 14 completa: il file di config è `zeshij.toml`, in
+  `$XDG_CONFIG_HOME/zeshij/` (senza `XDG_CONFIG_HOME`: `~/.config/zeshij/`), senza ripiego su
+  `sesh.toml` (D30). Fase 13: comando `preview <nome>` della pipe (D29, P22,
   P23). Fase 12: `list --icons-exclude` (D28). Fase 11:
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F13.3, commit "feat: preview pipe command (phase 13)" e push di
-  `main`. 262 test PASS, clippy pulito, `zeshij.wasm` 2 992 284 byte; dal vivo 23 controlli
-  PASS con `<scratchpad>/f13-live.mjs`, 11 con `f12-live.mjs`, 11 con `f11-live.mjs`, 15 con
-  `f10-live.mjs` e 26 con `f8-live.mjs` (gli script sono nella scratchpad di questa sessione).
-- **Prossimo passo**: aspettare l'utente.
+- **Ultimo passo completato**: F14.4, commit "feat!: config file zeshij.toml instead of
+  sesh.toml (phase 14)" e push di `main`. 262 test PASS, clippy pulito, `zeshij.wasm`
+  2 992 284 byte; dal vivo 9 controlli PASS con `f14-live.mjs`, regressioni PASS con
+  `f8-live.mjs` (26), `f10-live.mjs` (15), `f11-live.mjs` (11), `f12-live.mjs` (11) e
+  `f13-live.mjs` (23). Gli script sono nella scratchpad della sessione `552afb26`:
+  `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
+- **Prossimo passo**: aspettare l'utente. Passi che restano all'utente dopo la Fase 14: copiare
+  il nuovo `zeshij.wasm` in `~/.local/share/chezmoi/dot_config/zellij/plugins/`, poi
+  `chezmoi apply` e commit dei dotfiles; spostare il link del tour da `~/.config/sesh/sesh.toml`
+  a `~/.config/zeshij/zeshij.toml`.
 - **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10):
   `clone`, `picker --no-alias-auto` (`preview <nome>` fatto nella Fase 13).
   Altre idee: `[default_session] layout`, refresh periodico della preview.
@@ -22,7 +29,8 @@
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
   `cargo wasm` serve una sessione nuova (o `start-or-reload-plugin`). Un `Escape` per comando
-  (P14).
+  (P14). zt.sh passa sempre `config`: per provare il default, pipe a `file:<wasm>` su un server
+  con `XDG_CONFIG_HOME=$ZT/xdg` (`f14-live.mjs`, D30.8).
 
 ### Note
 - I worktree e i branch della Fase 3 sono stati rimossi (F7).
@@ -34,6 +42,7 @@
 ## Budget agenti
 
 Limite dell'utente: **20 agenti in totale**. Usati: **19** (19 = revisore R9 della Fase 13). Resta 1.
+La Fase 14 non ha usato agenti.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -78,6 +87,7 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 9. "adesso porta anche list -n" (Fase 11, D27).
 10. "aggiungi il supporto per --icons-exclude" (Fase 12, D28).
 11. "adesso aggiungi il supporto alla preview" (Fase 13, D29).
+12. "il file di configurazione non deve più chiamarsi sesh.toml ma zeshij.toml" (Fase 14, D30).
 
 ## Ambiente
 

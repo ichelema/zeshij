@@ -8,13 +8,14 @@ sessioni Zellij: un picker in un pannello flottante e dei comandi da riga di com
 Il picker mostra in una sola lista:
 
 - le sessioni Zellij, vive ed EXITED (resuscitabili);
-- le sessioni definite in `sesh.toml`;
+- le sessioni definite in `zeshij.toml`;
 - i tuoi layout di Zellij (al posto dei progetti di tmuxinator);
 - le directory di [zoxide](https://github.com/ajeetdsouza/zoxide).
 
 Quando scegli una voce, zeshij raggiunge la sessione se esiste, altrimenti la crea con le regole
 di sesh: nome dal repository git o dalla directory, `startup_command`, finestre (in Zellij sono
-tab), wildcard, `zoxide add`. Il `sesh.toml` di sesh funziona così com'è.
+tab), wildcard, `zoxide add`. Il `sesh.toml` di sesh funziona così com'è, copiato o collegato
+come `zeshij.toml` (vedi [zeshij.toml](#zeshijtoml)).
 
 ## Contenuti
 
@@ -33,7 +34,7 @@ tab), wildcard, `zoxide add`. Il `sesh.toml` di sesh funziona così com'è.
 ## Requisiti
 
 - Zellij 0.45.x. Il plugin è compilato con `zellij-tile =0.45.1`.
-- `sh` e `cat` (zeshij legge `sesh.toml` e controlla le directory con comandi di shell).
+- `sh` e `cat` (zeshij legge `zeshij.toml` e controlla le directory con comandi di shell).
 - Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `zellij` nel `PATH`
   (preview delle sessioni vive), `git` (nomi di sessione dal repository).
 - Per la build: Rust con il target `wasm32-wasip1`.
@@ -61,7 +62,7 @@ Il plugin compilato è `target/wasm32-wasip1/release/zeshij.wasm` (circa 3 MB).
    ```kdl
    plugins {
        zeshij location="file:~/.config/zellij/plugins/zeshij.wasm" {
-           // config "~/.config/sesh/sesh.toml"   // default: $XDG_CONFIG_HOME/sesh/sesh.toml
+           // config "~/.config/zeshij/zeshij.toml"   // default: $XDG_CONFIG_HOME/zeshij/zeshij.toml
            hide_duplicates true
        }
    }
@@ -86,7 +87,7 @@ Il plugin compilato è `target/wasm32-wasip1/release/zeshij.wasm` (circa 3 MB).
 | --- | --- |
 | `ReadApplicationState` | lista delle sessioni, nome della sessione corrente, shell |
 | `ChangeApplicationState` | switch, creazione, kill e cancellazione delle sessioni; chiusura del pannello |
-| `RunCommands` | `cat` di `sesh.toml`, `zoxide`, `git` e `sh` per i nomi, comandi di preview, `zellij action dump-screen` per la preview delle sessioni vive |
+| `RunCommands` | `cat` di `zeshij.toml`, `zoxide`, `git` e `sh` per i nomi, comandi di preview, `zellij action dump-screen` per la preview delle sessioni vive |
 | `ReadCliPipes` | comandi da `zellij pipe` |
 
 ## Configurazione
@@ -98,7 +99,7 @@ Le opzioni vanno nel blocco dell'alias in `plugins {}`. I valori sono stringhe; 
 
 | Chiave | Default | Equivalente sesh | Note |
 | --- | --- | --- | --- |
-| `config` | `$XDG_CONFIG_HOME/sesh/sesh.toml`, poi `~/.config/sesh/sesh.toml` | `--config` | `~` e `$VAR` espansi |
+| `config` | `$XDG_CONFIG_HOME/zeshij/zeshij.toml`; senza `XDG_CONFIG_HOME`, `~/.config/zeshij/zeshij.toml` | `--config` | `~` e `$VAR` espansi |
 | `sources` | `zellij,config,layout,zoxide` | `-t -c -T -z` | lista separata da virgole; `tmux` vale `zellij`, `tmuxinator` vale `layout` |
 | `hide_attached` | `false` | `-H` | nasconde la sessione corrente |
 | `hide_duplicates` | `false` | `-d` | toglie i doppioni tra sorgenti (consigliato) |
@@ -108,7 +109,22 @@ Le opzioni vanno nel blocco dell'alias in `plugins {}`. I valori sono stringhe; 
 | `session_separator` | `∕` (U+2215) | — | sostituisce `/` nei nomi: Zellij non accetta `/` |
 | `template` | `default` | — | barre delle sessioni con un layout generato da zeshij (startup command o finestre): `default` (tab-bar e status-bar), `compact` (compact-bar), `none`. Non vale per i tuoi layout |
 
-### sesh.toml
+### zeshij.toml
+
+zeshij legge la sua config da `$XDG_CONFIG_HOME/zeshij/zeshij.toml` (senza `XDG_CONFIG_HOME`:
+`~/.config/zeshij/zeshij.toml`), oppure dal file dell'opzione `config`. Il formato è quello di
+`sesh.toml`, ma zeshij non legge `~/.config/sesh/sesh.toml`. Per riusare il tuo `sesh.toml`,
+copialo o collegalo come `zeshij.toml`:
+
+```sh
+mkdir -p ~/.config/zeshij
+cp ~/.config/sesh/sesh.toml ~/.config/zeshij/zeshij.toml      # una copia
+ln -s ~/.config/sesh/sesh.toml ~/.config/zeshij/zeshij.toml   # oppure un link: sesh e zeshij leggono lo stesso file
+```
+
+Un `import` con un path relativo parte dalla cartella di `zeshij.toml`, anche quando il file è
+un link (in sesh parte dalla cwd): usa path con `~`, oppure copia o collega anche i file
+importati.
 
 zeshij legge le stesse chiavi di sesh, con gli stessi nomi:
 
@@ -191,7 +207,7 @@ layout = "dev"          # ~/.config/zellij/layouts/dev.kdl
 | `ctrl+u` / `ctrl+d` | mezza pagina su / giù |
 | `enter` | connect alla voce selezionata |
 | `tab` | apre e chiude la preview (anche `ctrl+o` con il preset `unlock-first`) |
-| `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory. Le voci di `sesh.toml` e i layout non si rimuovono: sono file da cambiare |
+| `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory. Le voci di `zeshij.toml` e i layout non si rimuovono: sono file da cambiare |
 | `ctrl+w` | cancella l'ultima parola della query |
 | incolla del terminale | aggiunge il testo alla query (senza a capo e caratteri di controllo) |
 | `esc` | svuota la query; con la query vuota chiude il picker |
@@ -259,7 +275,7 @@ il target, cioè il suo worktree. Se il target non è una directory in un reposi
 `preview <nome>` stampa la preview che il picker mostra per la voce `<nome>`, come
 `sesh preview`: lo schermo del pannello attivo di una sessione viva (le sue tab se la sessione
 non ha un pannello terminale o se la cattura fallisce), le tab di un layout, `exited …` per una
-sessione EXITED, l'output del `preview_command` (o di `ls`) di una voce di `sesh.toml`.
+sessione EXITED, l'output del `preview_command` (o di `ls`) di una voce di `zeshij.toml`.
 `<nome>` è un nome stampato da `list`, anche con il glifo di `-i`. Se `<nome>` non è una voce,
 oppure è una riga di zoxide, zeshij lo tratta come una directory, come sesh: `~` e `$VAR`
 vengono espansi, e un path che non è una directory dà una preview vuota. Un path relativo vale
@@ -353,6 +369,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 
 | Tema | sesh | zeshij |
 | --- | --- | --- |
+| File di config | `$XDG_CONFIG_HOME/sesh/sesh.toml` (senza `XDG_CONFIG_HOME`: `~/.config/sesh/sesh.toml`) | `$XDG_CONFIG_HOME/zeshij/zeshij.toml` (senza `XDG_CONFIG_HOME`: `~/.config/zeshij/zeshij.toml`), con le stesse chiavi; `sesh.toml` non viene letto |
 | Finestre | finestre di tmux | tab di Zellij |
 | Startup command | scritto con `send-keys` nella shell | `<shell> -ic "<cmd>⏎exec <shell>"` in un layout generato (nushell: `nu -e`) |
 | Layout delle sessioni nuove | quello di tmux | da un layout della lista o con `[[session]] layout`: quel layout; senza startup né finestre: il layout di default del client (con i suoi swap layout); altrimenti un layout generato con le barre di `template` |
@@ -437,7 +454,7 @@ e database zoxide isolati in `~/.claude/tmp/zt`: i test dal vivo non toccano le 
 la tua config.
 
 ```sh
-scripts/zt.sh fixtures           # directory, repository git, sesh.toml e zoxide di test
+scripts/zt.sh fixtures           # directory, repository git, zeshij.toml e zoxide di test
 scripts/zt.sh start zt-a         # Zellij nella sessione zt-a (zeshij su Alt s)
 scripts/zt.sh keys M-s           # tasti con la sintassi di tmux send-keys
 scripts/zt.sh grant              # accetta i permessi

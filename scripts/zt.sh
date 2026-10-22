@@ -3,7 +3,7 @@
 # sockets, cache (permissions, resurrection data), config, logs and zoxide database, so tests
 # never see or touch the user's real sessions, config or zoxide entries.
 #
-#   scripts/zt.sh fixtures                        create test dirs, git repo, sesh.toml, zoxide db
+#   scripts/zt.sh fixtures                        create test dirs, git repo, zeshij.toml, zoxide db
 #   scripts/zt.sh start <session> [cols] [rows]   start zellij <session> in tmux (zeshij on Alt s)
 #   scripts/zt.sh attach <session> [cols] [rows]  same, attaching an existing or exited session
 #   scripts/zt.sh screen                          print the visible screen
@@ -50,7 +50,7 @@ layout_dir "$ZELLIJ_CONFIG_DIR/layouts"
 serialization_interval 1
 plugins {
     zeshij location="file:$ZT_WASM" {
-        config "$FIX/sesh.toml"
+        config "$FIX/zeshij.toml"
     }
 }
 keybinds {
@@ -68,7 +68,7 @@ case "$cmd" in
 fixtures)
   mkdir -p "$FIX" "$_ZO_DATA_DIR" "$ZT/work/alpha/src" "$ZT/work/beta" "$ZT/work/gamma/sub" "$ZT/work/space dir"
   git -C "$ZT/work/alpha" init -q -b main 2>/dev/null || true
-  cat >"$FIX/sesh.toml" <<TOML
+  cat >"$FIX/zeshij.toml" <<TOML
 blacklist = ["^scratch$"]
 
 [default_session]

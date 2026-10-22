@@ -2095,7 +2095,7 @@ mod tests {
         let mut app = new_app();
         let fx = app.on_permissions(true);
         assert_eq!(&fx[..2], &[Effect::RenamePane, Effect::RefreshSessions]);
-        assert_eq!(run_of(&fx, "config").unwrap().0[4], "/home/u/.config/sesh/sesh.toml");
+        assert_eq!(run_of(&fx, "config").unwrap().0[4], "/home/u/.config/zeshij/zeshij.toml");
         assert!(fx.contains(&Effect::SetTimeout(REFRESH_SECS)));
         assert!(app.on_permissions(true).is_empty(), "a repeated result is ignored");
     }
@@ -2597,7 +2597,7 @@ mod tests {
         app.on_sessions(vec![live("main", true)], Vec::new(), Vec::new());
         let fx = app.on_command(Some(0), b"import = [\"extra.toml\"]\n", b"", &ctx("config", &[]));
         let (argv, c) = run_of(&fx, "import").expect("import read");
-        assert_eq!(argv[4], "/home/u/.config/sesh/extra.toml");
+        assert_eq!(argv[4], "/home/u/.config/zeshij/extra.toml");
         let c = c.clone();
         let fx = app.on_command(Some(0), b"[[session]]\nname = \"x\"\npath = \"/x\"\n", b"", &c);
         assert!(run_of(&fx, "zoxide").is_some());

@@ -214,7 +214,7 @@ impl Config {
         Ok(())
     }
 
-    /// The config used when sesh.toml is absent or invalid.
+    /// The config used when zeshij.toml is absent or invalid.
     pub fn fallback() -> Config {
         let mut c = Config::default();
         c.apply_defaults();
@@ -614,8 +614,10 @@ impl PluginOptions {
     }
 }
 
-/// Path of sesh.toml and whether the user chose it (a chosen file must exist, as `sesh --config`).
-/// Relative paths are taken from the home directory: the plugin has no useful cwd.
+/// Path of zeshij.toml and whether the user chose it (a chosen file must exist, as
+/// `sesh --config`). Relative paths are taken from the home directory: the plugin has no useful
+/// cwd. The default is sesh's path with zeshij's name, with no fallback to sesh/sesh.toml
+/// (decisioni.md D30).
 pub fn config_path(opts: &PluginOptions, home: &str, env: Env) -> (String, bool) {
     if let Some(p) = &opts.config {
         return (paths::join(home, &paths::expand_path(p, home, env)), true);
@@ -623,7 +625,7 @@ pub fn config_path(opts: &PluginOptions, home: &str, env: Env) -> (String, bool)
     let base = env("XDG_CONFIG_HOME")
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| format!("{home}/.config"));
-    (format!("{base}/sesh/sesh.toml"), false)
+    (format!("{base}/zeshij/zeshij.toml"), false)
 }
 
 #[cfg(test)]
@@ -925,11 +927,11 @@ icon = "🏠"
     #[test]
     fn config_paths() {
         let mut o = PluginOptions::default();
-        assert_eq!(config_path(&o, "/h", &no_env), ("/h/.config/sesh/sesh.toml".into(), false));
+        assert_eq!(config_path(&o, "/h", &no_env), ("/h/.config/zeshij/zeshij.toml".into(), false));
         let xdg = |k: &str| (k == "XDG_CONFIG_HOME").then(|| "/x".to_string());
-        assert_eq!(config_path(&o, "/h", &xdg), ("/x/sesh/sesh.toml".into(), false));
+        assert_eq!(config_path(&o, "/h", &xdg), ("/x/zeshij/zeshij.toml".into(), false));
         let empty = |k: &str| (k == "XDG_CONFIG_HOME").then(String::new);
-        assert_eq!(config_path(&o, "/h", &empty).0, "/h/.config/sesh/sesh.toml");
+        assert_eq!(config_path(&o, "/h", &empty).0, "/h/.config/zeshij/zeshij.toml");
         o.config = Some("~/s.toml".into());
         assert_eq!(config_path(&o, "/h", &no_env), ("/h/s.toml".into(), true));
         o.config = Some("rel/s.toml".into());
