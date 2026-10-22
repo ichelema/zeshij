@@ -150,5 +150,6 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   target di zeshij, perché un apply completo avrebbe sovrascritto la modifica dell'utente a
   `~/.claude/settings.json`. Nel README di Zellij dei dotfiles `sesh.toml` → `zeshij.toml`.
   Commit `2794ed2` dei dotfiles con push. Link del tour spostato da `~/.config/sesh/sesh.toml` a
-  `~/.config/zeshij/zeshij.toml`; `~/.config/sesh/` resta, vuota. `tour-live.mjs` conferma
-  che il plugin nuovo legge il tour dal path nuovo.
+  `~/.config/zeshij/zeshij.toml`. `tour-live.mjs` conferma che il plugin nuovo legge il tour
+  dal path nuovo. Poi, su richiesta dell'utente, `rmdir ~/.config/sesh`: era vuota, chezmoi
+  non la gestisce, `sesh` non è installato e solo un commento del tour la nomina.

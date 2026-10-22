@@ -107,6 +107,8 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
   toccarle.
 - Installazione dell'utente: plugin da chezmoi (`dot_config/zellij/plugins/zeshij.wasm`, alias
   `zeshij` senza `config` in `config.kdl.tmpl`); config `~/.config/zeshij/zeshij.toml`, link a
-  `/mnt/data/test_zeshij/sesh.toml` (il tour). `chezmoi status` ha una modifica dell'utente in
+  `/mnt/data/test_zeshij/sesh.toml` (il tour). `~/.config/sesh/` non esiste più. Il commento
+  alla riga 2 del tour nomina ancora il link vecchio: il link da togliere alla fine del tour è
+  `~/.config/zeshij/zeshij.toml`. `chezmoi status` ha una modifica dell'utente in
   sospeso su `~/.claude/settings.json` (`MM`): applica solo i target di zeshij, mai un
   `chezmoi apply` completo.
