@@ -60,6 +60,8 @@ pub struct SessionConfig {
     pub alias: String,
     pub alias_auto_connect: bool,
     pub icon: String,
+    /// Zellij layout (name in the layout dir or path) the session is created from (D21).
+    pub layout: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -137,6 +139,7 @@ pub struct Glyphs {
     pub dead: Glyph,
     pub config: Glyph,
     pub zoxide: Glyph,
+    pub layout: Glyph,
 }
 
 impl Default for Glyphs {
@@ -147,6 +150,7 @@ impl Default for Glyphs {
             dead: g("\u{EBC8}", 90),
             config: g("\u{E615}", 90),
             zoxide: g("\u{F114}", 36),
+            layout: g("\u{EBEB}", 33),
         }
     }
 }
@@ -158,6 +162,7 @@ impl Glyphs {
             Source::Dead => &self.dead,
             Source::Config => &self.config,
             Source::Zoxide => &self.zoxide,
+            Source::Layout => &self.layout,
         }
     }
 }
@@ -291,10 +296,13 @@ impl Config {
                 "dead" => Some(&mut g.dead),
                 "config" => Some(&mut g.config),
                 "zoxide" => Some(&mut g.zoxide),
-                "tmuxinator" | "tmux-pane" => None,
+                // sesh's tmuxinator projects are Zellij layouts here (D21); `layout` wins.
+                "tmuxinator" if self.icons.contains_key("layout") => None,
+                "layout" | "tmuxinator" => Some(&mut g.layout),
+                "tmux-pane" => None,
                 _ => {
                     errs.push(format!(
-                        "icons: unknown source {src:?} (use zellij, tmux, config, zoxide, or dead)"
+                        "icons: unknown source {src:?} (use zellij, tmux, config, layout, tmuxinator, zoxide, or dead)"
                     ));
                     continue;
                 }
@@ -493,12 +501,17 @@ pub enum Template {
 pub struct Sources {
     pub zellij: bool,
     pub config: bool,
+    pub layout: bool,
     pub zoxide: bool,
+}
+
+impl Sources {
+    pub const NONE: Sources = Sources { zellij: false, config: false, layout: false, zoxide: false };
 }
 
 impl Default for Sources {
     fn default() -> Self {
-        Sources { zellij: true, config: true, zoxide: true }
+        Sources { zellij: true, config: true, layout: true, zoxide: true }
     }
 }
 
@@ -564,20 +577,21 @@ impl PluginOptions {
                     None => o.warnings.push(warn(k, v, "true or false")),
                 },
                 "sources" => {
-                    let mut s = Sources { zellij: false, config: false, zoxide: false };
+                    let mut s = Sources::NONE;
                     let mut ok = true;
                     for name in v.split(',').map(str::trim).filter(|n| !n.is_empty()) {
                         match name {
                             "zellij" | "tmux" => s.zellij = true,
                             "config" => s.config = true,
+                            "layout" | "tmuxinator" => s.layout = true,
                             "zoxide" => s.zoxide = true,
                             _ => ok = false,
                         }
                     }
-                    if ok && s != (Sources { zellij: false, config: false, zoxide: false }) {
+                    if ok && s != Sources::NONE {
                         o.sources = s;
                     } else {
-                        o.warnings.push(warn(k, v, "a comma-separated list of zellij, config, zoxide"));
+                        o.warnings.push(warn(k, v, "a comma-separated list of zellij, config, layout, zoxide"));
                     }
                 }
                 "session_separator" => {
@@ -688,6 +702,7 @@ alias_auto_connect = true
 icon = "📓"
 windows = ["git"]
 startup_command = "nvim"
+layout = "dev"
 
 [[session]]
 name = "dotfiles"
@@ -700,6 +715,7 @@ alias = "dot"
         assert!(c.sessions[0].alias_auto_connect);
         assert_eq!(c.sessions[0].icon, "📓");
         assert_eq!(c.sessions[0].windows, ["git"]);
+        assert_eq!((c.sessions[0].layout.as_str(), c.sessions[1].layout.as_str()), ("dev", ""));
         assert!(!c.sessions[1].alias_auto_connect, "opt-in per session");
         assert_eq!(c.sessions[1].icon, "");
         assert_eq!(c.find_session("dotfiles").map(|(i, _)| i), Some(1));
@@ -741,6 +757,9 @@ alias = "dot"
         let g = c.glyphs().unwrap();
         assert_eq!(g.zellij.icon, "Z", "zellij wins over tmux");
         assert_eq!(g.dead, Glyph { icon: "\u{EBC8}".into(), color: 31 });
+        assert_eq!(g.get(Source::Layout).icon, "x", "tmuxinator names the layout source");
+        let g = from_toml("[icons]\nlayout = { icon = \"L\" }\ntmuxinator = { icon = \"x\" }\n").unwrap().glyphs().unwrap();
+        assert_eq!(g.layout, Glyph { icon: "L".into(), color: 33 }, "layout wins over tmuxinator");
 
         let e = from_toml("[icons]\ntmux = { color = \"purple\" }\n").unwrap_err();
         assert!(e.contains(r#"icons.tmux.color: unknown color "purple""#), "{e}");
@@ -883,7 +902,12 @@ icon = "🏠"
             ("floating", "true"),
         ]);
         assert_eq!(o.config.as_deref(), Some("~/x.toml"));
-        assert_eq!(o.sources, Sources { zellij: true, config: false, zoxide: true });
+        assert_eq!(o.sources, Sources { zellij: true, config: false, layout: false, zoxide: true });
+        let only_layouts = Sources { zellij: false, config: false, layout: true, zoxide: false };
+        assert_eq!(m(&[("sources", "layout")]).sources, only_layouts);
+        assert_eq!(m(&[("sources", "tmuxinator")]).sources, only_layouts);
+        assert_eq!(m(&[]).sources, Sources::default());
+        assert!(Sources::default().layout, "on by default, as tmuxinator in sesh");
         assert!(o.hide_attached && !o.hide_duplicates);
         assert_eq!((o.icons, o.preview), (Some(false), Some(true)));
         assert_eq!((o.query.as_str(), o.session_separator.as_str()), ("proj", "_"));

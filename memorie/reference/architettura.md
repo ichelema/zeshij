@@ -125,13 +125,14 @@ completo; qui c'è la mappa.
 
 ### `sources.rs` (agente)
 
-- `Source { Zellij, Dead, Config, Zoxide }` + `tag()`; `SessionData { name, is_current,
-  tabs: Vec<String>, age_secs }` (`age_secs` = `SessionInfo.creation_time`, un'età);
-  `DeadSession { name, age_secs }`; `ZoxideItem { score, path }`.
+- `Source { Zellij, Dead, Config, Zoxide, Layout }` + `tag()`; `SessionData { name, is_current,
+  tabs: Vec<String>, age_secs, pane: Option<u32> }` (`pane` = terminale da catturare, D20) (`age_secs` = `SessionInfo.creation_time`, un'età);
+  `DeadSession { name, age_secs }`; `ZoxideItem { score, path }`; `LayoutData { name, tabs,
+  builtin }` (D21).
 - `Entry { source, name, path: Option<String>, score, alias, alias_auto_connect, icon,
   is_current, tabs, config_index: Option<usize>, dead_age_secs: Option<u64>, group }` + `key()` =
   `"<tag>:<name>"`. `alias_auto_connect` vale anche senza alias: chi lo usa controlla l'alias.
-- `ListInput { config, blacklist, home, env, sources, live, dead, zoxide, history, paths,
+- `ListInput { config, blacklist, home, env, sources, live, dead, zoxide, layouts, history, paths,
   hide_attached, hide_duplicates, separator, name_budget }`.
 - `parse_zoxide(stdout) -> Vec<ZoxideItem>` (score opzionale come sesh `zoxide/list.go`).
 - `build_entries(&ListInput) -> Vec<Entry>`: sorgenti → gruppi `sort_order` (score zoxide
@@ -198,6 +199,7 @@ schermata lo compone `app.rs`.
 | `Switch { name }` | `switch_session(Some(name))` |
 | `Create { name, cwd, kdl: None }` | `switch_session_with_cwd(Some(name), Some(cwd))` |
 | `Create { name, cwd, kdl: Some(kdl) }` | `switch_session_with_layout(Some(name), Stringified(kdl), Some(cwd))` |
+| `CreateFromLayout { name, cwd, layout }` | `switch_session_with_layout(Some(name), File(layout, default), Some(cwd))` (D21) |
 | `Kill { name }` / `DeleteDead { name }` | `kill_sessions` / `delete_dead_session` → `App::on_removed` |
 | `RecordHistory { left }` / `RecordPath { name, path }` | `history::record` / `history::record_path` |
 | `SetTimeout(f64)` | `set_timeout` |
@@ -253,7 +255,8 @@ flowchart TD
 ```
 
 Catena per `connect <target>` da pipe (sesh `connector/connect.go`): `RemoveIcon` → alias →
-sessione viva per nome → EXITED per nome → `[[session]]` per nome → probe del path espanso
+sessione viva per nome → EXITED per nome → layout dell'utente per nome (D21) → `[[session]]`
+per nome → probe del path espanso
 (directory esistente; un target relativo prende il path assoluto della sonda, `pwd -P`) →
 `zoxide query -- <target>` (prima riga non vuota) + probe → errore
 `no connection found for '<t>'`. `close()` annulla la sonda pendente: un risultato tardivo non
@@ -272,12 +275,13 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 - Comando: dal payload (`connect <target>`, `last`, `list [-ctzHdi]`, `root [path]`) oppure
   dal `name` del messaggio (`--name connect -- <target>`, solo `connect` e `last`); senza
   `--name` la CLI usa come nome l'URL del plugin (`cli_client.rs:100-106`).
-- `list` (F5.1): un nome per riga nell'ordine della lista; `-c` `-t` `-z` scelgono le sorgenti
-  (nessuna = `sources` del plugin; `-t` = sessioni Zellij vive ed EXITED), `-H` nasconde la
+- `list` (F5.1): un nome per riga nell'ordine della lista; `-c` `-t` `-T` `-z` scelgono le
+  sorgenti (nessuna = `sources` del plugin; `-t` = sessioni Zellij vive ed EXITED; `-T` =
+  layout, il tmuxinator di sesh), `-H` nasconde la
   corrente, `-d` toglie i duplicati, `-i` mette il glifo colorato della sorgente, che
-  `connect` toglie. Forme lunghe `--config`, `--tmux`/`--zellij`, `--zoxide`,
-  `--hide-attached`, `--hide-duplicates`, `--icons`. Non portati: `--format`, `--json`, `-b`,
-  `-p`, `-T`, `-n`, `--icons-exclude`.
+  `connect` toglie. Forme lunghe `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`,
+  `--zoxide`, `--hide-attached`, `--hide-duplicates`, `--icons`. Non portati: `--format`,
+  `--json`, `-b`, `-p`, `-n`, `--icons-exclude`.
 - `root` (F5.2): `RootName` di sesh sul path della sessione corrente (`/cache/paths`, quindi
   solo per le sessioni create da zesh) o su `root <path>`; senza path noto: errore
   `no known path for session X (use: root <path>)`.
@@ -320,12 +324,13 @@ Chiavi supportate (nomi TOML identici a sesh, `model/config.go`): `import`, `bla
 `sort_order`, `dir_length`, `git_dir_length`, `git_namer_use_worktree_root`,
 `[[name_substitution]]` (`find`, `replace`, `regex`), `separator_aware`, `[default_session]`
 (`startup_command`, `preview_command`, `windows`), `[[session]]` (`name`, `path`, `startup_command`,
-`preview_command`, `disable_startup_command`, `windows`, `alias`, `alias_auto_connect`, `icon`),
+`preview_command`, `disable_startup_command`, `windows`, `alias`, `alias_auto_connect`, `icon`,
+`layout` (solo zesh, D21)),
 `[[window]]` (`name`, `startup_script`, `path`), `[[wildcard]]` (`pattern`, `startup_command`,
 `disable_startup_command`, `preview_command`, `windows`, `icon`), `[tui]` (`show_icons`,
 `show_windows`, `prompt`, `placeholder`, `alias_auto_connect_delay`, `alias_filter_prefix`,
 `preview`, `preview_width`, `preview_min_width`, `preview_border`, `group_separator`), `[icons]`
-(`tmux`/`zellij`, `config`, `zoxide`, `dead`), `[frecency]` (`list_command`, `query_command`,
+(`tmux`/`zellij`, `config`, `zoxide`, `dead`, `tmuxinator`/`layout`), `[frecency]` (`list_command`, `query_command`,
 `add_command`, `remove_command`). Le altre chiavi di sesh sono ignorate senza errore.
 
 ### 6.2 Configurazione del plugin (KDL)
@@ -333,7 +338,7 @@ Chiavi supportate (nomi TOML identici a sesh, `model/config.go`): `import`, `bla
 | Chiave | Default | Equivalente sesh |
 | --- | --- | --- |
 | `config` | vedi §6.1 | `--config` |
-| `sources` | tutte (`zellij,config,zoxide`) | `-t -c -z` |
+| `sources` | tutte (`zellij,config,layout,zoxide`; `tmux` = `zellij`, `tmuxinator` = `layout`) | `-t -c -T -z` |
 | `hide_attached` | `false` | `-H` |
 | `hide_duplicates` | `false` | `-d` |
 | `icons` | `[tui] show_icons` | `-i` |
@@ -407,7 +412,7 @@ layout {
 Tasti di sesh (`tui.go:544-606`): `enter` connect; `esc` chiude (zesh: prima svuota la query);
 `ctrl+c` chiude; `up`/`ctrl+p`/`ctrl+k`, `down`/`ctrl+n`/`ctrl+j`; `ctrl+u`/`ctrl+d` mezza
 pagina; `ctrl+x` rimozione con conferma (viva → kill; EXITED → delete; zoxide →
-`remove_command`; config → messaggio; **sessione corrente → rifiutata con un messaggio**, perché
+`remove_command`; config e layout → messaggio; **sessione corrente → rifiutata con un messaggio**, perché
 `kill_sessions` sulla corrente fa uscire da Zellij tutti i suoi client, critica F2); `tab`
 preview (zesh, D18) e `ctrl+o` preview (sesh; il preset di default di Zellij lo intercetta,
 come `ctrl+p` e `ctrl+n`: P10); `#` index mode (1–9); prefisso alias (`/`). Pannello troppo
@@ -422,7 +427,8 @@ larga del prompt mostra la coda, con `…` e il cursore; prompt, placeholder e q
 
 Preview: viva → schermo del pannello attivo (`zellij -s <s> action dump-screen --pane-id
 terminal_<id> --ansi`, pannello scelto da `capture_pane` nel guscio, D20); se la cattura
-fallisce o è vuota, nome, path e tab da `SessionInfo`; EXITED → informazioni; config con
+fallisce o è vuota, nome, path e tab da `SessionInfo`; layout → nome e tab dai metadati di
+Zellij; EXITED → informazioni; config con
 `preview_command` → `$SHELL -c`; config senza o zoxide → `default_session.preview_command` o
 `ls {}` (`{}` = path quotato). Debounce 60 ms, numero di sequenza contro i risultati stantii.
 Del risultato restano al massimo 500 righe di 4096 byte (`PREVIEW_MAX_LINES`,
@@ -473,6 +479,7 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zesh: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
 | Comandi zoxide di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc. | un target che comincia con `-` non diventa un'opzione (D19) |
 | Output della preview | tutto | prime 500 righe da 4096 byte | memoria del plugin (D19) |
+| tmuxinator | sorgente `tmuxinator` e chiave `[[session]] tmuxinator` (uno startup command) | sorgente `layout` (layout dell'utente) e chiave `[[session]] layout` (la sessione nasce dal layout) | in Zellij il progetto di tmuxinator è un layout (D21) |
 | Preview di una sessione staccata con più tab | pannello attivo della finestra attiva | pannello in focus della prima tab | Zellij non espone l'ultima tab usata (D20, P16) |
 
 ## 13. Esito della critica

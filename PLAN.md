@@ -108,7 +108,7 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F5.1 Pipe `list` (righe compatibili con `sesh list`; flag `-c -t -z -H -d -i`)
 - [x] F5.2 Pipe `root` (`root [path]`)
 - [x] F5.3 Preview dello schermo di una sessione viva (`zellij action dump-screen`, D20)
-- [ ] F5.4 Sorgente layout (analogo di tmuxinator) e `[[session]] layout`
+- [x] F5.4 Sorgente layout (analogo di tmuxinator) e `[[session]] layout` (D21)
 
 ### Fase 6 — Review avversaria e fix
 - [x] F6.1 Workflow di review: 3 revisori (fedeltà a sesh; Zellij e sicurezza; UI e robustezza)

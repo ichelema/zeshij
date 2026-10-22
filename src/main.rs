@@ -9,7 +9,7 @@ mod sources;
 mod ui;
 
 use app::{App, Effect, Origin};
-use sources::{DeadSession, SessionData};
+use sources::{DeadSession, LayoutData, SessionData};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use zellij_tile::prelude::*;
@@ -32,6 +32,24 @@ fn session_data(info: SessionInfo) -> SessionData {
         tabs: tabs.into_iter().map(|t| t.name).collect(),
         age_secs: info.creation_time.as_secs(),
         pane,
+    }
+}
+
+/// User layouts (`File`) and built-ins; URL and string layouts are not offered by Zellij here.
+fn layout_data(info: &LayoutInfo) -> Option<LayoutData> {
+    match info {
+        LayoutInfo::File(name, meta) => Some(LayoutData {
+            name: name.clone(),
+            tabs: meta
+                .tabs
+                .iter()
+                .enumerate()
+                .map(|(i, t)| t.name.clone().unwrap_or_else(|| format!("Tab #{}", i + 1)))
+                .collect(),
+            builtin: false,
+        }),
+        LayoutInfo::BuiltIn(name) => Some(LayoutData { name: name.clone(), tabs: Vec::new(), builtin: true }),
+        _ => None,
     }
 }
 
@@ -67,13 +85,23 @@ impl State {
                     run_command(&argv, ctx);
                 }
                 Effect::RefreshSessions => match get_session_list() {
-                    Ok(list) => queue.extend(app.on_sessions(
-                        list.live_sessions.into_iter().map(session_data).collect(),
-                        list.resurrectable_sessions
-                            .into_iter()
-                            .map(|(name, age)| DeadSession { name, age_secs: age.as_secs() })
-                            .collect(),
-                    )),
+                    Ok(list) => {
+                        // Only the current session's info carries the layouts (with their tabs).
+                        let layouts = list
+                            .live_sessions
+                            .iter()
+                            .find(|s| s.is_current_session)
+                            .map(|s| s.available_layouts.iter().filter_map(layout_data).collect())
+                            .unwrap_or_default();
+                        queue.extend(app.on_sessions(
+                            list.live_sessions.into_iter().map(session_data).collect(),
+                            list.resurrectable_sessions
+                                .into_iter()
+                                .map(|(name, age)| DeadSession { name, age_secs: age.as_secs() })
+                                .collect(),
+                            layouts,
+                        ))
+                    }
                     Err(e) => eprintln!("zesh: get_session_list: {e}"),
                 },
                 Effect::Switch { name } => switch_session(Some(&name)),
@@ -83,6 +111,12 @@ impl State {
                 Effect::Create { name, cwd, kdl: Some(kdl) } => switch_session_with_layout(
                     Some(&name),
                     LayoutInfo::Stringified(kdl),
+                    Some(PathBuf::from(cwd)),
+                ),
+                // Zellij resolves the name against its layout dir, then its built-in layouts.
+                Effect::CreateFromLayout { name, cwd, layout } => switch_session_with_layout(
+                    Some(&name),
+                    LayoutInfo::File(layout, LayoutMetadata::default()),
                     Some(PathBuf::from(cwd)),
                 ),
                 Effect::Kill { name } => {
@@ -211,6 +245,17 @@ mod tests {
         assert_eq!(pick(false, vec![hidden, pane(4, false, false, false)]), Some(4), "else the first tiled terminal");
         assert_eq!(pick(true, vec![zesh, pane(6, false, true, false)]), None, "no tiled terminal");
         assert_eq!(pick(false, Vec::new()), None);
+    }
+
+    #[test]
+    fn layouts_keep_their_tab_names() {
+        let tab = |name: Option<&str>| TabMetadata { panes: Vec::new(), name: name.map(String::from) };
+        let meta = LayoutMetadata { tabs: vec![tab(Some("editor")), tab(None)], ..Default::default() };
+        let user = layout_data(&LayoutInfo::File("dev".into(), meta)).unwrap();
+        assert_eq!((user.name.as_str(), user.builtin), ("dev", false));
+        assert_eq!(user.tabs, ["editor", "Tab #2"]);
+        assert!(layout_data(&LayoutInfo::BuiltIn("compact".into())).unwrap().builtin);
+        assert_eq!(layout_data(&LayoutInfo::Url("https://x/l.kdl".into())), None);
     }
 
     #[test]

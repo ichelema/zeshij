@@ -169,3 +169,12 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Conseguenza**: `capture_pane` usa la prima tab quando nessuna è attiva (D20). Per i test
   dal vivo il testo noto va messo con un layout (`attach --create-background <s> options
   --default-layout <file.kdl>`) o con `action new-pane -- <cmd>`, non con `write-chars`.
+
+## P17 — L'ambiente di test leggeva i layout reali dell'utente (TEST)
+
+- **Sintomo** (F5.4): `available_layouts` delle sessioni di test conteneva `zsh`, un layout di
+  `~/.config/zellij/layouts`, anche con `ZELLIJ_CONFIG_DIR` isolato.
+- **Causa**: senza `layout_dir` nella config Zellij cerca i layout anche nella cartella di
+  default dell'utente.
+- **Fix**: `scripts/zt.sh` scrive `layout_dir "$ZELLIJ_CONFIG_DIR/layouts"` e il layout di test
+  `zt-lay.kdl`. Il file dell'utente non è mai stato cambiato (solo letto con `ls`).

@@ -28,9 +28,24 @@ LOG="$TMPDIR/zellij-$(id -u)/zellij-log/zellij.log"
 FIX="$ZT/fixtures"
 
 write_config() {
+  # Without layout_dir Zellij also reads the user's ~/.config/zellij/layouts.
+  mkdir -p "$ZELLIJ_CONFIG_DIR/layouts"
+  cat >"$ZELLIJ_CONFIG_DIR/layouts/zt-lay.kdl" <<'KDL'
+layout {
+    tab name="lay-one" {
+        pane command="sh" {
+            args "-c" "echo ZT-LAYOUT-OK; pwd; exec sleep 100000"
+        }
+    }
+    tab name="lay-two" {
+        pane
+    }
+}
+KDL
   cat >"$ZELLIJ_CONFIG_DIR/config.kdl" <<KDL
 show_startup_tips false
 show_release_notes false
+layout_dir "$ZELLIJ_CONFIG_DIR/layouts"
 // Default 60 s (background_jobs.rs): short-lived test sessions would never become EXITED.
 serialization_interval 1
 plugins {
@@ -71,6 +86,17 @@ name = "zt-auto"
 path = "$ZT/work/gamma"
 alias = "za"
 alias_auto_connect = true
+
+[[session]]
+name = "zt-laysess"
+path = "$ZT/work/alpha"
+layout = "zt-lay"
+startup_command = "echo ZT-NOT-USED"
+
+[[session]]
+name = "zt-badlay"
+path = "$ZT/work/beta"
+layout = "zt-nope"
 
 [[window]]
 name = "zt-git"

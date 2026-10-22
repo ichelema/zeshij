@@ -263,3 +263,31 @@ alternative scartate, conseguenze.
 - **Scartato**: `dump-screen` senza `--pane-id` (sceglie il focus di un client, che una
   sessione staccata non ha); aggiornare la preview ogni secondo (sesh la calcola solo quando
   cambia la selezione).
+
+## D21 — Layout di Zellij come analogo di tmuxinator (F5.4)
+
+- **Contesto**: sesh ha la sorgente `tmuxinator` (`tmuxinator list -n`, solo nomi; connect =
+  `tmuxinator start <nome>` + attach; livello 1 del dedup per nome contro tmux; niente
+  `zoxide add`) e la chiave `[[session]] tmuxinator` (usata come startup command). In Zellij
+  l'equivalente di un progetto tmuxinator è un layout.
+- **Decisioni**:
+  1. Sorgente `layout` (`Source::Layout`): i layout dell'utente (`LayoutInfo::File`) di
+     `available_layouts` della sessione corrente (in memoria, con le tab). I built-in non
+     entrano nella lista: servono solo per controllare i nomi. Nomi in `sort_order`, `sources`
+     e `[icons]`: `layout` o `tmuxinator`; flag di `list`: `-T`, `--tmuxinator`, `--layout`.
+     Attiva di default, come in sesh. Glifo di default quello di tmuxinator (U+EBEB, giallo).
+  2. Connect di un layout: sessione viva o EXITED con quel nome → switch; altrimenti
+     `switch_session_with_layout(nome, LayoutInfo::File(layout), cwd = home)`. Niente
+     `/cache/paths` e niente `zoxide add` (sesh `AddToZoxide: false`). Nella catena della pipe
+     il layout viene dopo le sessioni e prima dei `[[session]]`, come in sesh.
+  3. `[[session]] layout = "<nome o path>"`: la sessione nasce da quel layout, con cwd = path
+     della sessione; `startup_command` e `windows` sono ignorati. `--args command=` vince sul
+     layout (come sullo startup command). Un nome senza `/` deve essere in
+     `available_layouts` (anche built-in), altrimenti errore `unknown layout`; un path non si
+     controlla (`~` e `$VAR` espansi).
+  4. `ctrl+x` su un layout: rifiutato come per i `[[session]]` (sesh: "describes a session
+     that might exist").
+  5. Preview di un layout: nome e tab del layout (metadati di Zellij).
+- **Scartato**: listare anche i built-in (`default`, `compact`… non sono progetti);
+  `[default_session] layout` e `[[wildcard]] layout` (sesh legge `tmuxinator` solo dai
+  `[[session]]`).

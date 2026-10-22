@@ -17,6 +17,8 @@ pub enum Source {
     Dead,
     Config,
     Zoxide,
+    /// A Zellij layout: sesh's tmuxinator projects (D21).
+    Layout,
 }
 
 impl Source {
@@ -27,8 +29,19 @@ impl Source {
             Source::Dead => "dead",
             Source::Config => "config",
             Source::Zoxide => "zoxide",
+            Source::Layout => "layout",
         }
     }
+}
+
+/// A layout of the current session's `available_layouts`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LayoutData {
+    pub name: String,
+    /// Tab names from the layout's metadata.
+    pub tabs: Vec<String>,
+    /// Zellij's own layouts (`default`, `compact`…): known names, never listed.
+    pub builtin: bool,
 }
 
 /// A live Zellij session (from `SessionInfo`).
@@ -64,8 +77,8 @@ pub struct ZoxideItem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub source: Source,
-    /// Shown and matched: the session name, the `[[session]]` name, or the zoxide path with the
-    /// home shortened to `~` (`paths::shorten_home`).
+    /// Shown and matched: the session name, the `[[session]]` name, the layout name, or the
+    /// zoxide path with the home shortened to `~` (`paths::shorten_home`).
     pub name: String,
     /// Absolute path when known: expanded `[[session]].path` (None when empty), zoxide path,
     /// `ListInput::paths` for live and EXITED sessions.
@@ -109,6 +122,7 @@ pub struct ListInput<'a> {
     pub live: &'a [SessionData],
     pub dead: &'a [DeadSession],
     pub zoxide: &'a [ZoxideItem],
+    pub layouts: &'a [LayoutData],
     /// Session names left with zesh, most recent first (`history.rs`).
     pub history: &'a [String],
     /// Session name → working directory of the sessions zesh created (`history::load_paths`):
@@ -164,28 +178,32 @@ fn parse_go_float(s: &str) -> Option<f64> {
 /// 1. Entries per enabled source. Zellij: live sessions ordered current first, then by
 ///    position in `history`, then by age ascending; EXITED sessions after them, by age
 ///    ascending. Config: `[[session]]` in file order, skipping empty names and repeated names
-///    (first wins). Zoxide: list order.
+///    (first wins). Layout: user layouts in Zellij's order. Zoxide: list order.
 /// 2. Groups (sesh `groupSources`, `lister/srcs.go:24-68`): `config.sort_groups()`, names
-///    compared case-insensitively, `"tmux"` and `"zellij"` = the Zellij source, sesh-only
-///    sources (`tmuxinator`, `tmux-pane`) and unknown names ignored, enabled sources not named
-///    appended as their own groups in the default order zellij, config, zoxide. No groups
-///    configured = one group per source in that order. Groups with two or more sources are
-///    stable-sorted by score descending (own score, else the zoxide score of the same path,
-///    else 0; `lister/list.go:163-200`).
+///    compared case-insensitively, `"tmux"` and `"zellij"` = the Zellij source, `"tmuxinator"`
+///    and `"layout"` = the layout source, `tmux-pane` and unknown names ignored, enabled
+///    sources not named appended as their own groups in the default order zellij, config,
+///    layout, zoxide. No groups configured = one group per source in that order. Groups with
+///    two or more sources are stable-sorted by score descending (own score, else the zoxide
+///    score of the same path, else 0; `lister/list.go:163-200`).
 /// 3. Blacklist on the name (`config::is_blacklisted`).
 /// 4. `hide_attached`: drop the current live session (before dedup, as sesh).
 /// 5. `hide_duplicates` (`lister/dedup.go`): level 0 Zellij and EXITED never dropped; level 1
-///    config dropped when a kept level-0 entry has its Zellij name (`[[session]] name = "a/b"`
-///    vs live `a∕b`); level 2 zoxide dropped when a kept level-0 or config entry has the same
-///    path. Empty keys never match. Order preserved.
+///    config and layout dropped when a kept level-0 entry has their Zellij name (`[[session]]
+///    name = "a/b"` vs live `a∕b`); level 2 zoxide dropped when a kept level-0 or config entry
+///    has the same path. Empty keys never match. Order preserved.
 /// 6. `alias`, `alias_auto_connect`, `icon` filled in.
 pub fn build_entries(input: &ListInput) -> Vec<Entry> {
     let on = input.sources;
-    let enabled: Vec<Source> =
-        [(Source::Zellij, on.zellij), (Source::Config, on.config), (Source::Zoxide, on.zoxide)]
-            .into_iter()
-            .filter_map(|(src, on)| on.then_some(src))
-            .collect();
+    let enabled: Vec<Source> = [
+        (Source::Zellij, on.zellij),
+        (Source::Config, on.config),
+        (Source::Layout, on.layout),
+        (Source::Zoxide, on.zoxide),
+    ]
+    .into_iter()
+    .filter_map(|(src, on)| on.then_some(src))
+    .collect();
     // Taken before the blacklist, as sesh: a hidden directory still lends its score.
     let scores: HashMap<&str, f64> = if on.zoxide {
         input.zoxide.iter().map(|z| (z.path.as_str(), z.score)).collect()
@@ -309,6 +327,7 @@ fn source_entries(input: &ListInput, src: Source) -> Vec<Entry> {
         Source::Zellij | Source::Dead => zellij_entries(input),
         Source::Config => config_entries(input),
         Source::Zoxide => zoxide_entries(input),
+        Source::Layout => input.layouts.iter().filter(|l| !l.builtin).map(|l| entry(Source::Layout, l.name.clone(), None)).collect(),
     }
 }
 
@@ -364,12 +383,14 @@ fn zoxide_entries(input: &ListInput) -> Vec<Entry> {
         .collect()
 }
 
-/// A `sort_order` name: `tmux` and `zellij` both name the Zellij source.
+/// A `sort_order` name: `tmux` and `zellij` both name the Zellij source, `tmuxinator` and
+/// `layout` the layout source.
 fn source_named(name: &str) -> Option<Source> {
     match name.to_lowercase().as_str() {
         "tmux" | "zellij" => Some(Source::Zellij),
         "config" => Some(Source::Config),
         "zoxide" => Some(Source::Zoxide),
+        "tmuxinator" | "layout" => Some(Source::Layout),
         _ => None,
     }
 }
@@ -412,18 +433,18 @@ fn cmp_go(a: f64, b: f64) -> Ordering {
 fn dedup(input: &ListInput, entries: Vec<Entry>) -> Vec<Entry> {
     let level0 = |e: &Entry| matches!(e.source, Source::Zellij | Source::Dead);
     let names: HashSet<&str> = entries.iter().filter(|e| level0(e)).map(|e| e.name.as_str()).collect();
-    let keep_config =
+    let keep_named =
         |e: &Entry| zellij_name(input, &e.name).is_none_or(|n| !names.contains(n.as_str()));
     let paths: HashSet<&str> = entries
         .iter()
-        .filter(|e| level0(e) || (e.source == Source::Config && keep_config(e)))
+        .filter(|e| level0(e) || (e.source == Source::Config && keep_named(e)))
         .filter_map(|e| e.path.as_deref())
         .collect();
     let keep: Vec<bool> = entries
         .iter()
         .map(|e| match e.source {
             Source::Zellij | Source::Dead => true,
-            Source::Config => keep_config(e),
+            Source::Config | Source::Layout => keep_named(e),
             Source::Zoxide => e.path.as_deref().is_none_or(|p| p.is_empty() || !paths.contains(p)),
         })
         .collect();
@@ -660,6 +681,7 @@ mod tests {
         paths: HashMap<String, String>,
         hide_attached: bool,
         hide_duplicates: bool,
+        layouts: Vec<LayoutData>,
     }
 
     impl Fx {
@@ -673,6 +695,7 @@ mod tests {
                 live: &self.live,
                 dead: &self.dead,
                 zoxide: &self.zoxide,
+                layouts: &self.layouts,
                 history: &self.history,
                 paths: &self.paths,
                 hide_attached: self.hide_attached,
@@ -769,43 +792,67 @@ mod tests {
 
     fn groups(sort_order: &str) -> Vec<Vec<Source>> {
         let order = cfg(&format!("sort_order = {sort_order}")).sort_groups();
-        group_sources(&[Source::Zellij, Source::Config, Source::Zoxide], &order)
+        group_sources(&[Source::Zellij, Source::Config, Source::Layout, Source::Zoxide], &order)
     }
 
+    // lister/srcs_test.go; L = layout, sesh's tmuxinator.
     #[test]
     fn sort_sources_like_sesh() {
-        use Source::{Config as C, Zellij as Z, Zoxide as X};
+        use Source::{Config as C, Layout as L, Zellij as Z, Zoxide as X};
         let flat = |s: &str| groups(s).concat();
-        assert_eq!(flat(r#"["tmuxinator", "zoxide", "config", "tmux"]"#), [X, C, Z]);
-        assert_eq!(flat("[]"), [Z, C, X]);
-        assert_eq!(flat(r#"["tmuxinator"]"#), [Z, C, X]);
-        assert_eq!(flat(r#"["tmuxinator", "apple", "zoxide", "banana", "config", "chocolate", "tmux"]"#), [X, C, Z]);
-        assert_eq!(flat(r#"["tMuxiNator", "Zoxide", "conFIg", "tmux"]"#), [X, C, Z]);
+        assert_eq!(flat(r#"["tmuxinator", "zoxide", "config", "tmux"]"#), [L, X, C, Z]);
+        assert_eq!(flat("[]"), [Z, C, L, X]);
+        assert_eq!(flat(r#"["tmuxinator"]"#), [L, Z, C, X]);
+        assert_eq!(flat(r#"["tmuxinator", "apple", "zoxide", "banana", "config", "chocolate", "tmux"]"#), [L, X, C, Z]);
+        assert_eq!(flat(r#"["tMuxiNator", "Zoxide", "conFIg", "tmux"]"#), [L, X, C, Z]);
         assert_eq!(
-            flat(r#"["tmuxinator", "zoxide", "tmuxinator", "config", "tmuxinator", "tmux", "tmuxinator"]"#),
-            [X, C, Z]
+            flat(r#"["tmuxinator", "zoxide", "tmuxinator", "config", "tmuxinator", "tmux", "tmuxinator", "tmuxinator"]"#),
+            [X, C, Z, L]
         );
     }
 
     #[test]
     fn group_sources_like_sesh() {
-        use Source::{Config as C, Zellij as Z, Zoxide as X};
-        assert_eq!(groups("[]"), [vec![Z], vec![C], vec![X]]);
-        assert_eq!(groups(r#"["zoxide", "tmux", "config", "tmuxinator"]"#), [vec![X], vec![Z], vec![C]]);
-        assert_eq!(groups(r#"["tmux", ["config", "zoxide"], "tmuxinator"]"#), [vec![Z], vec![C, X]]);
-        assert_eq!(groups(r#"[["zoxide", "tmux"]]"#), [vec![X, Z], vec![C]]);
-        assert_eq!(groups(r#"[["tmux", "zoxide"], ["config", "zoxide"]]"#), [vec![Z], vec![C, X]]);
-        assert_eq!(groups(r#"[["apple", "banana"], "zoxide"]"#), [vec![X], vec![Z], vec![C]]);
+        use Source::{Config as C, Layout as L, Zellij as Z, Zoxide as X};
+        assert_eq!(groups("[]"), [vec![Z], vec![C], vec![L], vec![X]]);
+        assert_eq!(groups(r#"["zoxide", "tmux", "config", "tmuxinator"]"#), [vec![X], vec![Z], vec![C], vec![L]]);
+        assert_eq!(groups(r#"["tmux", ["config", "zoxide"], "tmuxinator"]"#), [vec![Z], vec![C, X], vec![L]]);
+        assert_eq!(groups(r#"[["zoxide", "tmux"]]"#), [vec![X, Z], vec![C], vec![L]]);
+        assert_eq!(groups(r#"[["tmux", "zoxide"], ["config", "zoxide"]]"#), [vec![Z], vec![C, X], vec![L]]);
+        assert_eq!(groups(r#"[["apple", "banana"], "zoxide"]"#), [vec![X], vec![Z], vec![C], vec![L]]);
     }
 
     #[test]
     fn group_sources_zesh_names() {
-        use Source::{Config as C, Zellij as Z, Zoxide as X};
-        assert_eq!(groups(r#"["zoxide", "ZELLIJ"]"#), [vec![X], vec![Z], vec![C]]);
-        assert_eq!(groups(r#"["tmux", "config", "zellij"]"#), [vec![C], vec![Z], vec![X]], "the last mention wins");
-        assert_eq!(groups(r#"[["zellij", "zoxide"], "tmux-pane", "dead"]"#), [vec![Z, X], vec![C]]);
+        use Source::{Config as C, Layout as L, Zellij as Z, Zoxide as X};
+        assert_eq!(groups(r#"["zoxide", "ZELLIJ"]"#), [vec![X], vec![Z], vec![C], vec![L]]);
+        assert_eq!(groups(r#"["tmux", "config", "zellij"]"#), [vec![C], vec![Z], vec![L], vec![X]], "the last mention wins");
+        assert_eq!(groups(r#"[["zellij", "zoxide"], "tmux-pane", "dead"]"#), [vec![Z, X], vec![C], vec![L]]);
+        assert_eq!(groups(r#"["Layout"]"#), groups(r#"["tmuxinator"]"#));
         let order = cfg(r#"sort_order = [["config", "zoxide"], "tmux"]"#).sort_groups();
         assert_eq!(group_sources(&[Z, X], &order), [vec![X], vec![Z]], "disabled sources are left out");
+    }
+
+    fn layout(name: &str, builtin: bool) -> LayoutData {
+        LayoutData { name: name.into(), tabs: vec!["Tab #1".into()], builtin }
+    }
+
+    #[test]
+    fn user_layouts_are_listed_like_tmuxinator_projects() {
+        let mut fx = Fx {
+            config: cfg("[[session]]\nname = \"c\""),
+            live: vec![live("dev")],
+            zoxide: vec![zox(1.0, "/z")],
+            layouts: vec![layout("dev", false), layout("compact", true), layout("web", false)],
+            ..Fx::default()
+        };
+        assert_eq!(keys(&fx.build()), ["zellij:dev", "config:c", "layout:dev", "layout:web", "zoxide:/z"]);
+        fx.hide_duplicates = true;
+        assert_eq!(keys(&fx.build()), ["zellij:dev", "config:c", "layout:web", "zoxide:/z"], "dedup by name against sessions");
+        fx.blacklist = compile_blacklist(&["^web$".into()]);
+        assert_eq!(keys(&fx.build()), ["zellij:dev", "config:c", "zoxide:/z"]);
+        fx.sources = Sources { layout: false, ..Sources::default() };
+        assert!(fx.build().iter().all(|e| e.source != Source::Layout));
     }
 
     #[test]
@@ -818,7 +865,7 @@ mod tests {
             zoxide: vec![zox(1.0, "/z")],
             ..Fx::default()
         };
-        let on = |zellij, config, zoxide| Sources { zellij, config, zoxide };
+        let on = |zellij, config, zoxide| Sources { zellij, config, layout: false, zoxide };
         let cases = [
             (on(true, true, true), vec!["zellij:s", "dead:d", "config:c", "zoxide:/z"]),
             (on(true, false, false), vec!["zellij:s", "dead:d"]),
@@ -959,7 +1006,7 @@ path = "/never"
         let fx = Fx {
             config: cfg("sort_order = [\"config\", \"zoxide\"]\n[[session]]\nname = \"never-cfg\"\npath = \"/never\""),
             zoxide: vec![zox(90.0, "/hot")],
-            sources: Sources { zellij: false, config: true, zoxide: true },
+            sources: Sources { zellij: false, config: true, layout: false, zoxide: true },
             ..Fx::default()
         };
         let e = fx.build();

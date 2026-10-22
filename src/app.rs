@@ -8,7 +8,7 @@ use crate::layout::{self, NewSession};
 use crate::matcher::{self, AliasDef, Candidate, FilterOptions, Hit, Mode, Row};
 use crate::naming::{self, NamingOptions};
 use crate::paths;
-use crate::sources::{self, DeadSession, Entry, ListInput, SessionData, Source, ZoxideItem};
+use crate::sources::{self, DeadSession, Entry, LayoutData, ListInput, SessionData, Source, ZoxideItem};
 use crate::ui;
 use regex::Regex;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -31,6 +31,9 @@ pub enum Effect {
     Switch { name: String },
     /// `kdl: None` = `switch_session_with_cwd`, else `switch_session_with_layout`.
     Create { name: String, cwd: String, kdl: Option<String> },
+    /// `switch_session_with_layout` with `LayoutInfo::File(layout)`: a name in the layout dir
+    /// (or a built-in) or a path (D21).
+    CreateFromLayout { name: String, cwd: String, layout: String },
     /// `kill_sessions`, then [`App::on_removed`].
     Kill { name: String },
     /// `delete_dead_session`, then [`App::on_removed`].
@@ -144,6 +147,8 @@ pub struct App {
     current: Option<String>,
     live: Vec<SessionData>,
     dead: Vec<DeadSession>,
+    /// `available_layouts` of the current session (D21).
+    layouts: Vec<LayoutData>,
     sessions_loaded: bool,
     history: Vec<String>,
     paths: HashMap<String, String>,
@@ -179,6 +184,19 @@ fn cmd(op: &str, argv: Vec<String>, extra: &[(&str, String)]) -> Effect {
         ctx.insert(k.to_string(), v.clone());
     }
     Effect::RunCommand { argv, ctx }
+}
+
+/// Preview without a screen: the name, a dim detail line, the tabs.
+fn tabs_card(name: &str, detail: Option<&str>, tabs: &[String]) -> String {
+    let mut t = format!("\x1b[1m{name}\x1b[22m\n");
+    if let Some(d) = detail {
+        t.push_str(&format!("\x1b[2m{d}\x1b[22m\n"));
+    }
+    t.push_str(&format!("\n{} tab{}\n", tabs.len(), if tabs.len() == 1 { "" } else { "s" }));
+    for tab in tabs {
+        t.push_str(&format!("  • {tab}\n"));
+    }
+    t
 }
 
 fn first_line(s: &str) -> &str {
@@ -233,6 +251,7 @@ impl App {
             current: None,
             live: Vec::new(),
             dead: Vec::new(),
+            layouts: Vec::new(),
             sessions_loaded: false,
             history,
             paths,
@@ -296,7 +315,7 @@ impl App {
         Vec::new()
     }
 
-    pub fn on_sessions(&mut self, live: Vec<SessionData>, dead: Vec<DeadSession>) -> Vec<Effect> {
+    pub fn on_sessions(&mut self, live: Vec<SessionData>, dead: Vec<DeadSession>, layouts: Vec<LayoutData>) -> Vec<Effect> {
         if let Some(cur) = live.iter().find(|s| s.is_current) {
             self.current = Some(cur.name.clone());
         }
@@ -307,9 +326,10 @@ impl App {
                 .chain(d.iter().map(|s| (s.name.clone(), false, Vec::new())))
                 .collect()
         };
-        let changed = !self.sessions_loaded || shown(&self.live, &self.dead) != shown(&live, &dead);
+        let changed = !self.sessions_loaded || shown(&self.live, &self.dead) != shown(&live, &dead) || self.layouts != layouts;
         self.live = live;
         self.dead = dead;
+        self.layouts = layouts;
         self.sessions_loaded = true;
         if changed {
             self.rebuild();
@@ -669,6 +689,7 @@ impl App {
             live: &self.live,
             dead: &self.dead,
             zoxide: &self.zoxide,
+            layouts: &self.layouts,
             history: &self.history,
             paths: &self.paths,
             hide_attached,
@@ -808,6 +829,22 @@ impl App {
                 Some(path) => self.start_probe(path, None, origin, command),
                 None => self.fail(&origin, format!("{} has no path", e.name)),
             },
+            Source::Layout => self.connect_layout(e.name, origin),
+        }
+    }
+
+    /// sesh `connectToTmuxinator`: the session of that name, else a new one from the layout,
+    /// without zoxide (`AddToZoxide: false`).
+    fn connect_layout(&mut self, layout: String, origin: Origin) -> Vec<Effect> {
+        match naming::zellij_session_name(&layout, &self.opts.session_separator, self.budget) {
+            Err(m) => self.fail(&origin, m),
+            Ok(name) => match self.find_session(&name) {
+                Some(existing) => self.switch_to(existing, None, origin, false),
+                None => {
+                    let create = Effect::CreateFromLayout { name: name.clone(), cwd: self.home.clone(), layout };
+                    self.launch(name, None, create, None, origin)
+                }
+            },
         }
     }
 
@@ -829,6 +866,9 @@ impl App {
             let path = self.paths.get(&name).cloned();
             return self.switch_to(name, path, origin, true);
         }
+        if self.layouts.iter().any(|l| !l.builtin && l.name == target) {
+            return self.connect_layout(target, origin);
+        }
         if let Some(e) = self.config_entry(&target) {
             return self.connect_entry(e, origin, command);
         }
@@ -839,7 +879,7 @@ impl App {
     /// sesh `RemoveIcon`: a leading `<glyph> ` of any source.
     fn remove_icon(&self, name: &str) -> String {
         let g = &self.glyphs;
-        [&g.zellij, &g.dead, &g.config, &g.zoxide]
+        [&g.zellij, &g.dead, &g.config, &g.zoxide, &g.layout]
             .iter()
             .find_map(|glyph| name.strip_prefix(&format!("{} ", glyph.icon)))
             .unwrap_or(name)
@@ -961,8 +1001,23 @@ impl App {
         fx
     }
 
-    /// Effects of creating a session, in the order of D15.
+    /// Creates a session at `path`: from `[[session]] layout` when set (D21; the `command`
+    /// argument replaces it, as it replaces the startup command), else from the plan of
+    /// `layout::creation_plan`.
     fn create(&mut self, name: String, path: String, config_index: Option<usize>, command: Option<String>, origin: Origin) -> Vec<Effect> {
+        let session_layout = config_index
+            .and_then(|i| self.config.sessions.get(i))
+            .map(|s| s.layout.clone())
+            .filter(|l| !l.is_empty() && command.is_none());
+        if let Some(layout) = session_layout {
+            // Zellij gives no answer for a layout it cannot load: check the names it knows.
+            if !layout.contains('/') && !self.layouts.iter().any(|l| l.name == layout) {
+                return self.fail(&origin, format!("unknown layout '{layout}'"));
+            }
+            let layout = paths::expand_path(&layout, &self.home, &*self.env);
+            let create = Effect::CreateFromLayout { name: name.clone(), cwd: path.clone(), layout };
+            return self.launch(name, Some(path), create, None, origin);
+        }
         let mut warning = None;
         let (startup, windows) = {
             let session = config_index.and_then(|i| self.config.sessions.get(i));
@@ -984,19 +1039,28 @@ impl App {
         };
         let session = NewSession { name: name.clone(), path: path.clone(), startup, windows };
         let kdl = layout::creation_plan(&session, &self.shell_path(), self.opts.template);
+        let create = Effect::Create { name: name.clone(), cwd: path.clone(), kdl };
+        self.launch(name, Some(path), create, warning, origin)
+    }
+
+    /// Effects around a `create` effect, in the order of D15; `path` is recorded in
+    /// `/cache/paths` and added to zoxide.
+    fn launch(&mut self, name: String, path: Option<String>, create: Effect, warning: Option<String>, origin: Origin) -> Vec<Effect> {
         let mut fx = Vec::new();
         if let Some(cur) = self.current.clone() {
             fx.push(Effect::RecordHistory { left: cur });
         }
-        fx.push(Effect::RecordPath { name: name.clone(), path: path.clone() });
-        fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", &path), &[]));
+        if let Some(path) = path {
+            fx.push(Effect::RecordPath { name: name.clone(), path: path.clone() });
+            fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", &path), &[]));
+        }
         let text = match warning {
             Some(w) => format!("creating session {name} ({w})"),
             None => format!("creating session {name}"),
         };
         fx.extend(self.reply(&origin, Ok(text)));
         fx.extend(self.unblock_all());
-        fx.push(Effect::Create { name, cwd: path, kdl });
+        fx.push(create);
         fx.extend(self.close());
         fx
     }
@@ -1023,25 +1087,27 @@ impl App {
                 "root" => self.root(r.arg, r.origin),
                 other => self.fail(
                     &r.origin,
-                    format!("unknown command '{other}' (use: connect <target>, last, list [-ctzHdi], root [path])"),
+                    format!("unknown command '{other}' (use: connect <target>, last, list [-ctTzHdi], root [path])"),
                 ),
             });
         }
         fx
     }
 
-    /// sesh `list` (`seshcli/list.go:82-103`): one name per line, in list order. `-c` `-t` `-z`
-    /// pick the sources (none = the plugin's `sources`; `-t` = Zellij sessions, live and
-    /// exited), `-H` hides the current session, `-d` hides duplicates, `-i` prefixes the colored
-    /// source glyph (`icon.go:73-89`), which `connect` strips again.
+    /// sesh `list` (`seshcli/list.go:82-103`): one name per line, in list order. `-c` `-t` `-T`
+    /// `-z` pick the sources (none = the plugin's `sources`; `-t` = Zellij sessions, live and
+    /// exited; `-T` = layouts, sesh's tmuxinator), `-H` hides the current session, `-d` hides
+    /// duplicates, `-i` prefixes the colored source glyph (`icon.go:73-89`), which `connect`
+    /// strips again.
     fn list(&mut self, args: &str, origin: Origin) -> Vec<Effect> {
-        let none = Sources { zellij: false, config: false, zoxide: false };
+        let none = Sources::NONE;
         let (mut wanted, mut hide_attached, mut hide_duplicates, mut icons) = (none, false, false, false);
         for word in args.split_whitespace() {
             let flags: Vec<char> = match word {
                 "--config" => vec!['c'],
                 "--tmux" | "--zellij" => vec!['t'],
                 "--zoxide" => vec!['z'],
+                "--tmuxinator" | "--layout" => vec!['T'],
                 "--hide-attached" => vec!['H'],
                 "--hide-duplicates" => vec!['d'],
                 "--icons" => vec!['i'],
@@ -1053,6 +1119,7 @@ impl App {
                     'c' => wanted.config = true,
                     't' => wanted.zellij = true,
                     'z' => wanted.zoxide = true,
+                    'T' => wanted.layout = true,
                     'H' => hide_attached = true,
                     'd' => hide_duplicates = true,
                     'i' => icons = true,
@@ -1241,15 +1308,13 @@ impl App {
         }
         let path = e.path.clone();
         match e.source {
+            Source::Layout => {
+                let tabs = self.layouts.iter().find(|l| l.name == e.name).map(|l| l.tabs.clone()).unwrap_or_default();
+                self.preview.text = Some(tabs_card(&e.name, Some("Zellij layout"), &tabs));
+                Vec::new()
+            }
             Source::Zellij => {
-                let mut t = format!("\x1b[1m{}\x1b[22m\n", e.name);
-                if let Some(p) = &path {
-                    t.push_str(&format!("\x1b[2m{}\x1b[22m\n", paths::shorten_home(p, &self.home)));
-                }
-                t.push_str(&format!("\n{} tab{}\n", e.tabs.len(), if e.tabs.len() == 1 { "" } else { "s" }));
-                for tab in &e.tabs {
-                    t.push_str(&format!("  • {tab}\n"));
-                }
+                let t = tabs_card(&e.name, path.map(|p| paths::shorten_home(&p, &self.home)).as_deref(), &e.tabs);
                 // sesh shows `tmux capture-pane -e -p` (`previewer/tmux.go`); `dump-screen`
                 // works on sessions without clients too.
                 match self.live.iter().find(|s| s.name == e.name).and_then(|s| s.pane) {
@@ -1328,7 +1393,7 @@ impl App {
             // Killing the current session makes every client of it leave Zellij (critica F2).
             _ if current => self.status = Some("Can't remove the current session".into()),
             Source::Zellij | Source::Dead | Source::Zoxide => self.confirm = Some(Confirm { entry: e, yes: true }),
-            Source::Config => self.status = Some("Only Zellij sessions and zoxide entries can be removed".into()),
+            Source::Config | Source::Layout => self.status = Some("Only Zellij sessions and zoxide entries can be removed".into()),
         }
     }
 
@@ -1633,7 +1698,7 @@ mod tests {
     /// Permissions, sessions, the config read (`None` = no file) and the zoxide list.
     fn boot(app: &mut App, config: Option<&str>, zoxide: &str, sessions: Vec<SessionData>) -> Vec<Effect> {
         let mut fx = app.on_permissions(true);
-        fx.extend(app.on_sessions(sessions, Vec::new()));
+        fx.extend(app.on_sessions(sessions, Vec::new(), Vec::new()));
         let (exit, out) = match config {
             Some(t) => (0, t),
             None => (config::MISSING_FILE_EXIT, ""),
@@ -1654,7 +1719,7 @@ mod tests {
                 Effect::CliUnblock(id) => {
                     blocked.remove(id);
                 }
-                Effect::Switch { .. } | Effect::Create { .. } | Effect::Close => {
+                Effect::Switch { .. } | Effect::Create { .. } | Effect::CreateFromLayout { .. } | Effect::Close => {
                     assert!(blocked.is_empty(), "{e:?} with blocked pipes {blocked:?} in {fx:?}")
                 }
                 _ => {}
@@ -1753,6 +1818,109 @@ mod tests {
         });
         let kdl = kdl.expect("layout");
         assert!(kdl.contains("htop") && !kdl.contains("nvim"), "{kdl}");
+    }
+
+    /// Boots, then reports the layouts `dev` (user) and `compact` (built-in) with the sessions.
+    fn boot_with_layouts(app: &mut App, config: Option<&str>, sessions: Vec<SessionData>) {
+        boot(app, config, "", sessions.clone());
+        let tabs = vec!["editor".to_string(), "logs".to_string()];
+        let layouts = vec![
+            LayoutData { name: "dev".into(), tabs: tabs.clone(), builtin: false },
+            LayoutData { name: "compact".into(), tabs, builtin: true },
+        ];
+        app.on_sessions(sessions, Vec::new(), layouts);
+    }
+
+    fn from_layout(name: &str, cwd: &str, layout: &str) -> Effect {
+        Effect::CreateFromLayout { name: name.into(), cwd: cwd.into(), layout: layout.into() }
+    }
+
+    #[test]
+    fn a_layout_connects_like_a_tmuxinator_project() {
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        assert_eq!(app.entries.iter().map(Entry::key).collect::<Vec<_>>(), ["zellij:main", "layout:dev"]);
+        for c in "dev".chars() {
+            app.on_key(&key(c));
+        }
+        let fx = app.on_key(&bare(BareKey::Enter));
+        assert_eq!(fx.first(), Some(&Effect::RecordHistory { left: "main".into() }));
+        assert!(fx.contains(&from_layout("dev", "/home/u", "dev")), "{fx:?}");
+        assert!(run_of(&fx, "zadd").is_none() && !fx.iter().any(|e| matches!(e, Effect::RecordPath { .. })), "{fx:?}");
+        // From the pipe: after the sessions, before the [[session]] blocks (sesh's strategies).
+        let mut app = new_app();
+        boot_with_layouts(&mut app, Some("[[session]]\nname = \"dev\"\npath = \"/srv\"\n"), vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("connect dev"), &no_args());
+        assert!(fx.contains(&from_layout("dev", "/home/u", "dev")), "{fx:?}");
+        assert_eq!(cli_text(&fx), "creating session dev\n");
+        assert_effect_order(&fx);
+        // A session with that name wins, as `tmuxinator start` attaches to it.
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true), live("dev", false)]);
+        let fx = app.on_pipe(Origin::Message, "connect", Some("dev"), &no_args());
+        assert!(fx.contains(&Effect::Switch { name: "dev".into() }), "{fx:?}");
+        // `list -i` puts the glyph in front; `connect` takes it away again.
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        let icon = app.glyphs.layout.icon.clone();
+        let fx = app.on_pipe(Origin::Message, "connect", Some(&format!("{icon} dev")), &no_args());
+        assert!(fx.contains(&from_layout("dev", "/home/u", "dev")), "{fx:?}");
+    }
+
+    #[test]
+    fn a_session_layout_key_creates_the_session_from_it() {
+        let cfg = "[[session]]\nname = \"proj\"\npath = \"/srv/proj\"\nlayout = \"dev\"\nstartup_command = \"nvim\"\nwindows = [\"w\"]\n\
+                   [[session]]\nname = \"bar\"\npath = \"/srv/bar\"\nlayout = \"compact\"\n\
+                   [[session]]\nname = \"file\"\npath = \"/srv/file\"\nlayout = \"~/l/x.kdl\"\n\
+                   [[session]]\nname = \"typo\"\npath = \"/srv/typo\"\nlayout = \"dve\"\n";
+        let connect = |target: &str, args: &BTreeMap<String, String>| {
+            let mut app = new_app();
+            boot_with_layouts(&mut app, Some(cfg), vec![live("main", true)]);
+            app.on_pipe(Origin::Cli("p".into()), "connect", Some(target), args)
+        };
+        let fx = connect("proj", &no_args());
+        assert!(fx.contains(&from_layout("proj", "/srv/proj", "dev")), "startup and windows ignored: {fx:?}");
+        assert!(fx.contains(&Effect::RecordPath { name: "proj".into(), path: "/srv/proj".into() }));
+        assert!(run_of(&fx, "zadd").is_some(), "a [[session]] path, as without a layout");
+        assert_effect_order(&fx);
+        assert!(connect("bar", &no_args()).contains(&from_layout("bar", "/srv/bar", "compact")), "built-in names are known");
+        assert!(connect("file", &no_args()).contains(&from_layout("file", "/srv/file", "/home/u/l/x.kdl")), "paths: expanded only");
+        let fx = connect("typo", &no_args());
+        assert_eq!(cli_text(&fx), "zesh: unknown layout 'dve'\n");
+        assert!(!fx.iter().any(|e| matches!(e, Effect::Create { .. } | Effect::CreateFromLayout { .. })), "{fx:?}");
+        // The `command` argument replaces the layout, as it replaces the startup command.
+        let args = BTreeMap::from([("command".to_string(), "htop".to_string())]);
+        let fx = connect("proj", &args);
+        assert!(fx.iter().any(|e| matches!(e, Effect::Create { kdl: Some(k), .. } if k.contains("htop"))), "{fx:?}");
+    }
+
+    #[test]
+    fn layouts_show_their_tabs_and_cannot_be_removed() {
+        let mut app = new_app_with(&[("preview", "true")], &[]);
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        app.render(40, 160);
+        app.on_key(&bare(BareKey::Down));
+        assert_eq!(app.selected_key().as_deref(), Some("layout:dev"));
+        let fx = app.on_timer(PREVIEW_DEBOUNCE_SECS);
+        assert!(run_of(&fx, "preview").is_none(), "{fx:?}");
+        let t = app.preview.text.clone().unwrap_or_default();
+        assert!(t.contains("dev") && t.contains("2 tabs") && t.contains("logs"), "{t:?}");
+        app.on_key(&ctrl('x'));
+        assert!(app.confirm.is_none(), "no confirmation for a layout");
+        assert!(app.status.as_deref().unwrap_or_default().contains("can be removed"), "{:?}", app.status);
+    }
+
+    #[test]
+    fn list_t_prints_the_layouts() {
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("a".into()), "zesh", Some("list -T"), &no_args());
+        assert_eq!(cli_text(&fx), "dev\n");
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("b".into()), "zesh", Some("list --tmuxinator -i"), &no_args());
+        let g = &app.glyphs.layout;
+        assert_eq!(cli_text(&fx), format!("\x1b[{}m{}\x1b[39m dev\n", g.color, g.icon));
     }
 
     #[test]
@@ -1919,11 +2087,11 @@ mod tests {
         let cfg = "[[session]]\nname = \"cfg\"\npath = \"/c\"\n";
         app.on_command(Some(0), cfg.as_bytes(), b"", &ctx("config", &[]));
         app.on_command(Some(0), b"", b"", &ctx("zoxide", &[]));
-        app.on_sessions(vec![live("main", true), live("work", false)], Vec::new());
+        app.on_sessions(vec![live("main", true), live("work", false)], Vec::new(), Vec::new());
         assert_eq!(app.cursor, 0, "config arrived first, the sessions went above it");
         app.on_key(&bare(BareKey::Down));
         let picked = app.selected_key();
-        app.on_sessions(vec![live("new", false), live("main", true), live("work", false)], Vec::new());
+        app.on_sessions(vec![live("new", false), live("main", true), live("work", false)], Vec::new(), Vec::new());
         assert_eq!(app.selected_key(), picked, "after a key the cursor follows its entry");
     }
 
@@ -2007,7 +2175,7 @@ mod tests {
     fn imports_are_read_and_merged() {
         let mut app = new_app();
         app.on_permissions(true);
-        app.on_sessions(vec![live("main", true)], Vec::new());
+        app.on_sessions(vec![live("main", true)], Vec::new(), Vec::new());
         let fx = app.on_command(Some(0), b"import = [\"extra.toml\"]\n", b"", &ctx("config", &[]));
         let (argv, c) = run_of(&fx, "import").expect("import read");
         assert_eq!(argv[4], "/home/u/.config/sesh/extra.toml");

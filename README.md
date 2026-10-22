@@ -9,6 +9,7 @@ Il picker mostra in una sola lista:
 
 - le sessioni Zellij, vive ed EXITED (resuscitabili);
 - le sessioni definite in `sesh.toml`;
+- i tuoi layout di Zellij (al posto dei progetti di tmuxinator);
 - le directory di [zoxide](https://github.com/ajeetdsouza/zoxide).
 
 Quando scegli una voce, zesh raggiunge la sessione se esiste, altrimenti la crea con le regole
@@ -32,8 +33,8 @@ tab), wildcard, `zoxide add`. Il `sesh.toml` di sesh funziona così com'è.
 
 - Zellij 0.45.x. Il plugin è compilato con `zellij-tile =0.45.1`.
 - `sh` e `cat` (zesh legge `sesh.toml` e controlla le directory con comandi di shell).
-- Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `git` (nomi di
-  sessione dal repository).
+- Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `zellij` nel `PATH`
+  (preview delle sessioni vive), `git` (nomi di sessione dal repository).
 - Per la build: Rust con il target `wasm32-wasip1`.
 
 ## Build
@@ -97,7 +98,7 @@ Le opzioni vanno nel blocco dell'alias in `plugins {}`. I valori sono stringhe; 
 | Chiave | Default | Equivalente sesh | Note |
 | --- | --- | --- | --- |
 | `config` | `$XDG_CONFIG_HOME/sesh/sesh.toml`, poi `~/.config/sesh/sesh.toml` | `--config` | `~` e `$VAR` espansi |
-| `sources` | `zellij,config,zoxide` | `-t -c -z` | lista separata da virgole; `tmux` vale `zellij` |
+| `sources` | `zellij,config,layout,zoxide` | `-t -c -T -z` | lista separata da virgole; `tmux` vale `zellij`, `tmuxinator` vale `layout` |
 | `hide_attached` | `false` | `-H` | nasconde la sessione corrente |
 | `hide_duplicates` | `false` | `-d` | toglie i doppioni tra sorgenti (consigliato) |
 | `icons` | `[tui] show_icons` | `-i` | servono font Nerd Font |
@@ -115,19 +116,21 @@ zesh legge le stesse chiavi di sesh, con gli stessi nomi:
 - `[[name_substitution]]`: `find`, `replace`, `regex`;
 - `[default_session]`: `startup_command`, `preview_command`, `windows`;
 - `[[session]]`: `name`, `path`, `startup_command`, `preview_command`,
-  `disable_startup_command`, `windows`, `alias`, `alias_auto_connect`, `icon`;
+  `disable_startup_command`, `windows`, `alias`, `alias_auto_connect`, `icon`, `layout`
+  (solo zesh, vedi [Layout](#layout));
 - `[[window]]`: `name`, `startup_script`, `path`;
 - `[[wildcard]]`: `pattern`, `startup_command`, `disable_startup_command`, `preview_command`,
   `windows`, `icon`;
 - `[tui]`: `show_icons`, `show_windows`, `prompt`, `placeholder`, `alias_auto_connect_delay`,
   `alias_filter_prefix`, `preview`, `preview_width`, `preview_min_width`, `preview_border`,
   `group_separator`;
-- `[icons]`: `tmux` (o `zellij`), `config`, `zoxide`, `dead` (`zellij` e `dead` esistono solo
-  in zesh: non usarle in un file condiviso con sesh);
+- `[icons]`: `tmux` (o `zellij`), `config`, `zoxide`, `tmuxinator` (o `layout`), `dead`
+  (`zellij`, `layout` e `dead` esistono solo in zesh: non usarle in un file condiviso con sesh);
 - `[frecency]`: `list_command`, `query_command`, `add_command`, `remove_command`.
 
-Le altre chiavi di sesh (tmuxinator, `tmux_command`, cache, worktree…) sono ignorate senza
-errore. Un TOML non valido mostra l'errore nella riga di stato del picker; la lista resta
+In `sort_order` la sorgente dei layout si chiama `tmuxinator` (come in sesh) o `layout`. Le
+altre chiavi di sesh (`[[session]] tmuxinator`, `tmux_command`, cache, worktree…) sono
+ignorate senza errore. Un TOML non valido mostra l'errore nella riga di stato del picker; la lista resta
 disponibile senza le voci di config.
 
 Esempio:
@@ -153,6 +156,26 @@ startup_script = "lazygit"
 [[wildcard]]
 pattern = "~/code/**"
 startup_command = "nvim ."
+```
+
+### Layout
+
+I layout di Zellij hanno il ruolo dei progetti di tmuxinator in sesh:
+
+- Ogni layout della tua cartella dei layout (`layout_dir`, di default
+  `~/.config/zellij/layouts`) è una voce della lista. `enter` crea una sessione con il nome del
+  layout, nella tua home; se la sessione esiste già, zesh fa lo switch. I layout predefiniti
+  di Zellij (`default`, `compact`…) non entrano nella lista.
+- `[[session]] layout = "<nome o path>"` crea quella sessione dal layout, nel `path` della
+  sessione. Con `layout` zesh non usa `startup_command` e `windows`: le tab e i pannelli li
+  decide il layout. Un nome deve esistere tra i layout di Zellij (anche predefiniti);
+  `~/…` e `$VAR` nei path vengono espansi.
+
+```toml
+[[session]]
+name = "api"
+path = "~/code/api"
+layout = "dev"          # ~/.config/zellij/layouts/dev.kdl
 ```
 
 ## Uso del picker
@@ -201,7 +224,7 @@ pannello della sessione corrente.
 | --- | --- | --- |
 | `connect <target>` | alias, nome di sessione, voce di config, path o query zoxide, nell'ordine di sesh | `sesh connect` |
 | `last` | torna alla sessione precedente (storico di zesh) | `sesh last` |
-| `list [-c] [-t] [-z] [-H] [-d] [-i]` | un nome per riga, nell'ordine del picker | `sesh list` |
+| `list [-c] [-t] [-T] [-z] [-H] [-d] [-i]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
 
 ```sh
@@ -241,12 +264,13 @@ inizia con `zesh:`.
 | Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zesh |
 | `ctrl+x` sulla sessione corrente | kill | rifiutato |
 | Preview | `ctrl+o` | `tab` (e `ctrl+o`); messaggio se il pannello è stretto |
-| `[icons]` | `tmux`, `config`, `zoxide` | anche `zellij` e `dead` |
+| `[icons]` | `tmux`, `config`, `zoxide`, `tmuxinator` | anche `zellij`, `layout` e `dead` |
+| tmuxinator | progetti di tmuxinator; `[[session]] tmuxinator` è uno startup command | layout di Zellij; `[[session]] layout` crea la sessione dal layout |
 | Errori della CLI | codice di uscita ≠ 0 | testo `zesh: …`, codice sempre 0 |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe |
 
-Non portati: tmuxinator e tmux-pane, `tmux_command`, `clone`, `mkdir`, `rename`, `window`,
+Non portati: tmux-pane, `tmux_command`, `clone`, `mkdir`, `rename`, `window`,
 `worktree`, browser, cache su disco, `connect --switch` (da fuori Zellij usa
 `zellij attach -c <nome>`), `list --format`, `--json`, `-b`, `-p`.
 
@@ -267,6 +291,9 @@ Non portati: tmuxinator e tmux-pane, `tmux_command`, `clone`, `mkdir`, `rename`,
   (comportamento non verificato con più client).
 - **Storico.** `last` e l'ordine delle sessioni usano `/cache/history` del plugin: le sessioni
   cambiate senza zesh non entrano nello storico.
+- **Layout da path.** zesh controlla i nomi dei layout, non i path: se il file di
+  `[[session]] layout = "~/…/x.kdl"` non esiste o non è valido, Zellij non crea la sessione e
+  non dà errore.
 
 ## Sviluppo e test
 

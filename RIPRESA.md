@@ -5,15 +5,14 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 5, estensioni F5.3 (preview di una sessione viva = pannello attivo,
-  come `tmux capture-pane -e -p` di sesh) e F5.4 (`[[session]] layout`, analogo di `tmuxp` e
-  `tmuxinator`). Le fa l'orchestratore (macchina a stati in `app.rs`).
-- **Ultimo passo completato**: F5.3 (preview di una sessione viva = schermo del pannello
-  attivo, D20, P16), commit "feat: live session preview (F5.3)". 226 test PASS, prova dal vivo
-  PASS. Prima: Fase 6 (review, D19, P15, commit `70eca30`).
-- **Prossimo passo**: F5.4 (`[[session]] layout`, analogo di `tmuxp`/`tmuxinator`), con test
-  unitari e prova dal vivo; poi una review breve di F5.3–F5.4 (2 revisori al massimo, budget) e
-  la Fase 7 (README, memorie, pulizia dei worktree e delle sessioni di test, report).
+- **Fase corrente**: Fase 6 bis, review breve di F5.3–F5.4 (al massimo 2 revisori), poi
+  Fase 7.
+- **Ultimo passo completato**: F5.4 (layout di Zellij come tmuxinator: sorgente `layout`,
+  `[[session]] layout`, `list -T`; D21, P17), commit "feat: Zellij layouts as tmuxinator
+  projects (F5.4)". 232 test PASS, prove dal vivo PASS. Prima: F5.3 (`1b82fdb`), F6 (`70eca30`).
+- **Prossimo passo**: review di F5.3–F5.4 (agenti 14–15), fix dei finding, poi Fase 7
+  (README finale, memorie, pulizia dei worktree, dei branch e delle sessioni di test
+  `zt-*`, report).
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
