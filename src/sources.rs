@@ -206,16 +206,75 @@ pub fn build_entries(input: &ListInput) -> Vec<Entry> {
     if input.hide_duplicates {
         entries = dedup(input, entries);
     }
+    let lookups = Lookups::new(input);
     for e in &mut entries {
         if matches!(e.source, Source::Zellij | Source::Dead)
-            && let Some(s) = alias_owner(input, &e.name)
+            && let Some(s) = lookups.alias_owner(&e.name)
         {
             e.alias = Some(s.alias.clone());
             e.alias_auto_connect = s.alias_auto_connect;
         }
-        e.icon = resolve_icon(input, e);
+        e.icon = lookups.icon(input, e);
     }
     entries
+}
+
+/// `[[session]]` aliases and icons indexed once per [`build_entries`]: expanding every path
+/// for every row cost O(rows × sessions), up to a second per rebuild under Wasmi.
+struct Lookups<'a> {
+    /// Zellij name of each `[[session]]` with an alias or an icon.
+    named: Vec<(Option<String>, &'a SessionConfig)>,
+    /// Cleaned expanded path and icon of each `[[session]]` with both.
+    icon_dirs: Vec<(String, &'a str)>,
+}
+
+impl<'a> Lookups<'a> {
+    fn new(input: &ListInput<'a>) -> Self {
+        let sessions = &input.config.sessions;
+        Lookups {
+            named: sessions
+                .iter()
+                .filter(|s| !s.alias.is_empty() || !s.icon.is_empty())
+                .map(|s| (zellij_name(input, &s.name), s))
+                .collect(),
+            icon_dirs: sessions
+                .iter()
+                .filter(|s| !s.icon.is_empty() && !s.path.is_empty())
+                .map(|s| (clean(&paths::expand_path(&s.path, input.home, input.env)), s.icon.as_str()))
+                .collect(),
+        }
+    }
+
+    /// The `[[session]]` with an alias whose Zellij name is `name` (sesh `aliasesByName`).
+    fn alias_owner(&self, name: &str) -> Option<&'a SessionConfig> {
+        self.named.iter().find(|(z, s)| !s.alias.is_empty() && z.as_deref() == Some(name)).map(|(_, s)| *s)
+    }
+
+    /// Custom icon of an entry, sesh `IconResolver` (`lister/icon.go:28-94`, sesh-liste-ui.md
+    /// §4.3) without the worktree step: `[[session]]` by name (for live sessions: by Zellij
+    /// name), then `[[session]]` by expanded path, then the first matching `[[wildcard]]`. When
+    /// an entry with an empty icon stops the search follows `lister/icon.go` exactly (the first
+    /// matching wildcard wins even without an icon). An empty icon = `None` (source glyph).
+    fn icon(&self, input: &ListInput, entry: &Entry) -> Option<String> {
+        let zellij = matches!(entry.source, Source::Zellij | Source::Dead);
+        let same_name = |z: &Option<String>, s: &SessionConfig| {
+            if zellij { z.as_deref() == Some(entry.name.as_str()) } else { !s.name.is_empty() && s.name == entry.name }
+        };
+        if let Some((_, s)) = self.named.iter().find(|(z, s)| !s.icon.is_empty() && same_name(z, s)) {
+            return Some(s.icon.clone());
+        }
+        let path = entry.path.as_deref().filter(|p| !p.is_empty())?;
+        let dir = clean(path);
+        if let Some((_, icon)) = self.icon_dirs.iter().find(|(d, _)| *d == dir) {
+            return Some(icon.to_string());
+        }
+        let cfg = input.config;
+        // Same answer, without matching every pattern for every row.
+        if cfg.wildcards.iter().all(|w| w.icon.is_empty()) {
+            return None;
+        }
+        find_wildcard(cfg, path, input.home, input.env).and_then(|w| non_empty(&w.icon))
+    }
 }
 
 fn entry(source: Source, name: String, path: Option<String>) -> Entry {
@@ -270,7 +329,8 @@ fn zellij_entries(input: &ListInput) -> Vec<Entry> {
     live.chain(dead).collect()
 }
 
-/// sesh lists a repeated name twice with the data of the last block; zesh keeps the first.
+/// `Config::finalize` leaves one block per name (the last, as sesh); a raw config keeps the
+/// first here.
 fn config_entries(input: &ListInput) -> Vec<Entry> {
     let mut seen = HashSet::new();
     input
@@ -368,16 +428,6 @@ fn dedup(input: &ListInput, entries: Vec<Entry>) -> Vec<Entry> {
     entries.into_iter().zip(keep).filter_map(|(e, keep)| keep.then_some(e)).collect()
 }
 
-/// The first `[[session]]` with an alias whose Zellij name is `name` (sesh `aliasesByName`
-/// keeps the last one).
-fn alias_owner<'a>(input: &ListInput<'a>, name: &str) -> Option<&'a SessionConfig> {
-    input
-        .config
-        .sessions
-        .iter()
-        .find(|s| !s.alias.is_empty() && zellij_name(input, &s.name).as_deref() == Some(name))
-}
-
 /// sesh wildcard match (`lister/config_wildcard.go:63-77`) for a pattern already expanded with
 /// `paths::expand_path`: a trailing `/**` matches any path strictly below the prefix; anything
 /// else is Go `path.Match` (`*`, `?`, `[...]`, `\` escapes; `*` never crosses `/`).
@@ -400,40 +450,6 @@ pub fn find_wildcard<'a>(cfg: &'a Config, path: &str, home: &str, env: Env) -> O
         .find(|w| wildcard_matches(&paths::expand_path(&w.pattern, home, env), &path))
 }
 
-/// Custom icon of an entry, sesh `IconResolver` (`lister/icon.go:28-94`, sesh-liste-ui.md §4.3)
-/// without the worktree step: `[[session]]` by name (for live sessions: by Zellij name), then
-/// `[[session]]` by expanded path, then the first matching `[[wildcard]]`. When an entry with
-/// an empty icon stops the search follows `lister/icon.go` exactly (the first matching
-/// wildcard wins even without an icon). An empty icon = `None` (source glyph).
-pub fn resolve_icon(input: &ListInput, entry: &Entry) -> Option<String> {
-    let cfg = input.config;
-    // sesh indexes these in maps where the last block wins; zesh takes the first, as for names.
-    let with_icon = || cfg.sessions.iter().filter(|s| !s.icon.is_empty());
-    let zellij = matches!(entry.source, Source::Zellij | Source::Dead);
-    let same_name = |s: &&SessionConfig| {
-        if zellij {
-            zellij_name(input, &s.name).as_deref() == Some(entry.name.as_str())
-        } else {
-            !s.name.is_empty() && s.name == entry.name
-        }
-    };
-    if let Some(s) = with_icon().find(same_name) {
-        return Some(s.icon.clone());
-    }
-    let path = entry.path.as_deref().filter(|p| !p.is_empty())?;
-    let dir = clean(path);
-    let same_dir = |s: &&SessionConfig| {
-        !s.path.is_empty() && clean(&paths::expand_path(&s.path, input.home, input.env)) == dir
-    };
-    if let Some(s) = with_icon().find(same_dir) {
-        return Some(s.icon.clone());
-    }
-    // Same answer, without matching every pattern for every row.
-    if cfg.wildcards.iter().all(|w| w.icon.is_empty()) {
-        return None;
-    }
-    find_wildcard(cfg, path, input.home, input.env).and_then(|w| non_empty(&w.icon))
-}
 
 /// Go `path.Clean` (`filepath.Clean` on Unix).
 fn clean(path: &str) -> String {
@@ -1204,7 +1220,8 @@ alias = "o"
 
     fn icon_of(config: &str, source: Source, name: &str, path: &str) -> Option<String> {
         let fx = Fx { config: cfg(config), ..Fx::default() };
-        resolve_icon(&fx.input(), &entry(source, name.into(), non_empty(path)))
+        let input = fx.input();
+        Lookups::new(&input).icon(&input, &entry(source, name.into(), non_empty(path)))
     }
 
     #[test]

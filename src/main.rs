@@ -104,6 +104,7 @@ impl ZellijPlugin for State {
             EventType::RunCommandResult,
             EventType::Timer,
             EventType::Visible,
+            EventType::PastedText,
         ]);
         request_permission(&[
             PermissionType::ReadApplicationState,
@@ -134,6 +135,7 @@ impl ZellijPlugin for State {
             }
             Event::Timer(elapsed) => app.on_timer(elapsed),
             Event::Visible(visible) => app.on_visible(visible),
+            Event::PastedText(text) => app.on_paste(&text),
             _ => return false,
         };
         self.run(effects);

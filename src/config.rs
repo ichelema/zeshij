@@ -199,7 +199,14 @@ impl Config {
     /// sesh `applyDefaults` followed by its validations.
     pub fn finalize(&mut self) -> Result<(), String> {
         self.apply_defaults();
-        self.validate()
+        self.validate()?;
+        // sesh keys sessions and windows by name in maps (`lister/config.go`, `startup.go`):
+        // a block without a name is skipped and, for a repeated name, the last block wins. Here
+        // the last block takes the place of the first, so every lookup sees the same block.
+        self.sessions.retain(|s| !s.name.is_empty());
+        self.sessions = last_wins(std::mem::take(&mut self.sessions), |s| s.name.clone());
+        self.windows = last_wins(std::mem::take(&mut self.windows), |w| w.name.clone());
+        Ok(())
     }
 
     /// The config used when sesh.toml is absent or invalid.
@@ -356,6 +363,22 @@ impl TuiConfig {
 /// Parses sesh.toml text. Unknown keys are ignored; wrong types are errors.
 pub fn parse(text: &str) -> Result<Config, String> {
     toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())
+}
+
+/// One item per key: a later item replaces the earlier one in its place.
+fn last_wins<T>(items: Vec<T>, key: impl Fn(&T) -> String) -> Vec<T> {
+    let mut at: HashMap<String, usize> = HashMap::new();
+    let mut out: Vec<T> = Vec::with_capacity(items.len());
+    for item in items {
+        match at.get(&key(&item)) {
+            Some(&i) => out[i] = item,
+            None => {
+                at.insert(key(&item), out.len());
+                out.push(item);
+            }
+        }
+    }
+    out
 }
 
 /// Merges the imports (in `import` order, already read: `(path, Ok(text) | Err(reason))`),
@@ -894,5 +917,27 @@ icon = "🏠"
         let a = read_file_argv("/a b/it's.toml");
         assert_eq!(a[0], "sh");
         assert_eq!(a[4], "/a b/it's.toml", "path passed as an argument, never in the script");
+    }
+
+    /// sesh keys `[[session]]` and `[[window]]` by name (`lister/config.go`, `startup.go`).
+    #[test]
+    fn repeated_names_keep_the_last_block_and_nameless_sessions_go() {
+        let c = from_toml(
+            "[[session]]\nname = \"work\"\npath = \"/first\"\n\
+             [[session]]\nname = \"other\"\npath = \"/o\"\n\
+             [[session]]\nalias = \"x\"\npath = \"/nameless\"\n\
+             [[session]]\nname = \"work\"\npath = \"/second\"\nalias = \"w\"\n\
+             [[window]]\nname = \"git\"\nstartup_script = \"one\"\n\
+             [[window]]\nname = \"git\"\nstartup_script = \"two\"\n",
+        )
+        .unwrap();
+        let s: Vec<(&str, &str)> = c.sessions.iter().map(|s| (s.name.as_str(), s.path.as_str())).collect();
+        assert_eq!(s, [("work", "/second"), ("other", "/o")], "last block, in the first block's place");
+        assert_eq!(c.sessions[0].alias, "w");
+        let w: Vec<&str> = c.windows.iter().map(|w| w.startup_script.as_str()).collect();
+        assert_eq!(w, ["two"]);
+        // Validation sees every block, as sesh `validateAliases` before `listConfig`.
+        let dup = "[[session]]\nname = \"a\"\nalias = \"x\"\n[[session]]\nname = \"a\"\nalias = \"x\"\n";
+        assert!(from_toml(dup).unwrap_err().contains("duplicate alias"));
     }
 }

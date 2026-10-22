@@ -111,8 +111,8 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [ ] F5.4 Sorgente layout (analogo di tmuxinator) e `[[session]] layout`
 
 ### Fase 6 — Review avversaria e fix
-- [ ] F6.1 Workflow di review: 3 revisori (fedeltà a sesh; Zellij e sicurezza; UI e robustezza)
-- [ ] F6.2 Fix dei finding confermati, con test
+- [x] F6.1 Workflow di review: 3 revisori (fedeltà a sesh; Zellij e sicurezza; UI e robustezza)
+- [x] F6.2 Fix dei finding confermati, con test (D19: 14 corretti, 1 respinto)
 
 ### Fase 7 — Documentazione e chiusura
 - [ ] F7.1 README.md in italiano: cos'è, build, installazione, configurazione (KDL del plugin e

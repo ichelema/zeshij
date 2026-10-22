@@ -56,3 +56,6 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   serializzazione ogni 60 s e kill che cancella la resurrezione (P13).
 - F5.1–F5.2: pipe `list` (flag di sesh `-c -t -z -H -d -i`) e `root [path]`, con test
   unitari e prova dal vivo; `naming::root_name` ora è usato (nessun `allow(dead_code)`).
+- F6: review avversaria (agenti 11–13, workflow `zesh-review`), 15 finding; 14 corretti con
+  test di regressione, 1 respinto con prova (D19). Un revisore aveva cambiato per poco
+  `src/config.rs` nel repository: controllato, working tree pulito.

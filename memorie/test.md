@@ -51,3 +51,8 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-21 | unit test | `list_prints_names_with_sesh_flags`, `root_answers_with_the_root_name` | PASS | 209 test, clippy 0 warning |
 | 2026-10-21 | dal vivo F5.1 | `pipe zt-list list`, `list -tH`, `list -z -i` | PASS | ordine della lista; `-tH` solo sessioni senza la corrente; glifo zoxide `\e[36m` + nome |
 | 2026-10-21 | dal vivo F5.2 | `root`, `root …/alpha/src`, `root` nella sessione `alpha` creata da zesh | PASS | errore `no known path…`; `alpha`; `alpha`; nessun pannello rimasto |
+| 2026-10-22 | unit test F6 | 11 test di regressione (config 1, app 10), ognuno fallito prima del fix | PASS | 220 test, clippy 0 warning, WASM 2,94 MB |
+| 2026-10-22 | benchmark F6 | `build_entries`, 2000 zoxide + 50 sessioni + 100 `[[session]]` con icona e path (release, copia del crate) | PASS | 0,878 ms (revisore: 24–26 ms prima del fix) |
+| 2026-10-22 | esperimento F6 | `SkimMatcherV2` condiviso vs nuovo: 48 000 confronti casuali + caso `oAA-A`/`bAaAA` | INFO | casuali uguali; caso di A4 diverso (39 [1,2] vs 40 [3,4]) → matcher per candidato confermato |
+| 2026-10-22 | dal vivo F6 | `tmux paste-buffer -p` di `space dir` nel picker | PASS | query `space dir`, voce filtrata |
+| 2026-10-22 | dal vivo F6 | `cd …/alpha/src && pipe zt-f6 "connect ."` | PASS | `switching to session alpha∕src`, path assoluto |

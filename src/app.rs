@@ -16,6 +16,10 @@ use zellij_tile::prelude::{BareKey, KeyModifier, KeyWithModifier};
 
 const REFRESH_SECS: f64 = 1.0;
 const PREVIEW_DEBOUNCE_SECS: f64 = 0.06;
+/// The preview keeps this many lines of the command's output, each cut to
+/// `PREVIEW_MAX_LINE_BYTES`: a pane never shows more, and every render sanitizes what is kept.
+const PREVIEW_MAX_LINES: usize = 500;
+const PREVIEW_MAX_LINE_BYTES: usize = 4096;
 const HEADER_ROWS: usize = 2;
 
 /// What `main.rs` must do, in order (architettura.md §4).
@@ -385,7 +389,9 @@ impl App {
                 match c.to_digit(10).filter(|d| index_mode && (1..=9).contains(d)) {
                     // sesh `indexJump`: a digit past the end of the list is a no-op.
                     Some(d) => {
-                        if let Some(e) = self.hits.get(d as usize - 1).cloned().and_then(|h| self.hit_entry(&h)) {
+                        if self.can_connect()
+                            && let Some(e) = self.hits.get(d as usize - 1).cloned().and_then(|h| self.hit_entry(&h))
+                        {
                             fx.extend(self.connect_entry(e, Origin::Picker, None));
                         }
                     }
@@ -397,6 +403,22 @@ impl App {
             }
             _ => {}
         }
+        fx.extend(self.sync_preview());
+        fx
+    }
+
+    /// A bracketed paste reaches the plugin as one `PastedText` event, never as keys: the text
+    /// joins the query at once, without control characters (the newline of a copied path).
+    pub fn on_paste(&mut self, text: &str) -> Vec<Effect> {
+        if self.closed || self.confirm.is_some() {
+            return Vec::new();
+        }
+        self.interacted = true;
+        self.status = None;
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        let mut fx = self.arm_refresh();
+        let q = format!("{}{text}", self.query);
+        fx.extend(self.set_query(q, true));
         fx.extend(self.sync_preview());
         fx
     }
@@ -414,23 +436,19 @@ impl App {
                 return Vec::new();
             }
         }
-        let (cmd, arg) = if matches!(name, "connect" | "last") {
-            (name.to_string(), payload.unwrap_or("").trim().to_string())
-        } else {
-            match payload.map(str::trim) {
-                None | Some("") => {
-                    // The EOF message `zellij pipe` sends after the unblock: when it is what
-                    // launched this instance, nobody needs it (D15).
-                    return if !self.interacted && matches!(origin, Origin::Cli(_)) {
-                        self.close()
-                    } else {
-                        Vec::new()
-                    };
-                }
-                Some(p) => {
-                    let (c, a) = p.split_once(char::is_whitespace).unwrap_or((p, ""));
-                    (c.to_string(), a.trim().to_string())
-                }
+        let (cmd, arg) = match (name, payload.map(str::trim)) {
+            // `zellij pipe --name last` without a payload sends only this message.
+            ("last", p) => ("last".to_string(), p.unwrap_or("").to_string()),
+            ("connect", Some(p)) if !p.is_empty() => ("connect".to_string(), p.to_string()),
+            (_, None | Some("")) => {
+                // The EOF message `zellij pipe` sends after the unblock (`--name connect` too):
+                // when it is what launched this instance, nobody needs it (D15).
+                let idle = !self.interacted && self.queue.is_empty() && self.pending.is_none() && self.blocked.is_empty();
+                return if idle && matches!(origin, Origin::Cli(_)) { self.close() } else { Vec::new() };
+            }
+            (_, Some(p)) => {
+                let (c, a) = p.split_once(char::is_whitespace).unwrap_or((p, ""));
+                (c.to_string(), a.trim().to_string())
             }
         };
         let mut fx = Vec::new();
@@ -750,9 +768,14 @@ impl App {
 
     // ---- connect ---------------------------------------------------------------------------
 
+    /// sesh: enter does nothing while the list is loading; zesh also waits for a connect that is
+    /// already on its way (a probe).
+    fn can_connect(&self) -> bool {
+        self.pending.is_none() && self.sessions_loaded && matches!(self.config_load, ConfigLoad::Ready)
+    }
+
     fn connect_selected(&mut self) -> Vec<Effect> {
-        // sesh: enter does nothing while the list is loading.
-        if self.pending.is_some() || !self.sessions_loaded || !matches!(self.config_load, ConfigLoad::Ready) {
+        if !self.can_connect() {
             return Vec::new();
         }
         match self.selected_entry() {
@@ -841,7 +864,7 @@ impl App {
     fn start_zoxide_query(&mut self, target: String, origin: Origin, command: Option<String>) -> Vec<Effect> {
         self.seq += 1;
         let seq = self.seq;
-        let argv = self.frecency(|f| &f.query_command, "zoxide query {}", &target);
+        let argv = self.frecency(|f| &f.query_command, "zoxide query -- {}", &target);
         self.pending = Some(Pending { seq, origin, command, step: Step::ZoxideQuery { target } });
         vec![cmd("zquery", argv, &[("seq", seq.to_string())])]
     }
@@ -878,6 +901,9 @@ impl App {
             }
             (None, None) => self.fail(&p.origin, format!("cannot check directory {path} (exit {exit:?})")),
             (Some(probe), _) => {
+                // A relative target (`connect .`) was resolved by the probe's `cd`: the session
+                // gets an absolute path, as with sesh `filepath.Abs`.
+                let path = if path.starts_with('/') { path } else { probe.resolved.clone() };
                 let named = naming::session_name(&probe, &NamingOptions::new(&self.config, &self.home))
                     .and_then(|n| naming::zellij_session_name(&n, &self.opts.session_separator, self.budget));
                 match named {
@@ -900,7 +926,8 @@ impl App {
         let Step::ZoxideQuery { target } = p.step else {
             return Vec::new();
         };
-        let path = out.trim();
+        // `zoxide query` prints one path; a custom `query_command` may print more.
+        let path = out.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
         if exit == Some(0) && !path.is_empty() {
             return self.start_probe(path.to_string(), None, p.origin, p.command);
         }
@@ -923,7 +950,7 @@ impl App {
             fx.push(Effect::RecordHistory { left: cur });
         }
         if let (true, Some(p)) = (zoxide_add, &path) {
-            fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add {}", p), &[]));
+            fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", p), &[]));
         }
         fx.extend(self.reply(&origin, Ok(format!("switching to session {name}"))));
         fx.extend(self.unblock_all());
@@ -943,12 +970,12 @@ impl App {
                 // sesh `--command`: priority 0, no windows.
                 Some(c) => (Some(c), Vec::new()),
                 None => match layout::window_specs(&self.config, &resolved.windows, &path, &self.home, &*self.env) {
-                    Ok(w) => (resolved.startup, w),
-                    // sesh: an unknown window aborts windows and startup command alike.
-                    Err(e) => {
+                    (w, None) => (resolved.startup, w),
+                    // sesh: an unknown window stops there, before the startup command.
+                    (w, Some(e)) => {
                         eprintln!("zesh: {e}");
                         warning = Some(e);
-                        (None, Vec::new())
+                        (None, w)
                     }
                 },
             }
@@ -960,7 +987,7 @@ impl App {
             fx.push(Effect::RecordHistory { left: cur });
         }
         fx.push(Effect::RecordPath { name: name.clone(), path: path.clone() });
-        fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add {}", &path), &[]));
+        fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", &path), &[]));
         let text = match warning {
             Some(w) => format!("creating session {name} ({w})"),
             None => format!("creating session {name}"),
@@ -1088,8 +1115,8 @@ impl App {
     /// A final answer that moves no client.
     fn answer(&mut self, origin: &Origin, result: Result<String, String>) -> Vec<Effect> {
         let mut fx = self.reply(origin, result);
-        // An instance launched by the pipe has nothing left to show.
-        if matches!(origin, Origin::Cli(_)) && !self.interacted {
+        // An instance launched by the pipe has nothing left to show, once its queue is served.
+        if matches!(origin, Origin::Cli(_)) && !self.interacted && self.queue.is_empty() {
             fx.extend(self.close());
         }
         fx
@@ -1110,6 +1137,8 @@ impl App {
         }
         let mut fx = self.unblock_all();
         self.closed = true;
+        // A probe or zoxide query still running must not move the client after a close.
+        self.pending = None;
         fx.push(Effect::Close);
         fx
     }
@@ -1160,7 +1189,7 @@ impl App {
             .cloned()
             .or_else(|| self.config_entry(&target));
         match entry {
-            Some(e) if self.pending.is_none() => self.connect_entry(e, Origin::Picker, None),
+            Some(e) if self.can_connect() => self.connect_entry(e, Origin::Picker, None),
             _ => Vec::new(),
         }
     }
@@ -1252,7 +1281,17 @@ impl App {
             return Vec::new();
         }
         self.preview.text = Some(if exit == Some(0) {
-            out.to_string()
+            out.lines()
+                .take(PREVIEW_MAX_LINES)
+                .map(|l| {
+                    let mut end = l.len().min(PREVIEW_MAX_LINE_BYTES);
+                    while !l.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    &l[..end]
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
         } else {
             format!("Preview unavailable: {}", first_line(if err.trim().is_empty() { out } else { err }))
         });
@@ -1293,7 +1332,7 @@ impl App {
             (Source::Zellij, _) => vec![Effect::Kill { name: e.name }],
             (Source::Dead, _) => vec![Effect::DeleteDead { name: e.name }],
             (Source::Zoxide, Some(p)) => {
-                let argv = self.frecency(|f| &f.remove_command, "zoxide remove {}", &p);
+                let argv = self.frecency(|f| &f.remove_command, "zoxide remove -- {}", &p);
                 vec![cmd("zremove", argv, &[("path", p)])]
             }
             _ => Vec::new(),
@@ -1328,7 +1367,7 @@ impl App {
         let list_rows = rows.saturating_sub(HEADER_ROWS + help as usize);
         self.list_rows = list_rows.max(1);
 
-        let mut lines = vec![self.prompt_line(), self.status_line()];
+        let mut lines = vec![self.prompt_line(list_cols), self.status_line()];
         lines.extend(self.list_lines(list_rows, list_cols));
         lines.truncate(rows - help as usize);
         lines.resize(rows - help as usize, String::new());
@@ -1385,13 +1424,29 @@ impl App {
         lines.iter().map(|l| ui::truncate(l, cols)).collect::<Vec<_>>().join("\n")
     }
 
-    fn prompt_line(&self) -> String {
-        let prompt = &self.config.tui.prompt;
+    fn prompt_line(&self, width: usize) -> String {
+        let prompt = ui::visible(&self.config.tui.prompt);
         if self.query.is_empty() {
-            format!("  {prompt}\x1b[7m \x1b[27m\x1b[2m{}\x1b[22m", self.config.tui.placeholder)
-        } else {
-            format!("  {prompt}{}\x1b[7m \x1b[27m", self.query)
+            return format!("  {prompt}\x1b[7m \x1b[27m\x1b[2m{}\x1b[22m", ui::visible(&self.config.tui.placeholder));
         }
+        let query = ui::visible(&self.query);
+        // As a text input, a query wider than the row shows its end and the cursor.
+        let room = width.saturating_sub(2 + ui::display_width(&prompt) + 1);
+        let shown = if ui::display_width(&query) <= room {
+            query
+        } else {
+            let mut tail = Vec::new();
+            let mut used = 1; // the leading `…`
+            for c in query.chars().rev() {
+                used += ui::display_width(c.encode_utf8(&mut [0; 4]));
+                if used > room {
+                    break;
+                }
+                tail.push(c);
+            }
+            format!("…{}", tail.into_iter().rev().collect::<String>())
+        };
+        format!("  {prompt}{shown}\x1b[7m \x1b[27m")
     }
 
     fn status_line(&self) -> String {
@@ -1662,7 +1717,7 @@ mod tests {
         assert_eq!((name.as_str(), cwd.as_str()), ("proj", "/srv/proj"));
         assert!(kdl.expect("startup needs a layout").contains("nvim"));
         assert!(fx.contains(&Effect::RecordPath { name: "proj".into(), path: "/srv/proj".into() }));
-        assert_eq!(run_of(&fx, "zadd").unwrap().0, &vec!["zoxide".to_string(), "add".into(), "/srv/proj".into()]);
+        assert_eq!(run_of(&fx, "zadd").unwrap().0, &vec!["zoxide".to_string(), "add".into(), "--".into(), "/srv/proj".into()]);
         assert_effect_order(&fx);
     }
 
@@ -1713,7 +1768,7 @@ mod tests {
         let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
         let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
         let (argv, c) = run_of(&fx, "zquery").expect("zoxide query");
-        assert_eq!(argv, &vec!["zoxide".to_string(), "query".into(), "nope".into()]);
+        assert_eq!(argv, &vec!["zoxide".to_string(), "query".into(), "--".into(), "nope".into()]);
         let seq = c["seq"].clone();
         let last = app.on_command(Some(1), b"", b"", &ctx("zquery", &[("seq", &seq)]));
         assert_eq!(last[0], Effect::CliOutput { pipe_id: "p".into(), text: "zesh: no connection found for 'nope'\n".into() });
@@ -1876,7 +1931,7 @@ mod tests {
         app.on_key(&ctrl('x'));
         let fx = app.on_key(&key('y'));
         let (argv, c) = run_of(&fx, "zremove").expect("remove");
-        assert_eq!(argv, &vec!["zoxide".to_string(), "remove".into(), "/home/u/old".into()]);
+        assert_eq!(argv, &vec!["zoxide".to_string(), "remove".into(), "--".into(), "/home/u/old".into()]);
         let c = c.clone();
         app.on_command(Some(0), b"", b"", &c);
         assert!(app.entries.iter().all(|e| e.source != Source::Zoxide));
@@ -1942,6 +1997,124 @@ mod tests {
         assert!(run_of(&fx, "zoxide").is_some());
         app.on_command(Some(0), b"", b"", &ctx("zoxide", &[]));
         assert!(app.entries.iter().any(|e| e.source == Source::Config && e.name == "x"));
+    }
+
+    // ---- F6 review findings ----
+
+    fn first_line_of(out: &str) -> String {
+        out.split('\n').next().unwrap_or_default().to_string()
+    }
+
+    #[test]
+    fn probe_answer_after_close_does_nothing() {
+        let mut app = new_app();
+        boot(&mut app, None, "1 /home/u/code/zesh\n", vec![live("main", true)]);
+        for c in "zesh".chars() {
+            app.on_key(&key(c));
+        }
+        let fx = app.on_key(&bare(BareKey::Enter));
+        let seq = run_of(&fx, "probe").expect("probe").1["seq"].clone();
+        assert!(app.on_key(&ctrl('c')).contains(&Effect::Close));
+        let late = app.on_command(Some(0), "/home/u/code/zesh\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        assert!(late.is_empty(), "the user closed the picker: {late:?}");
+    }
+
+    #[test]
+    fn eof_message_named_connect_is_not_a_command() {
+        let mut app = new_app();
+        assert_eq!(app.on_pipe(Origin::Cli("p".into()), "connect", None, &no_args()), vec![Effect::Close]);
+        // `zellij pipe --name last` (no payload) is the only message: still a command.
+        let mut app = new_app_with(&[], &["work"]);
+        app.on_pipe(Origin::Cli("q".into()), "last", None, &no_args());
+        let fx = boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+        assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{fx:?}");
+    }
+
+    #[test]
+    fn a_failed_pipe_request_does_not_drop_the_queue() {
+        let mut app = new_app();
+        app.on_pipe(Origin::Cli("a".into()), "zesh", Some("connect"), &no_args());
+        app.on_pipe(Origin::Cli("b".into()), "zesh", Some("list"), &no_args());
+        let fx = boot(&mut app, None, "", vec![live("main", true)]);
+        let a = Effect::CliOutput { pipe_id: "a".into(), text: "zesh: connect needs a target\n".into() };
+        let b = Effect::CliOutput { pipe_id: "b".into(), text: "main\n".into() };
+        assert!(fx.contains(&a) && fx.contains(&b), "{fx:?}");
+        assert_eq!(fx.last(), Some(&Effect::Close));
+    }
+
+    #[test]
+    fn zoxide_query_ends_options_and_takes_one_line() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("connect --list"), &no_args());
+        let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
+        let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
+        let (argv, c) = run_of(&fx, "zquery").expect("zoxide query");
+        assert_eq!(argv, &vec!["zoxide".to_string(), "query".into(), "--".into(), "--list".into()]);
+        let seq = c["seq"].clone();
+        let fx = app.on_command(Some(0), b"/srv/a\n/srv/b\n", b"", &ctx("zquery", &[("seq", &seq)]));
+        let (argv, _) = run_of(&fx, "probe").expect("probe of the first line");
+        assert_eq!(argv.last().map(String::as_str), Some("/srv/a"));
+    }
+
+    #[test]
+    fn relative_targets_become_the_probed_directory() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("connect ."), &no_args());
+        let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
+        let fx = app.on_command(Some(0), "/home/u/proj\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        assert!(fx.contains(&Effect::Create { name: "proj".into(), cwd: "/home/u/proj".into(), kdl: None }), "{fx:?}");
+        assert!(fx.contains(&Effect::RecordPath { name: "proj".into(), path: "/home/u/proj".into() }));
+    }
+
+    #[test]
+    fn pasted_text_extends_the_query() {
+        let mut app = new_app();
+        boot(&mut app, None, "1 /home/u/code\n", vec![live("main", true)]);
+        app.on_paste("co\tde\n");
+        assert_eq!(app.query, "code");
+    }
+
+    #[test]
+    fn index_jump_waits_like_enter() {
+        let mut app = new_app();
+        app.on_permissions(true);
+        app.on_command(Some(config::MISSING_FILE_EXIT), b"", b"", &ctx("config", &[]));
+        app.on_command(Some(0), b"1 /home/u/p\n", b"", &ctx("zoxide", &[]));
+        app.on_key(&key('#'));
+        let fx = app.on_key(&key('1'));
+        assert!(run_of(&fx, "probe").is_none(), "sessions not loaded yet: {fx:?}");
+    }
+
+    #[test]
+    fn long_queries_keep_their_tail_and_the_cursor() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        for c in "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ".chars() {
+            app.on_key(&key(c));
+        }
+        let line = first_line_of(&app.render(10, 40));
+        assert!(line.contains("GHIJ") && line.contains("\x1b[7m \x1b[27m"), "{line:?}");
+        assert!(ui::display_width(&line) <= 40);
+    }
+
+    #[test]
+    fn control_characters_in_prompt_and_query_stay_on_one_line() {
+        let mut app = new_app_with(&[("query", "a\nb")], &[]);
+        boot(&mut app, Some("[tui]\nprompt = \"x\\ny\"\n"), "", vec![live("main", true)]);
+        assert!(app.render(5, 40).split('\n').count() <= 5);
+    }
+
+    #[test]
+    fn preview_text_is_bounded() {
+        let mut app = new_app_with(&[("preview", "true")], &[]);
+        boot(&mut app, None, "", vec![live("main", true)]);
+        app.preview.seq = 7;
+        let huge = format!("{}\n", "x".repeat(2_000_000)).repeat(3) + &"line\n".repeat(5000);
+        app.on_preview(Some(7), Some(0), &huge, "");
+        let t = app.preview.text.as_deref().unwrap();
+        assert!(t.len() < 200_000 && t.lines().count() <= PREVIEW_MAX_LINES, "{} bytes", t.len());
     }
 
     #[test]

@@ -149,3 +149,13 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   il `Alt s` seguente rimette in focus l'istanza vecchia, con la config vecchia.
 - **Causa**: il parser di input legge `ESC ESC` ravvicinati come un solo tasto.
 - **Regola per i test**: un `Escape` per comando, con una pausa tra i due.
+
+## P15 — Un revisore "in sola lettura" ha scritto nel repository (PROCESSO)
+
+- **Sintomo** (F6): durante la review, `src/config.rs` ha avuto per poco un modulo
+  `review_go` aggiunto da un revisore, contro le istruzioni.
+- **Causa**: l'agente `trinity:reviewer` ha Bash, quindi può scrivere file anche se il ruolo
+  è di sola lettura.
+- **Fix**: controllato `git diff` dopo il workflow; working tree tornato pulito prima dei fix.
+- **Regola**: dopo ogni agente che ha Bash, controlla `git status` e `git diff`; per gli
+  esperimenti chiedi una copia del crate fuori dal repository (come il benchmark di D19).

@@ -64,27 +64,24 @@ pub struct WindowSpec {
 }
 
 /// sesh `startup.Exec`, window part (`startup/startup.go:38-81`): each name is looked up among
-/// `[[window]]` (first with that name). An unknown name is an error
-/// `window <name> is not defined in config`: as in sesh the caller then creates the session
-/// without windows and without startup command.
-pub fn window_specs(cfg: &Config, names: &[String], session_path: &str, home: &str, env: Env) -> Result<Vec<WindowSpec>, String> {
-    names
-        .iter()
-        .map(|name| {
-            let w = cfg
-                .windows
-                .iter()
-                .find(|w| w.name == *name)
-                .ok_or_else(|| format!("window {name} is not defined in config"))?;
-            // As sesh, a path that expands to nothing (`$UNSET`) also means the session path.
-            let path = paths::expand_path(&w.path, home, env);
-            Ok(WindowSpec {
-                name: w.name.clone(),
-                path: if path.is_empty() { session_path.to_string() } else { path },
-                script: w.startup_script.clone(),
-            })
-        })
-        .collect()
+/// `[[window]]` (sesh keeps them in a map: the last with that name). At an unknown name sesh
+/// stops with `window <name> is not defined in config`: the windows before it exist, the
+/// startup command is never sent. So: the specs up to the unknown name, and the error.
+pub fn window_specs(cfg: &Config, names: &[String], session_path: &str, home: &str, env: Env) -> (Vec<WindowSpec>, Option<String>) {
+    let mut specs = Vec::new();
+    for name in names {
+        let Some(w) = cfg.windows.iter().rfind(|w| w.name == *name) else {
+            return (specs, Some(format!("window {name} is not defined in config")));
+        };
+        // As sesh, a path that expands to nothing (`$UNSET`) also means the session path.
+        let path = paths::expand_path(&w.path, home, env);
+        specs.push(WindowSpec {
+            name: w.name.clone(),
+            path: if path.is_empty() { session_path.to_string() } else { path },
+            script: w.startup_script.clone(),
+        });
+    }
+    (specs, None)
 }
 
 /// A session to create.
@@ -426,7 +423,7 @@ windows = ["editor"]
 "#,
         )
         .unwrap();
-        let specs = |r: &Resolved, path| window_specs(&cfg, &r.windows, path, "/home/user", &no_env).unwrap();
+        let specs = |r: &Resolved, path| window_specs(&cfg, &r.windows, path, "/home/user", &no_env).0;
         let resolved = |startup: &str, windows: &[&str], preview: &str| Resolved {
             startup: Some(startup.into()),
             windows: names(windows),
@@ -479,17 +476,24 @@ startup_script = "second definition"
         let env = |k: &str| (k == "WORK").then(|| "/opt/work".to_string());
         let got = window_specs(&cfg, &names(&["logs", "git", "env", "unset"]), "/s p", "/home/u", &env);
         assert_eq!(
-            got.unwrap(),
-            [
-                window("logs", "/home/u/logs", "tail -f app.log"),
-                window("git", "/s p", "lazygit"),
-                window("env", "/opt/work/app", ""),
-                window("unset", "/s p", ""),
-            ]
+            got,
+            (
+                vec![
+                    window("logs", "/home/u/logs", "tail -f app.log"),
+                    window("git", "/s p", "second definition"),
+                    window("env", "/opt/work/app", ""),
+                    window("unset", "/s p", ""),
+                ],
+                None
+            )
         );
-        let err = window_specs(&cfg, &names(&["git", "nope"]), "/s", "/home/u", &env);
-        assert_eq!(err, Err("window nope is not defined in config".into()));
-        assert_eq!(window_specs(&cfg, &[], "/s", "/home/u", &env), Ok(vec![]));
+        // sesh creates the windows before the unknown one, then stops.
+        let partial = window_specs(&cfg, &names(&["git", "nope", "logs"]), "/s", "/home/u", &env);
+        assert_eq!(
+            partial,
+            (vec![window("git", "/s", "second definition")], Some("window nope is not defined in config".into()))
+        );
+        assert_eq!(window_specs(&cfg, &[], "/s", "/home/u", &env), (vec![], None));
     }
 
     /// sesh `startup/startup_test.go`: new-window `myapp-logs` + `echo ready`, next-window, then
@@ -503,7 +507,7 @@ startup_script = "second definition"
         };
         let path = "/repo/myapp";
         let startup = resolve(&cfg, None, None, path).startup;
-        let windows = window_specs(&cfg, &names(&["myapp-logs"]), path, "/home/u", &no_env).unwrap();
+        let windows = window_specs(&cfg, &names(&["myapp-logs"]), path, "/home/u", &no_env).0;
         let s = NewSession { name: "myapp".into(), path: path.into(), startup, windows };
         assert_eq!(
             tabs(&creation_plan(&s, SHELL, Template::Default).unwrap(), Template::Default),

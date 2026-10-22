@@ -96,13 +96,17 @@ completo; qui c'è la mappa.
 - `Config` (serde, `#[serde(default)]`, chiavi in §6), `SessionConfig`, `WindowConfig`,
   `WildcardConfig`, `DefaultSessionConfig`, `NameSubstitution`, `TuiConfig`, `SourceIcon`,
   `FrecencyConfig`.
-- `parse(text) -> Result<Config, String>`; `apply_defaults`; `validate(&Config) -> Result<(), String>`.
-- `import_paths(&Config, home, env, config_dir) -> Vec<String>`; `merge_import(&mut Config, Config)`
-  (solo `session`, `window`, `wildcard`).
-- `sort_groups(&toml::Value) -> Vec<Vec<String>>` (normalizzazione di `sort_order`).
+- `parse(text) -> Result<Config, String>`; `Config::finalize` = `apply_defaults` → `validate`
+  (alias su tutti i blocchi, come `validateAliases`) → via i `[[session]]` senza `name` → per
+  nome ripetuto di `[[session]]` e `[[window]]` l'ultimo blocco prende il posto del primo
+  (`last_wins`: sesh usa mappe per nome, D19).
+- `Config::resolved_imports(config_path, home, env) -> Vec<String>`; `merge_import(&mut Config,
+  Config)` (solo `session`, `window`, `wildcard`); `assemble(main, imports) -> (Config,
+  Vec<String>)` (import rotto = messaggio; config non valida = `Config::fallback` + messaggio).
+- `Config::sort_groups() -> Vec<Vec<String>>` (normalizzazione di `sort_order`).
 - `PluginOptions::from_map(&BTreeMap<String,String>)` (§6.2).
-- `config_path(&PluginOptions, home, env) -> String`.
-- `parse_duration(s) -> Option<Duration>` (formati Go: `150ms`, `1s`, `1.5s`, `0s`).
+- `config_path(&PluginOptions, home, env) -> (String, bool)`.
+- `parse_duration(s) -> Option<f64>` (formati Go: `150ms`, `1s`, `1.5s`, `0s`).
 
 ### `naming.rs` (agente)
 
@@ -132,11 +136,13 @@ completo; qui c'è la mappa.
 - `parse_zoxide(stdout) -> Vec<ZoxideItem>` (score opzionale come sesh `zoxide/list.go`).
 - `build_entries(&ListInput) -> Vec<Entry>`: sorgenti → gruppi `sort_order` (score zoxide
   prestato per path) → blacklist (regex sul nome) → hide-attached → dedup (§12 per i livelli).
-  Con `[[session]]` ripetute vince la prima; `group` può saltare indici.
+  I nomi dei `[[session]]` sono già unici (`Config::finalize`); `group` può saltare indici.
 - `wildcard_matches(pattern_expanded, path) -> bool` (sesh `config_wildcard.go:63-77`: `/**` finale
   = prefisso con almeno un carattere dopo; altrimenti `path.Match`);
   `find_wildcard(&Config, path, home, Env)`.
-- `resolve_icon(&ListInput, &Entry) -> Option<String>` (precedenza nome > path > prima wildcard).
+- `Lookups` (privato): nome Zellij, alias e icona dei `[[session]]` calcolati una volta per
+  `build_entries` (D19: 0,88 ms con 2000 voci); `Lookups::icon` = `IconResolver` (precedenza
+  nome > path > prima wildcard), `Lookups::alias_owner` = `aliasesByName`.
 
 ### `layout.rs` (agente)
 
@@ -144,8 +150,10 @@ completo; qui c'è la mappa.
   windows, preview }`: `applyFallbacks` di sesh (`[[session]]` > `[[wildcard]]` >
   `[default_session]`, con i `disable_*`); `{}` → path nello startup; preview di default `ls {}`.
   L'argomento `command` della pipe vince su `startup` e lo applica `app.rs`.
-- `window_specs(&Config, names, session_path, home, Env) -> Result<Vec<WindowSpec { name, path,
-  script }>, String>`.
+- `window_specs(&Config, names, session_path, home, Env) -> (Vec<WindowSpec { name, path,
+  script }>, Option<String>)`: un nome definito più volte usa l'ultima definizione; il primo
+  nome sconosciuto ferma la lista e dà l'errore. Come sesh, la sessione parte con le finestre
+  precedenti e senza startup command.
 - `NewSession { name, path, startup: Option<String>, windows }`;
   `creation_plan(&NewSession, shell, Template) -> Option<String>`: `None` = basta la cwd,
   `Some(kdl)` = layout generato (§8).
@@ -246,7 +254,10 @@ flowchart TD
 
 Catena per `connect <target>` da pipe (sesh `connector/connect.go`): `RemoveIcon` → alias →
 sessione viva per nome → EXITED per nome → `[[session]]` per nome → probe del path espanso
-(directory esistente) → `zoxide query <target>` + probe → errore `no connection found for '<t>'`.
+(directory esistente; un target relativo prende il path assoluto della sonda, `pwd -P`) →
+`zoxide query -- <target>` (prima riga non vuota) + probe → errore
+`no connection found for '<t>'`. `close()` annulla la sonda pendente: un risultato tardivo non
+sposta il client.
 L'argomento `command=<cmd>` della pipe (`zellij pipe --args command=…`) è il `--command` di sesh:
 priorità 0, niente finestre (critica F11).
 
@@ -272,11 +283,14 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
   `no known path for session X (use: root <path>)`.
 - Pipe CLI: `block_cli_pipe_input(id)` in `pipe()` (la catena è asincrona), poi sempre
   `cli_pipe_output` con l'esito + `unblock_cli_pipe_input`, anche per errori e chiusura.
-- Messaggi successivi con lo stesso pipe id (righe dello stdin dopo lo sblocco) e messaggi con
-  `payload None` senza `--name` noto: ignorati. Con stdin non terminale la CLI manda un
-  `payload None` dopo lo sblocco (`cli_client.rs:136-160`); se zesh si è già chiuso, quel
-  messaggio **rilancia** il plugin nella sessione lasciata: un'istanza che come primo input
-  riceve un `payload None` si chiude subito.
+  L'istanza della pipe si chiude solo dopo l'ultima richiesta in coda: una richiesta fallita
+  non risponde `zesh: closed` alle altre.
+- Messaggi senza payload (`payload None` o vuoto): `--name last` è un comando (la CLI manda
+  solo quel messaggio); con ogni altro nome, anche `--name connect`, il messaggio è l'EOF.
+  Con stdin non terminale la CLI manda l'EOF dopo lo sblocco (`cli_client.rs:136-160`); se zesh
+  si è già chiuso, l'EOF **rilancia** il plugin nella sessione lasciata. Un EOF chiude
+  l'istanza solo se l'istanza non ha altro lavoro (nessun tasto, coda vuota, nessuna sonda
+  pendente, nessuna pipe bloccata). Messaggi successivi con lo stesso pipe id: ignorati.
 - Identità del plugin = URL + configurazione (critica F5): README consiglia un alias in
   `plugins {}` usato sia dal keybinding sia dalla pipe. Verificato in F4 (P11):
   `LaunchOrFocusPlugin` aggiunge `caller_cwd` alla configurazione, quindi la pipe non raggiunge
@@ -399,19 +413,24 @@ preview (zesh, D18) e `ctrl+o` preview (sesh; il preset di default di Zellij lo 
 come `ctrl+p` e `ctrl+n`: P10); `#` index mode (1–9); prefisso alias (`/`). Pannello troppo
 stretto per la preview → messaggio; riquadro di conferma troppo alto → domanda su una riga
 nella riga di stato; cursore sulla prima riga finché l'utente non preme un tasto (D18). Dal textinput: caratteri, `backspace`,
-`ctrl+w` (cancella una parola). Dialogo di conferma (`confirm.go:95-116`): `y`/`Y` conferma;
+`ctrl+w` (cancella una parola), testo incollato (`PastedText`, controlli tolti). Una query più
+larga del prompt mostra la coda, con `…` e il cursore; prompt, placeholder e query passano da
+`ui::visible`. Salto con cifra (index mode) e auto-connect usano la guardia di `enter`
+(`can_connect`). Dialogo di conferma (`confirm.go:95-116`): `y`/`Y` conferma;
 `n`/`N`/`q`/`esc` annulla; `enter` = bottone attivo (default Yes); `←`/`→`/`tab`/`shift+tab`/
 `h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
 
 Preview: viva → tab e pannelli da `SessionInfo`; EXITED → informazioni; config con
 `preview_command` → `$SHELL -c`; config senza o zoxide → `default_session.preview_command` o
 `ls {}` (`{}` = path quotato). Debounce 60 ms, numero di sequenza contro i risultati stantii.
+Del risultato restano al massimo 500 righe di 4096 byte (`PREVIEW_MAX_LINES`,
+`PREVIEW_MAX_LINE_BYTES`).
 
 ## 10. Permessi ed eventi
 
 Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicationState`,
 `RunCommands`, `ReadCliPipes`. Eventi: `PermissionRequestResult`, `ModeUpdate`, `Key`,
-`RunCommandResult`, `Timer`, `Visible`. Niente `SessionUpdate`: l'unica fonte delle sessioni è
+`RunCommandResult`, `Timer`, `Visible`, `PastedText`. Niente `SessionUpdate`: l'unica fonte delle sessioni è
 `get_session_list()` (al permesso e ogni secondo), così non c'è da fondere evento e snapshot.
 
 ## 11. Strategia di test
@@ -450,6 +469,8 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | Tasto della preview | `ctrl+o` | `tab` (e `ctrl+o`) | il preset di default di Zellij intercetta `Ctrl o` (P10, D18) |
 | Preview in un pannello stretto | nascosta in silenzio | messaggio con la larghezza minima | il pannello flottante è largo metà schermo (D18) |
 | Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zesh: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
+| Comandi zoxide di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc. | un target che comincia con `-` non diventa un'opzione (D19) |
+| Output della preview | tutto | prime 500 righe da 4096 byte | memoria del plugin (D19) |
 
 ## 13. Esito della critica
 

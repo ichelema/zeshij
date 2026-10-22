@@ -213,3 +213,34 @@ alternative scartate, conseguenze.
 - **Conseguenze**: test `tab_and_ctrl_o_toggle_the_preview`,
   `cursor_stays_on_top_while_sources_arrive` (fallisce senza il fix) e asserzione in
   `render_fits_any_pane` (la domanda è sempre visibile).
+
+## D19 — Esito della review avversaria (F6)
+
+- **Contesto**: 3 revisori in sola lettura (fedeltà a sesh; Zellij e sicurezza; UI e
+  prestazioni), 15 finding: 3 di gravità media, 12 bassa. Ognuno riprodotto con un test che
+  falliva prima del fix.
+- **Decisioni**:
+  1. `Config::finalize` toglie i `[[session]]` senza `name` e, per nome ripetuto, mette l'ultimo
+     blocco al posto del primo; per le `[[window]]` ripetute vince l'ultima (sesh usa mappe per
+     nome). La validazione degli alias resta su tutti i blocchi, come `validateAliases`.
+  2. Una finestra non definita ferma la creazione come in sesh: restano le finestre precedenti,
+     lo startup command non parte (`window_specs` restituisce le finestre e l'errore).
+  3. Un target relativo (`connect .`) prende il path assoluto della sonda (`pwd -P`).
+  4. `close()` annulla la sonda pendente: un risultato tardivo non sposta più il client.
+  5. Il messaggio EOF con `--name connect` (`payload None`) non è un comando; `--name last`
+     senza payload resta un comando (è l'unico messaggio che la CLI manda). Un'istanza si chiude
+     per un EOF solo se non ha altro lavoro.
+  6. `answer()` chiude l'istanza della pipe solo con la coda vuota: una richiesta fallita non
+     risponde più `zesh: closed` alle altre.
+  7. Default `zoxide query -- {}`, `zoxide add -- {}`, `zoxide remove -- {}`; della query si usa
+     la prima riga non vuota.
+  8. `build_entries` indicizza alias e icone delle `[[session]]` una volta (`Lookups`): da
+     24–26 ms a 0,88 ms nativi con 2000 voci e 100 icone con path.
+  9. Incolla: evento `PastedText` → `App::on_paste` (prima l'incolla non faceva niente).
+  10. Salto con cifra e auto-connect usano la stessa guardia di `Enter` (`can_connect`).
+  11. Prompt: prompt, placeholder e query passano da `ui::visible`; una query lunga mostra la
+      coda con `…` e il cursore.
+  12. Preview: si tengono al massimo 500 righe di 4096 byte.
+- **Respinto**: U5 (un solo `SkimMatcherV2` per tutti i candidati). Prova: dopo `oAA-A`, il
+  matcher condiviso dà per `bAaAA` punteggio 40 e posizioni [3, 4], quello nuovo 39 e [1, 2]
+  (fuzzy-matcher 0.3.7). Il costo per tasto resta 1,6–2,1 ms nativi su 2150 voci.

@@ -28,3 +28,5 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F4.2 | Scenari S1–S14 dal vivo | FATTO | tutti PASS, S8b limite; 4 correzioni (D18) | test.md, P10–P12 |
 | F5.1 | Pipe `list` | FATTO | flag `-c -t -z -H -d -i`, test unitario e dal vivo | architettura.md §5 |
 | F5.2 | Pipe `root` | FATTO | `/cache/paths` o `root <path>`; tolto l'ultimo `allow(dead_code)` | architettura.md §5 |
+| F6.1 | Review avversaria (3 revisori `trinity:reviewer`, workflow `zesh-review`) | FATTO | 15 finding: 3 media, 12 bassa | D19, RIPRESA.md |
+| F6.2 | Verifica e fix dei finding | FATTO | 14 corretti con test che fallivano prima, U5 respinto con prova; 220 test, prove dal vivo PASS | D19, test.md |
