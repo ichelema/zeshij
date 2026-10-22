@@ -33,3 +33,6 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F5.3 | Preview di una sessione viva = schermo del pannello attivo | FATTO | `dump-screen --pane-id --ansi`, ripiego sulla lista delle tab; prova dal vivo PASS | D20, P16 |
 | F5.4 | Layout di Zellij come tmuxinator: sorgente `layout` e `[[session]] layout` | FATTO | connect, pipe, `list -T`, preview, `ctrl+x`; prova dal vivo PASS; harness con `layout_dir` isolato | D21 |
 | F6 bis | Review di F5.3–F5.4 (2 revisori) e fix | FATTO | 6 finding confermati e corretti con test; prove dal vivo PASS | D22, P18 |
+| F7.1 | README.md completo | FATTO | riletto contro il codice dopo F5.3, F5.4 e F6 bis | — |
+| F7.2 | Memorie, RIPRESA, pulizia, retain | FATTO | 5 worktree e branch uniti rimossi; 9 sessioni di test chiuse nel server isolato; 2 retain in Hindsight | RIPRESA.md |
+| F7.3 | Report finale all'utente | FATTO | con le domande aperte: nome pubblico, licenza, remote git | — |

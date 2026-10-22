@@ -5,13 +5,13 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 7 (documentazione e chiusura).
-- **Ultimo passo completato**: F6 bis, review di F5.3–F5.4 (agenti 14–15, 6 finding, tutti
-  corretti con test; D22, P18), commit "fix: review findings of F5.3-F5.4 (F6 bis)". 236 test
-  PASS, prove dal vivo PASS. Prima: F5.4 (`31e82bf`), F5.3 (`1b82fdb`), F6 (`70eca30`).
-- **Prossimo passo**: Fase 7: pulizia dei worktree e dei branch uniti
-  (`git worktree remove`, `git branch -d`), chiusura delle sessioni di test `zt-*` nel
-  server isolato, retain in Hindsight, PLAN/RIPRESA finali, report dettagliato all'utente.
+- **Fase corrente**: nessuna. Il piano è completo (Fasi 0–7, F5.1–F5.4 incluse).
+- **Ultimo passo completato**: Fase 7 (README, memorie, pulizia, retain, report). Ultimo
+  commit di codice `9f06405` (F6 bis). 236 test PASS, clippy pulito, WASM circa 2,96 MB.
+- **Prossimo passo**: aspettare le risposte dell'utente alle domande aperte del report:
+  nome pubblico (`zesh` esiste già: roberte777/zesh), licenza (sesh è MIT: serve un file
+  LICENSE con il copyright di sesh), remote git (oggi nessuno, quindi nessun push).
+  Idee non pianificate: `[default_session] layout`, refresh periodico della preview.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
@@ -19,8 +19,7 @@
   (P14).
 
 ### Note
-- I worktree e i branch `worktree-wf_cef944b2-6f8-1…5` sono uniti su `main`: si possono
-  rimuovere (`git worktree remove`, `git branch -d`).
+- I worktree e i branch della Fase 3 sono stati rimossi (F7).
 - Sorgente Zellij v0.45.1 (sola lettura) nella scratchpad della sessione:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/scratchpad/src/zellij`
   (in una nuova sessione la scratchpad cambia: riclona con

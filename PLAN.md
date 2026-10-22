@@ -114,9 +114,13 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F6.1 Workflow di review: 3 revisori (fedeltà a sesh; Zellij e sicurezza; UI e robustezza)
 - [x] F6.2 Fix dei finding confermati, con test (D19: 14 corretti, 1 respinto)
 
+### Fase 6 bis — Review di F5.3–F5.4
+- [x] F6b.1 Workflow di review: 2 revisori (API Zellij e robustezza; fedeltà a sesh e macchina a stati)
+- [x] F6b.2 Fix dei 6 finding, con test e prove dal vivo (D22, P18)
+
 ### Fase 7 — Documentazione e chiusura
-- [ ] F7.1 README.md in italiano: cos'è, build, installazione, configurazione (KDL del plugin e
+- [x] F7.1 README.md in italiano: cos'è, build, installazione, configurazione (KDL del plugin e
   `sesh.toml`), tasti, pipe, differenze da sesh, limiti, sviluppo e test
-- [ ] F7.2 Memorie e RIPRESA.md aggiornate; retain dei fatti durevoli in Hindsight
-- [ ] F7.3 Report dettagliato all'utente, con le domande aperte: nome pubblico (`zesh` è già
+- [x] F7.2 Memorie e RIPRESA.md aggiornate; retain dei fatti durevoli in Hindsight
+- [x] F7.3 Report dettagliato all'utente, con le domande aperte: nome pubblico (`zesh` è già
   usato da roberte777/zesh), licenza (sesh è MIT), remote git

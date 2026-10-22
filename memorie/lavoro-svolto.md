@@ -65,3 +65,9 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - F5.4: layout di Zellij come progetti tmuxinator (sorgente `layout`, `[[session]] layout`,
   `list -T`), harness con `layout_dir` isolato (P17, D21). Commit `31e82bf`.
 - F6 bis: review di F5.3–F5.4 con 2 revisori (agenti 14–15, workflow `zesh-review-f5`).
+- F6 bis: 6 finding della review di F5.3–F5.4 corretti con test e prove dal vivo (D22, P18).
+  Commit `9f06405`.
+- F7: README riletto contro il codice; rimossi i 5 worktree e i branch uniti della Fase 3;
+  chiuse le 9 sessioni di test del server isolato (la sessione `main` dell'utente è intatta);
+  2 retain in Hindsight (API dei layout; sessioni senza client e primo secondo). Agenti usati:
+  15 su 20.
