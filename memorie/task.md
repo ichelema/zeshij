@@ -36,3 +36,10 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F7.1 | README.md completo | FATTO | riletto contro il codice dopo F5.3, F5.4 e F6 bis | — |
 | F7.2 | Memorie, RIPRESA, pulizia, retain | FATTO | 5 worktree e branch uniti rimossi; 9 sessioni di test chiuse nel server isolato; 2 retain in Hindsight | RIPRESA.md |
 | F7.3 | Report finale all'utente | FATTO | con le domande aperte: nome pubblico, licenza, remote git | — |
+| F8.1 | Pipe `mkdir <path>` | FATTO | `mkdir -p`, poi `connect`; path relativo dalla shell della pipe; test e prova dal vivo | D23.1 |
+| F8.2 | `list -b`/`--blacklisted` | FATTO | `TestBlacklistedFlag` portato; dal vivo `scratch` | D23.3 |
+| F8.3 | `list -j`/`--json` | FATTO | `TestFormatJsonResolvesSessions` portato; dal vivo 1506 righe in 227 ms | D23.4 |
+| F8.4 | `list --format` | FATTO | `TestRenderColors` e `TestFormat` portati; dal vivo tab attiva e colori | D23.5 |
+| F8.5 | `-s`/`--switch` senza effetto | FATTO | `connect` e `mkdir`; test e prova dal vivo | D23.2 |
+| F8.6 | README | FATTO | payload tra virgolette (P19), flag di `list`, formato, JSON, motivi delle voci non portate | — |
+| F8.7 | Review avversaria (2 revisori) e fix | IN CORSO | — | RIPRESA.md |

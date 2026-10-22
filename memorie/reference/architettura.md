@@ -32,7 +32,8 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 | --- | --- |
 | **MVP** | lettura di `sesh.toml` (chiavi in §6); sorgenti zellij (vive + EXITED), config, zoxide; `sort_order` con gruppi, blacklist, hide-attached, dedup; icone; picker con fuzzy, tasti di sesh, `show_windows`, separatore di gruppo, modalità `#` e `/` (alias, auto-connect); preview (`ctrl+o`); rimozione con conferma (`ctrl+x`); connect completo (catena di sesh, naming git/dir/sostituzioni, startup command, finestre → tab, wildcard, `zoxide add`); `last`; pipe `connect` e `last` |
 | **Estensioni** (se c'è tempo, in ordine) | pipe `list` (righe compatibili con `sesh list`, icone opzionali); pipe `root`; sorgente layout (analogo di tmuxinator) e `[[session]] layout`; preview dello schermo di una sessione viva via `zellij action dump-screen` |
-| **Escluse** | tmux-pane, tmuxinator, psmux/`tmux_command`, `terminal`/focuser, browser, worktree, `rename --enrich`, cache su disco, `strict_mode`, `window_name_format`, `--switch`/attach da fuori Zellij (da fuori si usa `zellij attach -c`) |
+| **Fase 8** (chiesta dopo il report, D23) | pipe `mkdir`; `list -b`, `list --json`, `list --format`; `-s`/`--switch` accettato senza effetto |
+| **Escluse** | tmux-pane, tmuxinator, psmux/`tmux_command`, `terminal`/focuser, browser, worktree, `rename --enrich`, `clone`, `window`, cache su disco, `strict_mode`, `window_name_format`, attach da fuori Zellij (da fuori si usa `zellij attach -c`); motivi nel README |
 
 ## 2. Vincoli di Zellij che condizionano il progetto
 
@@ -272,16 +273,22 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 
 ### Protocollo della pipe
 
-- Comando: dal payload (`connect <target>`, `last`, `list [-ctzHdi]`, `root [path]`) oppure
-  dal `name` del messaggio (`--name connect -- <target>`, solo `connect` e `last`); senza
-  `--name` la CLI usa come nome l'URL del plugin (`cli_client.rs:100-106`).
-- `list` (F5.1): un nome per riga nell'ordine della lista; `-c` `-t` `-T` `-z` scelgono le
+- Comando: dal payload (`connect <target>`, `mkdir <path>`, `last`,
+  `list [-ctTzHdbij] [--format <fmt>]`, `root [path]`) oppure dal `name` del messaggio
+  (`--name connect -- <target>`, solo `connect` e `last`); senza `--name` la CLI usa come nome
+  l'URL del plugin (`cli_client.rs:100-106`). Il payload è un solo argomento della CLI (P19).
+  `connect` e `mkdir` tolgono `-s`/`--switch` (D23.2).
+- `list` (F5.1, F8): un nome per riga nell'ordine della lista; `-c` `-t` `-T` `-z` scelgono le
   sorgenti (nessuna = `sources` del plugin; `-t` = sessioni Zellij vive ed EXITED; `-T` =
   layout, il tmuxinator di sesh), `-H` nasconde la
-  corrente, `-d` toglie i duplicati, `-i` mette il glifo colorato della sorgente, che
-  `connect` toglie. Forme lunghe `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`,
-  `--zoxide`, `--hide-attached`, `--hide-duplicates`, `--icons`. Non portati: `--format`,
-  `--json`, `-b`, `-p`, `-n`, `--icons-exclude`.
+  corrente, `-d` toglie i duplicati, `-b` tiene solo le voci in blacklist, `-i` mette il glifo
+  colorato della sorgente, che `connect` toglie, `-j` stampa il JSON di sesh e `--format` (il
+  resto del payload) il modello di riga di sesh (`format.rs`, D23). Forme lunghe `--config`,
+  `--tmux`/`--zellij`, `--tmuxinator`/`--layout`, `--zoxide`, `--hide-attached`,
+  `--hide-duplicates`, `--blacklisted`, `--icons`, `--json`. Non portati: `-p`, `-n`,
+  `--icons-exclude`, `--no-cache`.
+- `mkdir` (F8.1): `mkdir -p -- <path espanso>` (`Step::Mkdir`), poi la catena di `connect`;
+  errore = prima riga dello stderr di `mkdir`.
 - `root` (F5.2): `RootName` di sesh sul path della sessione corrente (`/cache/paths`, quindi
   solo per le sessioni create da zesh) o su `root <path>`; senza path noto: errore
   `no known path for session X (use: root <path>)`.
@@ -483,6 +490,10 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | Output della preview | tutto | prime 500 righe da 4096 byte | memoria del plugin (D19) |
 | tmuxinator | sorgente `tmuxinator` e chiave `[[session]] tmuxinator` (uno startup command) | sorgente `layout` (layout dell'utente) e chiave `[[session]] layout` (la sessione nasce dal layout) | in Zellij il progetto di tmuxinator è un layout (D21) |
 | Preview di una sessione staccata con più tab | pannello attivo della finestra attiva | pannello in focus della prima tab | Zellij non espone l'ultima tab usata (D20, P16) |
+| `list --json` | chiavi di `model.SeshSession`, `Src` = `tmux`… | stesse chiavi nello stesso ordine; `Src` di zesh; `Layout` in più; `Created`, `LastAttached`, `Activity` sempre `null` | sorgenti e dati di Zellij (D23.4) |
+| `{active_window_name}` di una sessione senza client | finestra attiva di tmux | vuoto | senza client nessuna tab è attiva (P16) |
+| `list --format <fmt>` | un argomento della CLI | il resto del payload, una coppia di virgolette esterne tolta | il payload di `zellij pipe` è una sola stringa (P19) |
+| `--switch` | switch invece di attach | accettato senza effetto | la pipe sposta sempre il client (D23.2) |
 
 ## 13. Esito della critica
 

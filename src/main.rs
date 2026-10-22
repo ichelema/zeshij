@@ -1,5 +1,6 @@
 mod app;
 mod config;
+mod format;
 mod history;
 mod layout;
 mod matcher;
@@ -29,9 +30,11 @@ fn session_data(info: SessionInfo) -> SessionData {
     SessionData {
         name: info.name,
         is_current: info.is_current_session,
+        active_tab: tabs.iter().position(|t| t.active),
         tabs: tabs.into_iter().map(|t| t.name).collect(),
         age_secs: info.creation_time.as_secs(),
         pane,
+        clients: info.connected_clients,
     }
 }
 
@@ -267,5 +270,13 @@ mod tests {
             panes: HashMap::from([(0, vec![pane(3, false, false, false), pane(4, true, false, false)]), (1, vec![pane(8, true, false, false)])]),
         };
         assert_eq!(capture_pane(&tabs, &manifest), Some(4));
+    }
+
+    #[test]
+    fn session_data_keeps_the_active_tab_and_the_clients() {
+        let tab = |name: &str, position, active| TabInfo { name: name.into(), position, active, ..Default::default() };
+        let info = SessionInfo { tabs: vec![tab("b", 1, true), tab("a", 0, false)], connected_clients: 2, ..Default::default() };
+        let s = session_data(info);
+        assert_eq!((s.tabs, s.active_tab, s.clients), (vec!["a".to_string(), "b".into()], Some(1), 2));
     }
 }

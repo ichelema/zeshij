@@ -5,12 +5,17 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Il piano è completo (Fasi 0–7, F5.1–F5.4 incluse).
-- **Ultimo passo completato**: Fase 7 (README, memorie, pulizia, retain, report). Ultimo
-  commit di codice `9f06405` (F6 bis). 236 test PASS, clippy pulito, WASM circa 2,96 MB.
-- **Prossimo passo**: aspettare le risposte dell'utente alle domande aperte del report:
-  nome pubblico (`zesh` esiste già: roberte777/zesh), licenza (sesh è MIT: serve un file
-  LICENSE con il copyright di sesh), remote git (oggi nessuno, quindi nessun push).
+- **Fase corrente**: Fase 8 (PLAN.md): `mkdir`, `list -b`, `list --json`, `list --format`,
+  `-s/--switch` senza effetto, README con il payload della pipe tra virgolette (P19).
+  Decisioni in D23. Chiesto dall'utente il 2026-10-22 dopo il report.
+- **Ultimo passo completato**: F8.1–F8.6 (codice, test, prove dal vivo, README, memorie),
+  commit "feat: mkdir, list -b/--json/--format, --switch (phase 8)". 249 test PASS, clippy
+  pulito, WASM 2 978 585 byte; 26 controlli dal vivo PASS con
+  `<scratchpad>/f8-live.mjs` (lo script è nella scratchpad di questa sessione).
+- **Prossimo passo**: F8.7, review avversaria con 2 revisori (agenti 16–17) sul diff della
+  Fase 8, poi fix con test; F8.8 chiusura (memorie, commit, report all'utente).
+- **Domande aperte del report di F7** (nessuna risposta ancora): nome pubblico (`zesh` esiste
+  già: roberte777/zesh), licenza (sesh è MIT), remote git (oggi nessuno, quindi nessun push).
   Idee non pianificate: `[default_session] layout`, refresh periodico della preview.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);

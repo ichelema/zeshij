@@ -317,3 +317,47 @@ alternative scartate, conseguenze.
   7. Un file di layout che non esiste o non è valido: Zellij crea la sessione con il suo layout
      di default, senza errore (`cli_assets.rs:80-86`); zesh non controlla i path, il README lo
      dice.
+
+## D23 — `mkdir`, `list -b`, `list --json`, `list --format`, `--switch` (Fase 8)
+
+- **Contesto**: l'utente ha chiesto di portare 4 voci escluse alla Fase 2 (`mkdir`, `list -b`,
+  `list --json`, `list --format`) e ha confermato `-s`/`--switch` senza effetto. Il payload di
+  `zellij pipe` è un solo argomento (P19): flag e valori arrivano in una sola stringa.
+- **Decisioni**:
+  1. `mkdir <path>` (sesh `mkdirer.Mkdir`): `~`/`$VAR` espansi, `mkdir -p -- <path>` con
+     `run_command`, poi la catena di `connect` sul path (come sesh `Connect(expandedPath)`).
+     Errore = prima riga dello stderr di `mkdir`. Un path relativo vale per la cartella della
+     shell che lancia la pipe: `zellij pipe` passa `get_current_dir()` come cwd del plugin
+     (`zellij-utils actions.rs:1953`), e `mkdir` e la sonda girano lì. `--args command=` come
+     per `connect`.
+  2. `-s`/`--switch` su `connect` e `mkdir`: parole tolte dal target. La pipe sposta sempre il
+     client, quindi il flag non cambia nulla.
+  3. `list -b`/`--blacklisted`: tiene solo le voci in blacklist (sesh `lister/list.go:112-125`,
+     `isBlacklisted == opts.Blacklisted`), prima di `-H` e `-d` come sesh.
+  4. `list -j`/`--json`: un array JSON su una riga, con le chiavi di `model.SeshSession` nello
+     stesso ordine (Go `json.Marshal`, senza tag). Valori come sesh `lister.resolve` +
+     `applyFallbacks` (`lister/format.go:78-149`): startup, preview, finestre e
+     `DisableStartupCommand` con i fallback di `[[wildcard]]` e `[default_session]` solo per
+     config e zoxide, valori grezzi (`{}` non sostituito, preview vuota se non configurata),
+     `WindowConfigs` con le finestre note (le sconosciute saltate, come `windowConfigs`),
+     `Wildcard` per ogni voce con un path, `Icon` = icona personalizzata o vuota. Mappatura
+     Zellij: `Src` = sorgente di zesh (`zellij`, `dead`, `config`, `layout`, `zoxide`),
+     `Attached` = client connessi, `Windows` = numero di tab, `TmuxWindows` = tab
+     (`Name`, `Path` vuoto, `Index` = posizione, `Active`). In più la chiave `Layout`
+     (`[[session]] layout`, o il nome della riga layout); un layout salta il fallback dello
+     startup come `Tmuxinator` in sesh. Sempre vuoti o `null`: `Tmuxinator`, `Tmuxp`,
+     `Worktree`, `Created`, `LastAttached`, `Activity`, `Alerts`. Stringhe con l'escape di Go
+     (`<`, `>`, `&`, U+2028, U+2029 come `\u…`); punteggio non finito = `null` (Go fallirebbe).
+     Con `--json` icone e formato non si applicano (sesh `Format` esce prima).
+  5. `list --format <fmt>` (sesh `formatter.Format`): `{fg:COLORE}` e `{/fg}` resi prima dei
+     segnaposto, poi `{name}` (con il glifo se `-i`), `{session}`, `{source}`, `{path}`,
+     `{active_window_name}` (tab attiva, solo sessioni vive; vuoto senza client) e
+     `{active_window_name_prefix}` in un solo passaggio (Go `strings.NewReplacer`: un valore non
+     viene sostituito di nuovo). Errori di sesh: colore sconosciuto o vuoto, token non chiuso;
+     il formato si controlla anche con la lista vuota. `--format` prende il resto del payload
+     (va per ultimo; una coppia di virgolette esterne viene tolta), `--format=<fmt>` uguale.
+     `--format` con `--json`: errore `--format cannot be used with --json`.
+- **Scartato**: `-n/--no-color` e `--icons-exclude` (non chiesti); un tokenizer con le
+  virgolette per tutto il payload (il resto del payload basta e non ha regole di escape);
+  riempire `Created` (Zellij dà un'età, servirebbero ora corrente e fuso orario); `serde_json`
+  (nuova dipendenza, e non fa l'escape HTML di Go).

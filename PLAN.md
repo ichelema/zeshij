@@ -124,3 +124,18 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F7.2 Memorie e RIPRESA.md aggiornate; retain dei fatti durevoli in Hindsight
 - [x] F7.3 Report dettagliato all'utente, con le domande aperte: nome pubblico (`zesh` è già
   usato da roberte777/zesh), licenza (sesh è MIT), remote git
+
+### Fase 8 — Comandi chiesti dopo il report (D23)
+
+| ID | Task | Criteri di accettazione |
+| --- | --- | --- |
+| F8.1 | Pipe `mkdir <path>` (sesh `mkdir`) | `mkdir -p -- <path espanso>`, poi la catena di `connect`; errore di `mkdir` sullo stdout della CLI; path relativo rispetto alla shell della pipe |
+| F8.2 | `list -b`/`--blacklisted` | solo le voci in blacklist (sesh `isBlacklisted == opts.Blacklisted`), con gli altri flag |
+| F8.3 | `list -j`/`--json` | schema di `sesh list --json` (stesse chiavi, stesso ordine), fallback come `applyFallbacks`, escape come Go `encoding/json` |
+| F8.4 | `list --format <fmt>` | segnaposto e colori di sesh, sostituzione in un solo passaggio, errori di sesh; `--format` con `--json` rifiutato |
+| F8.5 | `-s`/`--switch` su `connect` e `mkdir` | accettato senza effetto |
+| F8.6 | README | esempi della pipe con il payload tra virgolette (P19), nuovi comandi, motivi delle voci non portate |
+| F8.7 | Review avversaria (2 revisori) e fix | finding verificati, fix con test |
+| F8.8 | Chiusura | memorie, RIPRESA, commit, report |
+
+- [x] F8.1 · [x] F8.2 · [x] F8.3 · [x] F8.4 · [x] F8.5 · [x] F8.6 · [ ] F8.7 · [ ] F8.8

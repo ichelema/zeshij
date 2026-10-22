@@ -3,6 +3,7 @@
 //! host, so the whole flow is tested natively.
 
 use crate::config::{self, Config, FrecencyConfig, Glyphs, PluginOptions, Sources};
+use crate::format;
 use crate::history;
 use crate::layout::{self, NewSession};
 use crate::matcher::{self, AliasDef, Candidate, FilterOptions, Hit, Mode, Row};
@@ -103,6 +104,8 @@ enum Step {
     ZoxideQuery { target: String },
     /// Probe for the `root` pipe: answer with sesh `RootName` of the path.
     Root { path: String },
+    /// `mkdir -p` for the `mkdir` pipe; then the `connect` chain on the path.
+    Mkdir { path: String },
 }
 
 struct Pending {
@@ -204,6 +207,31 @@ fn tabs_card(name: &str, detail: Option<&str>, tabs: &[String]) -> String {
 
 fn first_line(s: &str) -> &str {
     s.trim().lines().next().unwrap_or("")
+}
+
+/// sesh `connect --switch`/`-s`: the pipe always moves the client, so the flag is dropped.
+fn without_switch(arg: &str) -> String {
+    let flag = |w: &str| w == "-s" || w == "--switch";
+    if !arg.split_whitespace().any(flag) {
+        return arg.to_string();
+    }
+    arg.split_whitespace().filter(|w| !flag(w)).collect::<Vec<_>>().join(" ")
+}
+
+/// `list` arguments and the `--format` value. `zellij pipe` sends one payload string (P19), so
+/// `--format` (or `--format=`) takes the rest of it, without one pair of surrounding quotes.
+fn split_format(args: &str) -> (&str, Option<&str>) {
+    let at = args.match_indices("--format").map(|(i, _)| i).find(|&i| i == 0 || args[..i].ends_with(char::is_whitespace));
+    let Some(i) = at else {
+        return (args, None);
+    };
+    let rest = &args[i + "--format".len()..];
+    if !(rest.is_empty() || rest.starts_with(char::is_whitespace) || rest.starts_with('=')) {
+        return (args, None);
+    }
+    let value = rest.strip_prefix('=').unwrap_or(rest).trim_start();
+    let unquoted = ['"', '\''].into_iter().find_map(|q| value.strip_prefix(q)?.strip_suffix(q));
+    (&args[..i], Some(unquoted.unwrap_or(value)))
 }
 
 fn alias_defs(config: &Config) -> Vec<AliasDef<'_>> {
@@ -361,6 +389,7 @@ impl App {
             Some("zoxide") => self.on_zoxide_list(exit, &out, &err),
             Some("probe") => self.on_probe(seq, exit, &out),
             Some("zquery") => self.on_zoxide_query(seq, exit, &out),
+            Some("mkdir") => self.on_mkdir(seq, exit, &err),
             Some("preview") => self.on_preview(seq, exit, &out, &err),
             Some("zremove") => self.on_zoxide_removed(ctx.get("path").cloned(), exit, &err),
             _ => Vec::new(),
@@ -697,6 +726,7 @@ impl App {
             paths: &self.paths,
             hide_attached,
             hide_duplicates,
+            blacklisted: false,
             separator: &self.opts.session_separator,
             name_budget: self.budget,
         }
@@ -970,7 +1000,7 @@ impl App {
                 fx.extend(self.drain());
                 return fx;
             }
-            Step::ZoxideQuery { .. } => return Vec::new(),
+            Step::ZoxideQuery { .. } | Step::Mkdir { .. } => return Vec::new(),
         };
         let mut fx = match (probe, then_query) {
             (None, Some(target)) => return self.start_zoxide_query(target, p.origin, p.command),
@@ -1010,6 +1040,36 @@ impl App {
             return self.start_probe(path.to_string(), None, p.origin, p.command);
         }
         let mut fx = self.fail(&p.origin, format!("no connection found for '{target}'"));
+        fx.extend(self.drain());
+        fx
+    }
+
+    /// sesh `mkdir` (`mkdirer/mkdirer.go:30-41`): the directory, then the `connect` chain on the
+    /// expanded path. A relative path is created where the probe runs: the cwd `zellij pipe`
+    /// gives the plugin, the caller's (D23.1).
+    fn mkdir(&mut self, arg: String, origin: Origin, command: Option<String>) -> Vec<Effect> {
+        let path = paths::expand_path(&arg, &self.home, &*self.env);
+        self.seq += 1;
+        let seq = self.seq;
+        let argv = ["mkdir", "-p", "--", &path].map(String::from).to_vec();
+        self.pending = Some(Pending { seq, origin, command, step: Step::Mkdir { path } });
+        vec![cmd("mkdir", argv, &[("seq", seq.to_string())])]
+    }
+
+    fn on_mkdir(&mut self, seq: Option<u64>, exit: Option<i32>, err: &str) -> Vec<Effect> {
+        let Some(p) = self.take_pending(seq) else {
+            return Vec::new();
+        };
+        let Step::Mkdir { path } = p.step else {
+            return Vec::new();
+        };
+        let mut fx = if exit == Some(0) {
+            self.connect_target(path, p.origin, p.command)
+        } else {
+            let why = first_line(err);
+            let message = if why.is_empty() { format!("couldn't create directory {path} (exit {exit:?})") } else { why.to_string() };
+            self.fail(&p.origin, message)
+        };
         fx.extend(self.drain());
         fx
     }
@@ -1109,29 +1169,38 @@ impl App {
         let mut fx = Vec::new();
         while self.pending.is_none() && !self.closed && self.ready() && !self.queue.is_empty() {
             let r = self.queue.remove(0);
+            let arg = if matches!(r.cmd.as_str(), "connect" | "mkdir") { without_switch(&r.arg) } else { r.arg };
             fx.extend(match r.cmd.as_str() {
-                "connect" if !r.arg.is_empty() => self.connect_target(r.arg, r.origin, r.command),
+                "connect" if !arg.is_empty() => self.connect_target(arg, r.origin, r.command),
                 "connect" => self.fail(&r.origin, "connect needs a target".into()),
+                "mkdir" if !arg.is_empty() => self.mkdir(arg, r.origin, r.command),
+                "mkdir" => self.fail(&r.origin, "mkdir needs a path".into()),
                 "last" => self.last(r.origin),
-                "list" => self.list(&r.arg, r.origin),
-                "root" => self.root(r.arg, r.origin),
+                "list" => self.list(&arg, r.origin),
+                "root" => self.root(arg, r.origin),
                 other => self.fail(
                     &r.origin,
-                    format!("unknown command '{other}' (use: connect <target>, last, list [-ctTzHdi], root [path])"),
+                    format!(
+                        "unknown command '{other}' (use: connect <target>, last, list [-ctTzHdbij] [--format <fmt>], \
+                         mkdir <path>, root [path])"
+                    ),
                 ),
             });
         }
         fx
     }
 
-    /// sesh `list` (`seshcli/list.go:82-103`): one name per line, in list order. `-c` `-t` `-T`
+    /// sesh `list` (`seshcli/list.go:18-103`): one name per line, in list order. `-c` `-t` `-T`
     /// `-z` pick the sources (none = the plugin's `sources`; `-t` = Zellij sessions, live and
     /// exited; `-T` = layouts, sesh's tmuxinator), `-H` hides the current session, `-d` hides
-    /// duplicates, `-i` prefixes the colored source glyph (`icon.go:73-89`), which `connect`
-    /// strips again.
+    /// duplicates, `-b` keeps only the blacklisted entries, `-i` prefixes the colored source
+    /// glyph (`icon.go:73-89`), which `connect` strips again. `-j` prints sesh's JSON and
+    /// `--format` (the rest of the payload) sesh's row template (D23, `format.rs`).
     fn list(&mut self, args: &str, origin: Origin) -> Vec<Effect> {
         let none = Sources::NONE;
         let (mut wanted, mut hide_attached, mut hide_duplicates, mut icons) = (none, false, false, false);
+        let (mut blacklisted, mut json) = (false, false);
+        let (args, template) = split_format(args);
         for word in args.split_whitespace() {
             let flags: Vec<char> = match word {
                 "--config" => vec!['c'],
@@ -1140,7 +1209,9 @@ impl App {
                 "--tmuxinator" | "--layout" => vec!['T'],
                 "--hide-attached" => vec!['H'],
                 "--hide-duplicates" => vec!['d'],
+                "--blacklisted" => vec!['b'],
                 "--icons" => vec!['i'],
+                "--json" => vec!['j'],
                 w if w.starts_with('-') && !w.starts_with("--") && w.len() > 1 => w[1..].chars().collect(),
                 w => return self.fail(&origin, format!("list: unexpected argument '{w}'")),
             };
@@ -1152,22 +1223,44 @@ impl App {
                     'T' => wanted.layout = true,
                     'H' => hide_attached = true,
                     'd' => hide_duplicates = true,
+                    'b' => blacklisted = true,
                     'i' => icons = true,
+                    'j' => json = true,
                     other => return self.fail(&origin, format!("list: unknown flag -{other}")),
                 }
             }
         }
+        let template = match template {
+            None => None,
+            Some(_) if json => return self.fail(&origin, "list: --format cannot be used with --json".into()),
+            Some("") => return self.fail(&origin, "list: flag needs an argument: --format".into()),
+            Some(t) => match format::render_colors(t) {
+                Ok(t) => Some(t),
+                Err(e) => return self.fail(&origin, format!("list: {e}")),
+            },
+        };
         let o = &self.opts;
         let sources = if wanted == none { o.sources } else { wanted };
-        let input = self.list_input(sources, hide_attached || o.hide_attached, hide_duplicates || o.hide_duplicates);
-        let lines: Vec<String> = sources::build_entries(&input)
-            .into_iter()
-            .map(|e| {
-                let g = self.glyphs.get(e.source);
-                if icons { format!("\x1b[{}m{}\x1b[39m {}", g.color, g.icon, e.name) } else { e.name }
-            })
-            .collect();
-        self.answer(&origin, Ok(lines.join("\n")))
+        let mut input = self.list_input(sources, hide_attached || o.hide_attached, hide_duplicates || o.hide_duplicates);
+        input.blacklisted = blacklisted;
+        let entries = sources::build_entries(&input);
+        let text = if json {
+            format::json(&entries, &input)
+        } else {
+            let lines: Vec<String> = entries
+                .iter()
+                .map(|e| {
+                    let g = self.glyphs.get(e.source);
+                    let name = if icons { format!("\x1b[{}m{}\x1b[39m {}", g.color, g.icon, e.name) } else { e.name.clone() };
+                    match &template {
+                        Some(t) => format::format_row(t, e, &name, &input),
+                        None => name,
+                    }
+                })
+                .collect();
+            lines.join("\n")
+        };
+        self.answer(&origin, Ok(text))
     }
 
     /// sesh `root` (`seshcli/root.go:14-30`): `RootName` of the current session's path, or of
@@ -1708,7 +1801,7 @@ mod tests {
     }
 
     fn live(name: &str, current: bool) -> SessionData {
-        SessionData { name: name.into(), is_current: current, tabs: vec!["Tab #1".into()], age_secs: 10, pane: None }
+        SessionData { name: name.into(), is_current: current, tabs: vec!["Tab #1".into()], age_secs: 10, ..SessionData::default() }
     }
 
     fn ctx(op: &str, extra: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -2348,6 +2441,82 @@ mod tests {
         let fx = app.on_command(Some(0), "/home/u/proj\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
         assert!(fx.contains(&Effect::Create { name: "proj".into(), cwd: "/home/u/proj".into(), kdl: None }), "{fx:?}");
         assert!(fx.contains(&Effect::RecordPath { name: "proj".into(), path: "/home/u/proj".into() }));
+    }
+
+    #[test]
+    fn mkdir_creates_the_directory_then_connects() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir ~/newproj"), &no_args());
+        let (argv, c) = run_of(&first, "mkdir").expect("mkdir");
+        assert_eq!(argv, &["mkdir", "-p", "--", "/home/u/newproj"].map(String::from).to_vec());
+        let seq = c["seq"].clone();
+        let fx = app.on_command(Some(0), b"", b"", &ctx("mkdir", &[("seq", &seq)]));
+        let (argv, c) = run_of(&fx, "probe").expect("then the connect chain");
+        assert_eq!(argv.last().map(String::as_str), Some("/home/u/newproj"));
+        let seq = c["seq"].clone();
+        let last = app.on_command(Some(0), "/home/u/newproj\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        assert!(last.contains(&Effect::Create { name: "newproj".into(), cwd: "/home/u/newproj".into(), kdl: None }), "{last:?}");
+        assert_eq!(cli_text(&last), "creating session newproj\n");
+        assert_effect_order(&[first, fx, last].concat());
+    }
+
+    #[test]
+    fn mkdir_reports_its_error_and_needs_a_path() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir /root/x"), &no_args());
+        let seq = run_of(&first, "mkdir").expect("mkdir").1["seq"].clone();
+        let err = b"mkdir: cannot create directory '/root/x': Permission denied\n";
+        let fx = app.on_command(Some(1), b"", err, &ctx("mkdir", &[("seq", &seq)]));
+        assert_eq!(cli_text(&fx), "zesh: mkdir: cannot create directory '/root/x': Permission denied\n");
+        assert!(run_of(&fx, "probe").is_none(), "no connect after a failed mkdir");
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("q".into()), "zesh", Some("mkdir --switch"), &no_args());
+        assert_eq!(cli_text(&fx), "zesh: mkdir needs a path\n");
+    }
+
+    #[test]
+    fn the_switch_flag_changes_nothing() {
+        for payload in ["connect -s work", "connect work --switch", "connect --switch work"] {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+            let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some(payload), &no_args());
+            assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{payload}: {fx:?}");
+        }
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir -s /srv/x"), &no_args());
+        assert_eq!(run_of(&fx, "mkdir").expect("mkdir").0.last().map(String::as_str), Some("/srv/x"));
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("q".into()), "connect", Some("-s"), &no_args());
+        assert_eq!(cli_text(&fx), "zesh: connect needs a target\n");
+    }
+
+    #[test]
+    fn list_blacklisted_json_and_format() {
+        let cfg = "blacklist = [\"^scratch$\"]\n[[session]]\nname = \"cfg\"\npath = \"/c\"\n";
+        let list = |payload: &str| {
+            let mut app = new_app();
+            boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true), live("scratch", false)]);
+            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zesh", Some(payload), &no_args())).to_string()
+        };
+        assert_eq!(list("list"), "main\ncfg\n~/z\n");
+        assert_eq!(list("list -b"), "scratch\n");
+        assert_eq!(list("list --blacklisted -c"), "", "-b composes with the source flags");
+        assert!(list("list -j -c").starts_with(r#"[{"Src":"config","Name":"cfg","Path":"/c","#), "{}", list("list -j -c"));
+        assert!(list("list -ib --json").starts_with(r#"[{"Src":"zellij","Name":"scratch","#), "--json ignores -i");
+        assert_eq!(list("list -c --format {source}:{session}"), "config:cfg\n");
+        assert_eq!(list(r#"list -c --format "{fg:red}{name}{/fg} {path}""#), "\x1b[31mcfg\x1b[39m /c\n");
+        assert_eq!(list("list -c --format='{session}\t{path}'"), "cfg\t/c\n");
+        let g = Glyphs::default().zellij;
+        assert_eq!(list("list -t -i --format [{name}]"), format!("[\x1b[{}m{}\x1b[39m main]\n", g.color, g.icon));
+        assert_eq!(list("list -j --format {name}"), "zesh: list: --format cannot be used with --json\n");
+        assert_eq!(list("list --format"), "zesh: list: flag needs an argument: --format\n");
+        assert!(list("list --format {fg:orange}x").starts_with("zesh: list: unsupported format color \"orange\""));
+        assert_eq!(list("list --formats"), "zesh: list: unexpected argument '--formats'\n");
     }
 
     #[test]

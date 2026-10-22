@@ -71,3 +71,14 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   chiuse le 9 sessioni di test del server isolato (la sessione `main` dell'utente è intatta);
   2 retain in Hindsight (API dei layout; sessioni senza client e primo secondo). Agenti usati:
   15 su 20.
+
+## 2026-10-22 — Fase 8 (chiesta dopo il report)
+
+- L'utente ha chiesto perché alcune funzioni di sesh non c'erano, poi di portare `mkdir`,
+  `list -b`, `list --json` e `list --format` (più `-s`/`--switch` senza effetto, proposto nella
+  risposta). Decisioni in D23.
+- Scoperto che `zellij pipe` accetta un solo payload: gli esempi del README di F7 senza
+  virgolette davano `unexpected argument` (P19). README corretto.
+- Codice: `src/format.rs` nuovo (formato e JSON), `list` con `-b`, `-j`, `--format`, pipe
+  `mkdir` (`Step::Mkdir`), `without_switch`, `SessionData.clients` e `active_tab`. 249 test,
+  26 controlli dal vivo PASS (`f8-live.mjs`), JSON di 1506 righe in 227 ms.

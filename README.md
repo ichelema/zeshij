@@ -220,39 +220,97 @@ Note:
 
 ## Comandi via pipe
 
-I comandi arrivano al plugin con `zellij pipe --plugin zesh -- <comando>`. Lanciali da un
-pannello della sessione corrente.
+I comandi arrivano al plugin con `zellij pipe --plugin zesh -- "<comando>"`. Lanciali da un
+pannello della sessione corrente. `zellij pipe` accetta un solo payload: scrivi tra virgolette
+un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 
 | Comando | Effetto | Equivalente sesh |
 | --- | --- | --- |
 | `connect <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh | `sesh connect` |
+| `mkdir <path>` | crea la directory (`mkdir -p`), poi fa `connect` sul path | `sesh mkdir` |
 | `last` | torna alla sessione precedente (storico di zesh) | `sesh last` |
-| `list [-c] [-t] [-T] [-z] [-H] [-d] [-i]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
+| `list [-ctTzHdbij] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
 
 ```sh
-zellij pipe --plugin zesh -- connect ~/code/progetto
-zellij pipe --plugin zesh -- connect progetto
+zellij pipe --plugin zesh -- "connect ~/code/progetto"
+zellij pipe --plugin zesh -- "connect progetto"
+zellij pipe --plugin zesh -- "mkdir ~/code/nuovo"
 zellij pipe --plugin zesh -- last
-zellij pipe --plugin zesh -- list -tH
-zellij pipe --plugin zesh -- list -i | fzf --ansi | xargs -I{} zellij pipe --plugin zesh -- connect "{}"
-zellij pipe --plugin zesh -- root "$PWD"
+zellij pipe --plugin zesh -- "list -tH"
+zellij pipe --plugin zesh -- "list -i" | fzf --ansi | xargs -I{} zellij pipe --plugin zesh -- "connect {}"
+zellij pipe --plugin zesh -- "root $PWD"
 # come `sesh connect --command`: il comando sostituisce startup_command (e layout)
-zellij pipe --plugin zesh --args command="nvim ." -- connect ~/code/progetto
+zellij pipe --plugin zesh --args command="nvim ." -- "connect ~/code/progetto"
 ```
 
-`list` accetta anche le forme lunghe `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`,
-`--zoxide`, `--hide-attached`, `--hide-duplicates`, `--icons`. `-t` comprende le sessioni vive ed EXITED.
-Con `-i` ogni nome ha davanti il glifo della sorgente, che `connect` toglie di nuovo.
-
-Un path relativo (`connect .`) vale per la cartella da cui lanci `zellij pipe`. Al posto del
-comando nel payload puoi usare il nome del messaggio: `zellij pipe --plugin zesh --name connect
--- <target>` e `zellij pipe --plugin zesh --name last`.
+`connect` e `mkdir` accettano `-s`/`--switch` di sesh, che non cambia nulla: la pipe sposta
+sempre il client della sessione. Un path relativo (`connect .`, `mkdir nuovo`) vale per la
+cartella da cui lanci `zellij pipe`. Al posto del comando nel payload puoi usare il nome del
+messaggio: `zellij pipe --plugin zesh --name connect -- <target>` e
+`zellij pipe --plugin zesh --name last`.
 
 L'esito del comando arriva sullo stdout di `zellij pipe` (per esempio
 `switching to session x`, `creating session x`, `zesh: no connection found for 'x'`). Il
 codice di uscita è sempre 0: un plugin non può cambiarlo. Controlla il testo, che negli errori
 inizia con `zesh:`.
+
+### Flag di `list`
+
+| Flag | Effetto |
+| --- | --- |
+| `-c`, `-t`, `-T`, `-z` | solo config, sessioni Zellij (vive ed EXITED), layout, zoxide |
+| `-H` | nasconde la sessione corrente |
+| `-d` | nasconde i duplicati |
+| `-b` | solo le voci in `blacklist` |
+| `-i` | il glifo della sorgente davanti a ogni nome; `connect` lo toglie di nuovo |
+| `-j` | un array JSON su una riga, come `sesh list --json` |
+| `--format <fmt>` | ogni riga dal modello `<fmt>`, come `sesh list --format` |
+
+Le forme lunghe sono `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`, `--zoxide`,
+`--hide-attached`, `--hide-duplicates`, `--blacklisted`, `--icons` e `--json`.
+
+### Formato delle righe
+
+`--format` prende tutto il resto del payload, quindi va per ultimo. zesh toglie una coppia di
+virgolette esterne; vale anche la forma `--format=<fmt>`. `--format` non si usa insieme a `-j`.
+
+| Segnaposto | Valore |
+| --- | --- |
+| `{name}` | il nome mostrato, con il glifo della sorgente se c'è `-i` |
+| `{session}` | il nome senza glifo |
+| `{source}` | la sorgente: `zellij`, `dead` (EXITED), `config`, `layout`, `zoxide` |
+| `{path}` | il path della voce |
+| `{active_window_name}` | la tab attiva di una sessione viva; vuoto per le altre voci e per le sessioni senza client |
+| `{active_window_name_prefix}` | la tab attiva seguita da uno spazio, oppure niente |
+
+`{fg:COLORE}` e `{/fg}` colorano una parte della riga. I colori sono `black`, `red`, `green`,
+`yellow`, `blue`, `magenta`, `cyan`, `white`, le varianti `bright-*` e `gray`/`grey`
+(= `bright-black`). Un colore sconosciuto è un errore.
+
+```sh
+zellij pipe --plugin zesh -- "list -i --format {fg:yellow}{active_window_name_prefix}{/fg}{name}"
+# fzf: il nome vero in un campo nascosto, come nel README di sesh
+sel=$(zellij pipe --plugin zesh -- $'list -i --format {session}\t{name}' | fzf --ansi --delimiter=$'\t' --with-nth=2)
+zellij pipe --plugin zesh -- "connect ${sel%%$'\t'*}"
+```
+
+### JSON
+
+`list -j` stampa le chiavi di `sesh list --json`, nello stesso ordine. I valori seguono sesh:
+
+- per le voci di config e zoxide, `StartupCommand`, `PreviewCommand`, `WindowNames` e
+  `WindowConfigs` hanno già i fallback di `[[wildcard]]` e `[default_session]`;
+- `Wildcard` è il pattern che corrisponde al path;
+- `Icon` è l'icona personalizzata, vuota se non c'è.
+
+| Chiave | Valore in zesh |
+| --- | --- |
+| `Src` | `zellij`, `dead`, `config`, `layout`, `zoxide` |
+| `Attached` | client connessi alla sessione |
+| `Windows`, `TmuxWindows` | numero di tab e tab della sessione viva (`Name`, `Index` = posizione, `Active`; `Path` vuoto) |
+| `Layout` | in più rispetto a sesh: il layout della voce (`[[session]] layout` o la riga del layout) |
+| `Tmuxinator`, `Tmuxp`, `Worktree`, `Created`, `LastAttached`, `Activity`, `Alerts` | sempre vuoti o `null` |
 
 ## Differenze da sesh
 
@@ -273,9 +331,22 @@ inizia con `zesh:`.
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe |
 
-Non portati: tmux-pane, `tmux_command`, `clone`, `mkdir`, `rename`, `window`,
-`worktree`, browser, cache su disco, `connect --switch` (da fuori Zellij usa
-`zellij attach -c <nome>`), `list --format`, `--json`, `-b`, `-p`.
+Non portati, con il motivo:
+
+- `window`: in Zellij le finestre sono tab, e la CLI di Zellij le gestisce già
+  (`zellij action query-tab-names`, `go-to-tab-name --create <nome>`,
+  `new-tab --name <nome> --cwd <dir> -- <cmd>`).
+- `connect` da fuori Zellij senza `--switch`, cioè la sessione aperta nel terminale corrente:
+  un plugin non può farlo. Usa `zellij attach -c <nome>`.
+- Cache su disco: zesh legge le sessioni dalla memoria di Zellij e aggiorna la lista quando
+  arrivano config e zoxide.
+- `strict_mode`: zesh ignora le chiavi di sesh che non usa; con `strict_mode` rifiuterebbe un
+  `sesh.toml` valido.
+- `worktree`, browser e `rename --enrich`: dipendono da GitHub (`gh`), da macOS (`osascript`)
+  o dagli hook di tmux, che Zellij non ha.
+- `clone`, tmux-pane e `list -p`, `tmux_command`, `list -n`/`--no-color`, `--icons-exclude`,
+  `--no-cache`: non fatti. Al posto di `clone`:
+  `git clone <url> ~/code/repo && zellij pipe --plugin zesh -- "connect ~/code/repo"`.
 
 ## Limiti noti
 

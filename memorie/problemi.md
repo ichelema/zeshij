@@ -110,7 +110,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 
 ## P11 — La pipe CLI non raggiunge il picker aperto da `LaunchOrFocusPlugin` (LIMITE)
 
-- **Sintomo** (F4, S8b): con il picker aperto, `zellij pipe --plugin zesh -- connect x` avvia
+- **Sintomo** (F4, S8b): con il picker aperto, `zellij pipe --plugin zesh -- "connect x"` avvia
   una seconda istanza (log: `Loaded plugin … zesh.wasm`, poi `Bye from plugin 4`); il picker
   resta aperto nella sessione lasciata.
 - **Causa**: `LaunchOrFocusPlugin` aggiunge `caller_cwd` (cwd del pannello in focus) alla
@@ -192,3 +192,13 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   pipe subito dopo l'avvio: `compact-bar` presente. La sessione corrente resta nota da
   `ModeUpdate`. Limite rimasto: in quel secondo `list` e `list -T` possono non mostrare la
   sessione corrente e i layout (README).
+
+## P19 — Il payload di `zellij pipe` è un solo argomento: gli esempi del README erano sbagliati
+
+- **Sintomo** (Fase 8): `zellij pipe --plugin zesh -- connect x` →
+  `error: unexpected argument 'x' found`. Il README di F7 aveva questi esempi senza virgolette.
+- **Causa**: `CliAction::Pipe { payload: Option<String> }` (`zellij-utils cli.rs:683`): clap
+  accetta un solo posizionale. Le prove dal vivo funzionavano perché `zt.sh pipe` passa
+  `-- "$2"`.
+- **Fix**: README con il payload tra virgolette (`-- "connect ~/x"`); `--format` prende il
+  resto del payload (D23.5).

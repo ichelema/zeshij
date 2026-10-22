@@ -56,6 +56,10 @@ pub struct SessionData {
     pub age_secs: u64,
     /// Terminal pane the preview captures (the focused one of the active tab).
     pub pane: Option<u32>,
+    /// `SessionInfo.connected_clients` (sesh `Attached` in `list --json`).
+    pub clients: usize,
+    /// Index in `tabs` of the active tab; `None` without clients (P16).
+    pub active_tab: Option<usize>,
 }
 
 /// An EXITED (resurrectable) Zellij session.
@@ -130,6 +134,8 @@ pub struct ListInput<'a> {
     pub paths: &'a HashMap<String, String>,
     pub hide_attached: bool,
     pub hide_duplicates: bool,
+    /// `list -b`: keep only the blacklisted entries (sesh `ListOptions.Blacklisted`).
+    pub blacklisted: bool,
     /// Arguments of `naming::zellij_session_name`, to compare `[[session]]` names with
     /// Zellij session names.
     pub separator: &'a str,
@@ -186,7 +192,8 @@ fn parse_go_float(s: &str) -> Option<f64> {
 ///    layout, zoxide. No groups configured = one group per source in that order. Groups with
 ///    two or more sources are stable-sorted by score descending (own score, else the zoxide
 ///    score of the same path, else 0; `lister/list.go:163-200`).
-/// 3. Blacklist on the name (`config::is_blacklisted`).
+/// 3. Blacklist on the name (`config::is_blacklisted`); with `blacklisted` only the
+///    blacklisted entries stay (`lister/list.go:112-125`).
 /// 4. `hide_attached`: drop the current live session (before dedup, as sesh).
 /// 5. `hide_duplicates` (`lister/dedup.go`): level 0 Zellij and EXITED never dropped; level 1
 ///    config and layout dropped when a kept level-0 entry has their Zellij name (`[[session]]
@@ -222,7 +229,9 @@ pub fn build_entries(input: &ListInput) -> Vec<Entry> {
         }
         entries.extend(block.into_iter().map(|e| Entry { group, ..e }));
     }
-    entries.retain(|e| !is_blacklisted(input.blacklist, &e.name) && !(input.hide_attached && e.is_current));
+    entries.retain(|e| {
+        is_blacklisted(input.blacklist, &e.name) == input.blacklisted && !(input.hide_attached && e.is_current)
+    });
     if input.hide_duplicates {
         entries = dedup(input, entries);
     }
@@ -682,6 +691,7 @@ mod tests {
         paths: HashMap<String, String>,
         hide_attached: bool,
         hide_duplicates: bool,
+        blacklisted: bool,
         layouts: Vec<LayoutData>,
     }
 
@@ -701,6 +711,7 @@ mod tests {
                 paths: &self.paths,
                 hide_attached: self.hide_attached,
                 hide_duplicates: self.hide_duplicates,
+                blacklisted: self.blacklisted,
                 separator: DEFAULT_SESSION_SEPARATOR,
                 name_budget: 50,
             }
@@ -905,7 +916,7 @@ mod tests {
             is_current,
             tabs: vec![format!("{name}-tab")],
             age_secs,
-            pane: None,
+            ..SessionData::default()
         };
         let fx = Fx {
             live: vec![s("a", 50, false), s("b", 10, false), s("cur", 100, true), s("h1", 5, false), s("h0", 500, false), s("c", 10, false)],
@@ -1059,13 +1070,32 @@ path = "/never"
 
     #[test]
     fn blacklist_drops_names() {
-        // TestBlacklistedFlag without the flag, which zesh does not have.
+        // TestBlacklistedFlag, flag off.
         let fx = Fx {
             blacklist: compile_blacklist(&["^scratch$".into(), "^temp".into()]),
             live: vec![live("scratch"), live("work"), live("temporary")],
             ..Fx::default()
         };
         assert_eq!(names(&fx.build()), ["work"]);
+    }
+
+    #[test]
+    fn blacklisted_flag_keeps_only_the_blacklisted() {
+        // TestBlacklistedFlag (lister/list_test.go), flag on.
+        let cases: [(&[&str], &[&str], &[&str]); 3] = [
+            (&["^scratch$", "^temp"], &["scratch", "work", "temporary"], &["scratch", "temporary"]),
+            (&["^nomatch$"], &["alpha", "beta"], &[]),
+            (&[], &["alpha"], &[]),
+        ];
+        for (patterns, sessions, expected) in cases {
+            let fx = Fx {
+                blacklist: compile_blacklist(&patterns.iter().map(|p| p.to_string()).collect::<Vec<_>>()),
+                live: sessions.iter().map(|s| live(s)).collect(),
+                blacklisted: true,
+                ..Fx::default()
+            };
+            assert_eq!(names(&fx.build()), expected, "{patterns:?}");
+        }
     }
 
     #[test]
