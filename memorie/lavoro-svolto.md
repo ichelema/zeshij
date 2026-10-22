@@ -122,3 +122,15 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - `list` legge `--icons-exclude <src,…>`, anche con `=` e ripetuto; `icon_excluded` porta
   `sourceIconExcluded` con i nomi di `[icons]`. 257 test, 11 controlli dal vivo PASS,
   regressioni delle Fasi 8 e 11 PASS. Nessun revisore: restano 2 agenti su 20.
+
+## 2026-10-22 — Fase 13: `preview <nome>`
+
+- L'utente ha chiesto di aggiungere il supporto alla preview. Decisioni in D29; il fatto di
+  Zellij che impedisce `preview -w` è in P22.
+- `preview_job` e `preview_text` servono il picker e la pipe. `preview_pipe` trova la voce o
+  tratta il nome come directory; `on_pipe_preview` risponde. 261 test, 23 controlli dal vivo
+  PASS (fzf e `watch` compresi), regressioni delle Fasi 8, 10, 11 e 12 PASS.
+- Ultracode attivo: review con un revisore (R9, agente 19 su 20, workflow `zeshij-review-f13`).
+- R9 ha trovato 4 finding di gravità bassa, tutti corretti (D29.7). Il ramo delle directory usa
+  ora la sonda di `connect`; `preview_text` non taglia più una CSI a metà. 262 test, 5
+  mutazioni prese, prove dal vivo e regressioni PASS. Fatto di Zellij nuovo: P23.

@@ -231,6 +231,7 @@ un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 | `mkdir <path>` | crea la directory (`mkdir -p`), poi fa `connect` sul path | `sesh mkdir` |
 | `last` | torna alla sessione precedente (storico di zeshij) | `sesh last` |
 | `list [-ctTzHdbijn] [--icons-exclude <sorgenti>] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
+| `preview <nome>` | la preview del picker per la voce `<nome>`; se non è una voce, la preview della directory `<nome>` | `sesh preview` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
 
 ```sh
@@ -240,6 +241,8 @@ zellij pipe --plugin zeshij -- "mkdir ~/code/nuovo"
 zellij pipe --plugin zeshij -- last
 zellij pipe --plugin zeshij -- "list -tH"
 zellij pipe --plugin zeshij -- "list -i" | fzf --ansi | xargs -I{} zellij pipe --plugin zeshij -- "connect {}"
+# come `sesh list -i | fzf --ansi --preview 'sesh preview {}'`
+zellij pipe --plugin zeshij -- "list -i" | fzf --ansi --preview 'zellij pipe --plugin zeshij -- preview\ {}' | xargs -I{} zellij pipe --plugin zeshij -- "connect {}"
 zellij pipe --plugin zeshij -- "root $PWD"
 # come `sesh connect --root $(pwd)`: la sessione della root git della cartella corrente
 zellij pipe --plugin zeshij -- "connect -r $PWD"
@@ -252,6 +255,25 @@ zellij pipe --plugin zeshij --args command="nvim ." -- "connect ~/code/progetto"
 In un repository bare tenuto in `<top>/.bare`, la root è la cartella sotto `<top>` che contiene
 il target, cioè il suo worktree. Se il target non è una directory in un repository git,
 `connect -r` fa il `connect` normale.
+
+`preview <nome>` stampa la preview che il picker mostra per la voce `<nome>`, come
+`sesh preview`: lo schermo del pannello attivo di una sessione viva (le sue tab se la sessione
+non ha un pannello terminale o se la cattura fallisce), le tab di un layout, `exited …` per una
+sessione EXITED, l'output del `preview_command` (o di `ls`) di una voce di `sesh.toml`.
+`<nome>` è un nome stampato da `list`, anche con il glifo di `-i`. Se `<nome>` non è una voce,
+oppure è una riga di zoxide, zeshij lo tratta come una directory, come sesh: `~` e `$VAR`
+vengono espansi, e un path che non è una directory dà una preview vuota. Un path relativo vale
+per la cartella da cui lanci `zellij pipe`. In fzf scrivi
+`preview\ {}`, non `"preview {}"`: fzf mette `{}` tra apici, e dentro le virgolette gli apici
+arriverebbero al plugin come parte del nome.
+
+`preview` accetta `-w`/`--watch` e `--interval` di sesh, ma stampa un solo frame: quando
+`zellij pipe` esce, Zellij non avvisa il plugin, che continuerebbe a catturare lo schermo per
+sempre. Per una preview che si aggiorna usa `watch`:
+
+```sh
+watch -c -n 0.5 'zellij pipe --plugin zeshij -- "preview <nome>"'
+```
 
 `connect` e `mkdir` accettano `-s`/`--switch` di sesh, che non cambia nulla: la pipe sposta
 sempre il client della sessione. Un path relativo (`connect .`, `mkdir nuovo`) vale per la
@@ -344,7 +366,9 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | tmuxinator | progetti di tmuxinator; `[[session]] tmuxinator` è uno startup command | layout di Zellij; `[[session]] layout` crea la sessione dal layout |
 | Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
-| Output della preview | tutto | prime 500 righe |
+| Output della preview | tutto | prime 500 righe, ognuna di al massimo 4096 byte |
+| `preview -w` | ristampa la preview di una sessione tmux ogni `--interval`, quando cambia | un solo frame: usa `watch -c` |
+| `preview_command` di `[[wildcard]]` | ignorato nelle preview (`sesh preview` e picker) | usato nelle preview delle voci e delle directory che la wildcard copre, prima di `[default_session]` |
 | Root di `connect -r` | cercata nel target come scritto: con l'icona di `list -i` non la trova; in un repository bare in `.bare` un path relativo dà una root sbagliata, e la cartella principale manda sesh in panic | cercata nel path risolto, dopo aver tolto l'icona; nella cartella principale del repository bare non c'è root |
 
 Non portati, con il motivo:
@@ -373,8 +397,8 @@ Non portati, con il motivo:
 - **Pipe verso una sessione senza client.** `zellij -s <altra> pipe …` verso una sessione
   senza client aspetta per sempre: Zellij non carica il plugin. Negli script usa `timeout`.
 - **Pipe simultanee e path relativi.** Le pipe che arrivano mentre l'istanza nascosta si
-  avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir`, `root` e
-  `connect -r` rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella
+  avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir`, `root`,
+  `connect -r` e `preview` rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella
   cartella della prima pipe. Negli script paralleli usa path assoluti (`"mkdir $PWD/x"`).
 - **Sessioni EXITED.** Una sessione diventa EXITED solo dopo un quit (`Ctrl q`) o un crash, e
   solo se Zellij ha già salvato il suo layout (ogni 60 s di default,
@@ -388,6 +412,9 @@ Non portati, con il motivo:
 - **Layout da path.** zeshij controlla i nomi dei layout, non i path: se il file di
   `[[session]] layout = "~/…/x.kdl"` non esiste o non è valido, Zellij crea la sessione con
   il suo layout di default, senza errore.
+- **CLI di Zellij in sequenza rapida.** Ogni tanto (2 volte su 340 chiamate nelle prove) la
+  CLI di Zellij risponde `There is no active session!` e non manda la pipe. La chiamata
+  successiva funziona: negli script ripeti il comando.
 - **Primo secondo di una sessione.** Zellij scrive i dati della sessione corrente circa un
   secondo dopo l'avvio: in quel momento `list` e `list -T` possono non mostrare la sessione
   corrente e i tuoi layout.

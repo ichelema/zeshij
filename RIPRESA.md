@@ -5,17 +5,18 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 12 completa: `list --icons-exclude` (D28). Fase 11:
+- **Fase corrente**: nessuna. Fase 13 completa: comando `preview <nome>` della pipe (D29, P22,
+  P23). Fase 12: `list --icons-exclude` (D28). Fase 11:
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F12.2, commit "feat: list --icons-exclude (phase 12)" e push di
-  `main`. 257 test PASS, clippy pulito, `zeshij.wasm` 2 983 998 byte; dal vivo 11 controlli
-  PASS con `<scratchpad>/f12-live.mjs`, 11 con `f11-live.mjs`, 16 con `f10-live.mjs` e 26 con
-  `f8-live.mjs` (gli script sono nella scratchpad di questa sessione).
+- **Ultimo passo completato**: F13.3, commit "feat: preview pipe command (phase 13)" e push di
+  `main`. 262 test PASS, clippy pulito, `zeshij.wasm` 2 992 284 byte; dal vivo 23 controlli
+  PASS con `<scratchpad>/f13-live.mjs`, 11 con `f12-live.mjs`, 11 con `f11-live.mjs`, 15 con
+  `f10-live.mjs` e 26 con `f8-live.mjs` (gli script sono nella scratchpad di questa sessione).
 - **Prossimo passo**: aspettare l'utente.
 - **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10):
-  `preview <nome>` per la pipe, `clone`, `picker --no-alias-auto`.
+  `clone`, `picker --no-alias-auto` (`preview <nome>` fatto nella Fase 13).
   Altre idee: `[default_session] layout`, refresh periodico della preview.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
@@ -32,7 +33,7 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **18** (18 = revisore R8 della Fase 11). Restano 2.
+Limite dell'utente: **20 agenti in totale**. Usati: **19** (19 = revisore R9 della Fase 13). Resta 1.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -46,6 +47,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **18** (18 = revisore R8 del
 | 14–15 | F6 bis | R4 API Zellij e robustezza, R5 fedeltà a sesh e macchina a stati (`trinity:reviewer`) | Review di F5.3–F5.4 in sola lettura | fatto: 6 finding (2 media, 4 bassa) → D22 |
 | 16–17 | F8.7 | R6 fedeltà a sesh e README, R7 robustezza e macchina a stati (`trinity:reviewer`, workflow `zesh-review-f8`, run `wf_725ad846-8b8`) | Review della Fase 8 in sola lettura | fatto: 3 finding bassa → D24; nota di R7 provata dal vivo → P20 |
 | 18 | F11.2 | R8 fedeltà di `list -n` a sesh (`trinity:reviewer`, workflow `zeshij-review-f11`, run `wf_771a803b-bde`; ultracode attivo) | Review della Fase 11 in sola lettura | fatto: 1 finding bassa (commento superato in `format.rs`) → corretto; nessun file scritto |
+| 19 | F13.2 | R9 pipe `preview` (`trinity:reviewer`, workflow `zeshij-review-f13`, run `wf_bff1e4c5-c7a`; ultracode attivo) | Review della Fase 13 in sola lettura | fatto: 4 finding bassa, tutti corretti (D29.7); nota sulle istanze chiuse non riprodotta (P23); nessun file scritto |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).
@@ -75,6 +77,7 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 8. "porta connect -r" (Fase 10, D26).
 9. "adesso porta anche list -n" (Fase 11, D27).
 10. "aggiungi il supporto per --icons-exclude" (Fase 12, D28).
+11. "adesso aggiungi il supporto alla preview" (Fase 13, D29).
 
 ## Ambiente
 

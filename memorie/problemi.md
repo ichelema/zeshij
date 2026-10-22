@@ -236,3 +236,32 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Perché `GH_PATH`**: senza, `gh` scrive il path risolto
   `~/.local/share/mise/installs/gh/2.102.0/gh_2.102.0_linux_amd64/bin/gh`, che sparisce quando
   mise rimuove la 2.102.0. Lo shim di mise ha un path stabile e funziona anche da `/`.
+
+## P22 — La chiusura di `zellij pipe` non arriva al plugin (FATTO DI ZELLIJ)
+
+- **Sintomo** (F13, nel sorgente di Zellij 0.45.1, prima di portare `preview -w`): una watch in
+  streaming deve sapere quando la CLI esce (Ctrl-C, oppure fzf che passa a un'altra riga).
+- **Causa**: quando un client si stacca, `remove_client` (`zellij-server/src/lib.rs:683-685`)
+  toglie le sue pipe senza avvisare il plugin. zellij-utils e zellij-tile non hanno un evento
+  `PipeClosed`.
+- **Output verso una pipe chiusa**: il server lo manda a tutti i client
+  (`zellij-server/src/lib.rs:1330-1360`). Il client da terminale lo riduce a
+  `CliPipeOutput((), ())` (`zellij-client/src/lib.rs:220`). La CLI di un'altra pipe scrive solo
+  l'output con il proprio `pipe_id` (`zellij-client/src/cli_client.rs:177-187`). Quindi nessun
+  testo arriva al terminale sbagliato.
+- **Conseguenza**: `preview -w` stampa un solo frame (D29.4). Se fzf ferma una preview ancora
+  in corso, la risposta si perde senza danni e l'istanza nascosta si chiude come sempre.
+
+## P23 — La CLI di Zellij a volte non trova la sessione (FATTO DI ZELLIJ)
+
+- **Sintomo** (F13, dal vivo): 60 `zellij -s zt-f13r pipe --plugin zeshij -- "preview zt-laysess"`
+  in sequenza → 2 risposte vuote, con `There is no active session!` su stderr. In un secondo
+  giro: 0 casi su 80 `action query-tab-names`, 80 `preview` e 80 `list -T`; un `list -T` ha
+  risposto vuoto senza messaggio (forse i metadati della sessione, P18: non verificato).
+- **Causa**: il messaggio viene da `send_action_to_session` (`src/commands.rs:411`), prima che
+  la pipe parta: `get_active_session` non trova sessioni vive. `assert_socket`
+  (`zellij-utils/src/sessions.rs:148-170`) manda `ConnStatus` e considera morta la sessione se
+  la risposta non è `Connected`. Il server risponde dal suo ciclo principale
+  (`zellij-server/src/lib.rs:1617-1620`). Causa precisa non trovata.
+- **Workaround**: ripetere il comando (README, "Limiti noti"). Il plugin non può evitarlo,
+  perché la pipe non gli arriva.

@@ -12,6 +12,7 @@ use crate::paths;
 use crate::sources::{self, DeadSession, Entry, LayoutData, ListInput, SessionData, Source, ZoxideItem};
 use crate::ui;
 use regex::Regex;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use zellij_tile::prelude::{BareKey, KeyModifier, KeyWithModifier};
 
@@ -109,6 +110,11 @@ enum Step {
     /// Probe for `connect --root`: the `connect` chain on the root directory of the path, or on
     /// `target` when there is none.
     ConnectRoot { target: String },
+    /// The command of the `preview` pipe; `fallback` as in [`Preview`].
+    Preview { fallback: Option<String> },
+    /// Probe for the `preview` pipe of a name that is not an entry: sesh `DirectoryStrategy`,
+    /// only a directory has a preview.
+    PreviewDir { path: String },
 }
 
 struct Pending {
@@ -130,6 +136,13 @@ struct Preview {
     text: Option<String>,
     /// Shown when the screen capture of a live session fails or is empty.
     fallback: Option<String>,
+}
+
+/// The preview of an entry: a ready text, or a command whose output it is, with the text shown
+/// when a screen capture fails or is empty. Shared by the picker and the `preview` pipe.
+enum PreviewJob {
+    Text(String),
+    Run { argv: Vec<String>, fallback: Option<String> },
 }
 
 /// Environment lookup owned by the app: `std::env::var` in the plugin, a map in tests.
@@ -212,6 +225,42 @@ fn tabs_card(name: &str, detail: Option<&str>, tabs: &[String]) -> String {
 
 fn first_line(s: &str) -> &str {
     s.trim().lines().next().unwrap_or("")
+}
+
+/// A preview from a command's result: its output (at most `PREVIEW_MAX_LINES` lines, each cut
+/// to `PREVIEW_MAX_LINE_BYTES`), the fallback when a screen capture fails or is empty, or the
+/// first line of the error.
+fn preview_text(exit: Option<i32>, out: &str, err: &str, fallback: Option<String>) -> Result<String, String> {
+    if let Some(card) = fallback.filter(|_| exit != Some(0) || out.trim().is_empty()) {
+        return Ok(card);
+    }
+    if exit != Some(0) {
+        return Err(first_line(if err.trim().is_empty() { out } else { err }).to_string());
+    }
+    Ok(out
+        .lines()
+        .take(PREVIEW_MAX_LINES)
+        .map(|l| {
+            if l.len() <= PREVIEW_MAX_LINE_BYTES {
+                return Cow::Borrowed(l);
+            }
+            let mut end = PREVIEW_MAX_LINE_BYTES;
+            while !l.is_char_boundary(end) {
+                end -= 1;
+            }
+            // The `preview` pipe prints the text raw: no escape cut in two, no style left open.
+            // ponytail: only a lone ESC or a CSI is undone; a cut OSC stays (dump-screen has none).
+            let Some(esc) = l[..end].rfind('\x1b') else {
+                return Cow::Borrowed(&l[..end]);
+            };
+            let rest = &l.as_bytes()[esc + 1..end];
+            if rest.is_empty() || (rest[0] == b'[' && !rest[1..].iter().any(|b| (0x40..=0x7e).contains(b))) {
+                end = esc;
+            }
+            Cow::Owned(format!("{}\x1b[0m", &l[..end]))
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 /// The boolean flags of sesh `connect` (`letters` = "rs") and `mkdir` ("s") in the payload,
@@ -423,6 +472,7 @@ impl App {
             Some("zquery") => self.on_zoxide_query(seq, exit, &out),
             Some("mkdir") => self.on_mkdir(seq, exit, &err),
             Some("preview") => self.on_preview(seq, exit, &out, &err),
+            Some("pipe-preview") => self.on_pipe_preview(seq, exit, &out, &err),
             Some("zremove") => self.on_zoxide_removed(ctx.get("path").cloned(), exit, &err),
             _ => Vec::new(),
         };
@@ -1055,7 +1105,22 @@ impl App {
                 fx.extend(self.drain());
                 return fx;
             }
-            Step::ZoxideQuery { .. } | Step::Mkdir { .. } => return Vec::new(),
+            Step::PreviewDir { path } => {
+                // An absolute path keeps its spelling in `{}`, as with sesh `filepath.Abs`; a
+                // relative one becomes the probed directory, as with `connect .`.
+                let mut fx = match probe {
+                    Some(probe) => {
+                        let path = if path.starts_with('/') { path } else { probe.resolved };
+                        let argv = self.preview_argv(None, &path);
+                        self.run_pipe_preview(PreviewJob::Run { argv, fallback: None }, p.origin)
+                    }
+                    None if exit == Some(naming::NOT_A_DIRECTORY_EXIT) => self.answer(&p.origin, Ok(String::new())),
+                    None => self.fail(&p.origin, format!("preview: cannot check directory {path} (exit {exit:?})")),
+                };
+                fx.extend(self.drain());
+                return fx;
+            }
+            Step::ZoxideQuery { .. } | Step::Mkdir { .. } | Step::Preview { .. } => return Vec::new(),
         };
         let mut fx = match (probe, then_query) {
             (None, Some(target)) => return self.start_zoxide_query(target, p.origin, p.command),
@@ -1249,11 +1314,12 @@ impl App {
                 "last" => self.last(r.origin),
                 "list" => self.list(&arg, r.origin),
                 "root" => self.root(arg, r.origin),
+                "preview" => self.preview_pipe(arg, r.origin),
                 other => self.fail(
                     &r.origin,
                     format!(
                         "unknown command '{other}' (use: connect [-r] <target>, last, list [-ctTzHdbijn] [--icons-exclude <src,…>] [--format <fmt>], \
-                         mkdir <path>, root [path])"
+                         mkdir <path>, preview <name>, root [path])"
                     ),
                 ),
             });
@@ -1525,6 +1591,21 @@ impl App {
         if Some(e.key()) != self.preview.key {
             return Vec::new();
         }
+        match self.preview_job(&e) {
+            PreviewJob::Text(text) => {
+                let keys = if e.source == Source::Dead { "\n\nenter: resurrect\nctrl+x: delete" } else { "" };
+                self.preview.text = Some(text + keys);
+                Vec::new()
+            }
+            PreviewJob::Run { argv, fallback } => {
+                self.preview.fallback = fallback;
+                vec![cmd("preview", argv, &[("seq", self.preview.seq.to_string())])]
+            }
+        }
+    }
+
+    /// sesh `Previewer.Preview` for one entry (`previewer/previewer.go`).
+    fn preview_job(&self, e: &Entry) -> PreviewJob {
         let path = e.path.clone();
         let shown_path = path.as_deref().map(|p| paths::shorten_home(p, &self.home));
         // sesh `Preview(name)` tries its tmux strategy first, for every row
@@ -1539,71 +1620,125 @@ impl App {
         };
         let live = live_name.and_then(|n| self.live.iter().find(|s| s.name == n));
         if let Some((session, id, tabs)) = live.and_then(|s| s.pane.map(|id| (s.name.clone(), id, s.tabs.clone()))) {
-            self.preview.fallback = Some(tabs_card(&session, shown_path.as_deref(), &tabs));
             let pane = format!("terminal_{id}");
             let argv = ["zellij", "-s", &session, "action", "dump-screen", "--pane-id", &pane, "--ansi"];
-            return vec![cmd("preview", argv.map(String::from).to_vec(), &[("seq", self.preview.seq.to_string())])];
+            let fallback = Some(tabs_card(&session, shown_path.as_deref(), &tabs));
+            return PreviewJob::Run { argv: argv.map(String::from).to_vec(), fallback };
         }
         match e.source {
             Source::Layout => {
                 let tabs = self.layouts.iter().find(|l| !l.builtin && l.name == e.name).map(|l| l.tabs.clone()).unwrap_or_default();
-                self.preview.text = Some(tabs_card(&e.name, Some("Zellij layout"), &tabs));
-                Vec::new()
+                PreviewJob::Text(tabs_card(&e.name, Some("Zellij layout"), &tabs))
             }
-            Source::Zellij => {
-                self.preview.text = Some(tabs_card(&e.name, shown_path.as_deref(), &e.tabs));
-                Vec::new()
-            }
+            Source::Zellij => PreviewJob::Text(tabs_card(&e.name, shown_path.as_deref(), &e.tabs)),
             Source::Dead => {
                 let ago = e.dead_age_secs.map(human_age).unwrap_or_default();
-                self.preview.text = Some(format!(
-                    "\x1b[1m{}\x1b[22m\n\x1b[2mexited {ago}\x1b[22m\n\nenter: resurrect\nctrl+x: delete",
-                    e.name
-                ));
-                Vec::new()
+                PreviewJob::Text(format!("\x1b[1m{}\x1b[22m\n\x1b[2mexited {ago}\x1b[22m", e.name))
             }
-            Source::Config | Source::Zoxide => {
-                let Some(path) = path else {
-                    self.preview.text = Some(String::new());
-                    return Vec::new();
-                };
-                let template = {
-                    let session = e.config_index.and_then(|i| self.config.sessions.get(i));
-                    let wildcard = sources::find_wildcard(&self.config, &path, &self.home, &*self.env);
-                    layout::resolve(&self.config, session, wildcard, &path).preview
-                };
-                // sesh runs preview commands with `$SHELL -c` (`shell/shell.go:155-198`).
-                let shell = (self.env)("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| "sh".into());
-                let argv = vec![shell, "-c".into(), paths::shell_substitute(&template, &path)];
-                vec![cmd("preview", argv, &[("seq", self.preview.seq.to_string())])]
-            }
+            Source::Config | Source::Zoxide => match path {
+                None => PreviewJob::Text(String::new()),
+                Some(path) => PreviewJob::Run { argv: self.preview_argv(e.config_index, &path), fallback: None },
+            },
         }
+    }
+
+    /// The preview command of a directory: `layout::resolve` (the `[[session]]`, then
+    /// `[[wildcard]]`, then `[default_session]` preview command, else `ls {}`).
+    fn preview_argv(&self, config_index: Option<usize>, path: &str) -> Vec<String> {
+        let session = config_index.and_then(|i| self.config.sessions.get(i));
+        let wildcard = sources::find_wildcard(&self.config, path, &self.home, &*self.env);
+        let template = layout::resolve(&self.config, session, wildcard, path).preview;
+        // sesh runs preview commands with `$SHELL -c` (`shell/shell.go:155-198`).
+        let shell = (self.env)("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| "sh".into());
+        vec![shell, "-c".into(), paths::shell_substitute(&template, path)]
     }
 
     fn on_preview(&mut self, seq: Option<u64>, exit: Option<i32>, out: &str, err: &str) -> Vec<Effect> {
         if seq != Some(self.preview.seq) {
             return Vec::new();
         }
-        if let Some(tabs) = self.preview.fallback.take().filter(|_| exit != Some(0) || out.trim().is_empty()) {
-            self.preview.text = Some(tabs);
-            return Vec::new();
-        }
-        self.preview.text = Some(if exit == Some(0) {
-            out.lines()
-                .take(PREVIEW_MAX_LINES)
-                .map(|l| {
-                    let mut end = l.len().min(PREVIEW_MAX_LINE_BYTES);
-                    while !l.is_char_boundary(end) {
-                        end -= 1;
-                    }
-                    &l[..end]
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        } else {
-            format!("Preview unavailable: {}", first_line(if err.trim().is_empty() { out } else { err }))
-        });
+        let text = preview_text(exit, out, err, self.preview.fallback.take());
+        self.preview.text = Some(text.unwrap_or_else(|why| format!("Preview unavailable: {why}")));
         Vec::new()
+    }
+
+    /// sesh `preview` (`seshcli/preview.go`): the picker's preview of the entry called `arg` (a
+    /// name `list` prints, with or without the glyph of `-i`), else of the directory `arg`, else
+    /// nothing, as in sesh. `-w`/`--watch` and `--interval` give one frame: Zellij does not tell
+    /// a plugin that `zellij pipe` exited, so a watch would never stop (D29, P22).
+    fn preview_pipe(&mut self, arg: String, origin: Origin) -> Vec<Effect> {
+        let mut words = arg.split_whitespace();
+        let (mut rest, mut flagged) = (Vec::new(), false);
+        while let Some(w) = words.next() {
+            match w {
+                "-w" | "--watch" => flagged = true,
+                "--interval" => {
+                    if words.next().is_none() {
+                        return self.fail(&origin, "preview: flag needs an argument: --interval".into());
+                    }
+                    flagged = true;
+                }
+                w if ["--interval=", "--watch=", "-w="].iter().any(|f| w.starts_with(f)) => flagged = true,
+                w => rest.push(w),
+            }
+        }
+        let name = if flagged { rest.join(" ") } else { arg.clone() };
+        if name.is_empty() {
+            return self.fail(&origin, "preview needs a session name or a directory".into());
+        }
+        let name = self.remove_icon(&name);
+        let Some(e) = self.preview_entry(&name) else {
+            let path = paths::expand_path(&name, &self.home, &*self.env);
+            if let Some(e) = self.foreign_cwd(&origin, &path) {
+                return self.fail(&origin, e);
+            }
+            self.seq += 1;
+            let seq = self.seq;
+            let argv = naming::probe_argv(&path);
+            self.pending = Some(Pending { seq, origin, command: None, step: Step::PreviewDir { path } });
+            return vec![cmd("probe", argv, &[("seq", seq.to_string())])];
+        };
+        let job = self.preview_job(&e);
+        self.run_pipe_preview(job, origin)
+    }
+
+    fn run_pipe_preview(&mut self, job: PreviewJob, origin: Origin) -> Vec<Effect> {
+        match job {
+            PreviewJob::Text(text) => self.answer(&origin, Ok(text)),
+            PreviewJob::Run { argv, fallback } => {
+                self.seq += 1;
+                let seq = self.seq;
+                self.pending = Some(Pending { seq, origin, command: None, step: Step::Preview { fallback } });
+                vec![cmd("pipe-preview", argv, &[("seq", seq.to_string())])]
+            }
+        }
+    }
+
+    /// The first entry called `name`, the blacklisted ones last. Zoxide rows are left to the
+    /// directory branch, as in sesh: a directory that is gone has no preview.
+    fn preview_entry(&self, name: &str) -> Option<Entry> {
+        let all = Sources { zellij: true, config: true, layout: true, zoxide: false };
+        [false, true].into_iter().find_map(|blacklisted| {
+            let mut input = self.list_input(all, false, false);
+            input.blacklisted = blacklisted;
+            sources::build_entries(&input).into_iter().find(|e| e.name == name)
+        })
+    }
+
+    fn on_pipe_preview(&mut self, seq: Option<u64>, exit: Option<i32>, out: &str, err: &str) -> Vec<Effect> {
+        let Some(p) = self.take_pending(seq) else {
+            return Vec::new();
+        };
+        let Step::Preview { fallback } = p.step else {
+            return Vec::new();
+        };
+        let result = preview_text(exit, out, err, fallback).map_err(|why| {
+            let why = if why.is_empty() { format!("the preview command failed (exit {exit:?})") } else { why };
+            format!("preview: {why}")
+        });
+        let mut fx = self.answer(&p.origin, result);
+        fx.extend(self.drain());
+        fx
     }
 
     // ---- removal ---------------------------------------------------------------------------
@@ -2582,7 +2717,7 @@ mod tests {
         assert_eq!(run_of(&fx, "mkdir").expect("the launching pipe").0.last().map(String::as_str), Some("rel"));
         // Pipes that arrive while the instance loads are served in order by the same instance.
         let mut app = new_app();
-        let pipes = [("p", "list -c"), ("q", "mkdir other"), ("r", "root ."), ("t", "connect -r ."), ("s", "mkdir /srv/abs")];
+        let pipes = [("p", "list -c"), ("q", "mkdir other"), ("r", "root ."), ("t", "connect -r ."), ("u", "preview rel"), ("s", "mkdir /srv/abs")];
         for (id, payload) in pipes {
             app.on_pipe(Origin::Cli(id.into()), "zeshij", Some(payload), &no_args());
         }
@@ -2597,6 +2732,7 @@ mod tests {
         assert_eq!(text_of("q"), Some(refused("other").as_str()));
         assert_eq!(text_of("r"), Some(refused(".").as_str()));
         assert_eq!(text_of("t"), Some(refused(".").as_str()));
+        assert_eq!(text_of("u"), Some(refused("rel").as_str()));
         assert_eq!(run_of(&fx, "mkdir").expect("absolute paths are fine").0.last().map(String::as_str), Some("/srv/abs"));
     }
 
@@ -2863,6 +2999,141 @@ mod tests {
         app.on_command(Some(1), b"", b"gone", &stale);
         assert_eq!(app.preview.text, None, "a stale capture changes nothing");
         assert_eq!(app.preview.fallback, None);
+    }
+
+    #[test]
+    fn the_picker_card_of_an_exited_session_lists_its_keys() {
+        let mut app = new_app_with(&[("preview", "true")], &[]);
+        boot(&mut app, None, "", vec![live("main", true)]);
+        app.on_sessions(vec![live("main", true)], vec![DeadSession { name: "old".into(), age_secs: 5 }], Vec::new());
+        app.render(40, 160);
+        app.on_key(&bare(BareKey::Down));
+        assert!(app.selected_key().unwrap_or_default().ends_with("old"), "{:?}", app.selected_key());
+        app.on_timer(PREVIEW_DEBOUNCE_SECS);
+        let t = app.preview.text.clone().unwrap_or_default();
+        assert!(t.contains("exited 5s ago") && t.ends_with("enter: resurrect\nctrl+x: delete"), "{t:?}");
+    }
+
+    /// `zellij pipe -- "preview <payload>"`: `work` is live on pane 7, `secret` (blacklisted) on
+    /// pane 9, `old` exited; `cfg` has a preview command, `dev` is a layout, `~/z` a zoxide row,
+    /// `~/code/*` a wildcard with `eza {}`.
+    fn pipe_preview(payload: &str) -> (App, Vec<Effect>) {
+        let mut app = new_app();
+        let cfg = "blacklist = [\"^secret$\"]\n[[session]]\nname = \"cfg\"\npath = \"/srv/cfg\"\npreview_command = \"bat {}\"\n\
+                   [[wildcard]]\npattern = \"~/code/*\"\npreview_command = \"eza {}\"\n";
+        let sessions = vec![
+            live("main", true),
+            SessionData { pane: Some(7), tabs: vec!["editor".into(), "logs".into()], ..live("work", false) },
+            SessionData { pane: Some(9), ..live("secret", false) },
+        ];
+        boot(&mut app, Some(cfg), "1 /home/u/z\n", sessions.clone());
+        let layouts = vec![LayoutData { name: "dev".into(), tabs: vec!["build".into()], builtin: false }];
+        app.on_sessions(sessions, vec![DeadSession { name: "old".into(), age_secs: 5 }], layouts);
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(&format!("preview {payload}")), &no_args());
+        (app, fx)
+    }
+
+    /// The effects of the result of the `pipe-preview` command in `fx`.
+    fn answer_pipe_preview(app: &mut App, fx: &[Effect], exit: Option<i32>, out: &str, err: &str) -> Vec<Effect> {
+        let c = run_of(fx, "pipe-preview").expect("pipe-preview").1.clone();
+        app.on_command(exit, out.as_bytes(), err.as_bytes(), &c)
+    }
+
+    #[test]
+    fn preview_pipe_shows_the_screen_of_a_live_session() {
+        // sesh `preview` (D29): the picker's preview; `-w`/`--interval` give one frame.
+        let iconed = format!("{} work", new_app().glyphs.zellij.icon);
+        let cases = [
+            ("work", "work", "terminal_7"),
+            (iconed.as_str(), "work", "terminal_7"),
+            ("-w --interval 1s work", "work", "terminal_7"),
+            ("work --interval=2s --watch", "work", "terminal_7"),
+            ("--watch=false -w=true work", "work", "terminal_7"),
+            ("secret", "secret", "terminal_9"),
+        ];
+        for (payload, session, pane) in cases {
+            let (mut app, fx) = pipe_preview(payload);
+            let argv = run_of(&fx, "pipe-preview").unwrap_or_else(|| panic!("{payload}: {fx:?}")).0;
+            assert_eq!((argv[2].as_str(), argv[4].as_str(), argv[6].as_str()), (session, "dump-screen", pane), "{payload}");
+            let last = answer_pipe_preview(&mut app, &fx, Some(0), "$ make\nok\n", "");
+            assert_eq!(cli_text(&last), "$ make\nok\n", "{payload}");
+            assert_eq!(last.last(), Some(&Effect::Close), "launched by the pipe: nothing left to show");
+        }
+        let (mut app, fx) = pipe_preview("work");
+        let card = cli_text(&answer_pipe_preview(&mut app, &fx, Some(1), "", "no such pane")).to_string();
+        assert!(card.contains("2 tabs") && card.contains("logs"), "a failed capture shows the tabs: {card:?}");
+    }
+
+    #[test]
+    fn preview_pipe_runs_the_preview_command_of_a_directory() {
+        let (mut app, fx) = pipe_preview("cfg");
+        assert_eq!(run_of(&fx, "pipe-preview").expect("command").0, &["/bin/zsh", "-c", "bat '/srv/cfg'"].map(String::from).to_vec());
+        assert_eq!(cli_text(&answer_pipe_preview(&mut app, &fx, Some(0), "README.md\n", "")), "README.md\n");
+        // sesh `DirectoryStrategy`, for zoxide rows too: the probe, then the command on a
+        // directory. An absolute path keeps its spelling; a relative one becomes the probed one.
+        let cases = [
+            ("~/z", "/home/u/z", "/home/u/z", "ls '/home/u/z'"),
+            ("/srv/link", "/srv/link", "/data/real", "ls '/srv/link'"),
+            ("proj", "proj", "/home/u/code/proj", "eza '/home/u/code/proj'"),
+        ];
+        for (name, probed, resolved, command) in cases {
+            let (mut app, fx) = pipe_preview(name);
+            let (argv, c) = run_of(&fx, "probe").unwrap_or_else(|| panic!("{name}: {fx:?}"));
+            assert_eq!(argv, &naming::probe_argv(probed), "{name}");
+            let fx = app.on_command(Some(0), format!("{resolved}\n\u{1e}\u{1e}").as_bytes(), b"", &c.clone());
+            assert_eq!(run_of(&fx, "pipe-preview").expect("command").0, &["/bin/zsh", "-c", command].map(String::from).to_vec(), "{name}");
+        }
+        for (exit, want) in [(Some(naming::NOT_A_DIRECTORY_EXIT), ""), (None, "zeshij: preview: cannot check directory /home/u/z (exit None)\n")] {
+            let (mut app, fx) = pipe_preview("~/z");
+            let c = run_of(&fx, "probe").expect("probe").1.clone();
+            assert_eq!(cli_text(&app.on_command(exit, b"", b"", &c)), want, "{exit:?}");
+        }
+        // The command's own exit 3 is an error, not "no directory" (R9).
+        let results = [
+            (Some(0), "a\nb\n", "", "a\nb\n"),
+            (Some(3), "", "ls: boom\nmore\n", "zeshij: preview: ls: boom\n"),
+            (None, "", "", "zeshij: preview: the preview command failed (exit None)\n"),
+        ];
+        for (exit, out, err, want) in results {
+            let (mut app, fx) = pipe_preview("~/z");
+            let c = run_of(&fx, "probe").expect("probe").1.clone();
+            let fx = app.on_command(Some(0), "/home/u/z\n\u{1e}\u{1e}".as_bytes(), b"", &c);
+            assert_eq!(cli_text(&answer_pipe_preview(&mut app, &fx, exit, out, err)), want, "{exit:?}");
+        }
+    }
+
+    #[test]
+    fn a_cut_line_keeps_whole_escape_sequences() {
+        // The `preview` pipe prints the text raw (R9): a cut CSI would eat the next line.
+        let sgr = "\x1b[38;5;255m";
+        for pad in 0..=sgr.len() {
+            let x = "x".repeat(PREVIEW_MAX_LINE_BYTES - pad);
+            let t = preview_text(Some(0), &format!("{x}{sgr}yyyy\nnext\n"), "", None).unwrap();
+            let (first, second) = t.split_once('\n').unwrap();
+            let want = match pad {
+                0 => x,
+                p if p == sgr.len() => format!("{x}{sgr}\x1b[0m"),
+                _ => format!("{x}\x1b[0m"),
+            };
+            assert_eq!((first, second), (want.as_str(), "next"), "{pad}");
+        }
+    }
+
+    #[test]
+    fn preview_pipe_answers_cards_and_bad_payloads_at_once() {
+        let cases = [
+            ("dev", "build"),
+            ("old", "exited 5s ago"),
+            ("", "zeshij: preview needs a session name or a directory\n"),
+            ("-w", "zeshij: preview needs a session name or a directory\n"),
+            ("work --interval", "zeshij: preview: flag needs an argument: --interval\n"),
+        ];
+        for (payload, want) in cases {
+            let (_, fx) = pipe_preview(payload);
+            assert!(run_of(&fx, "pipe-preview").is_none(), "{payload}: {fx:?}");
+            let text = cli_text(&fx);
+            assert!(text.contains(want) && !text.contains("resurrect"), "{payload}: {text:?}");
+        }
     }
 
     #[test]

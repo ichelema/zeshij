@@ -482,3 +482,60 @@ alternative scartate, conseguenze.
      zeshij divide solo sulle virgole, senza le virgolette CSV di cobra: i nomi non hanno spazi.
   4. Nessun revisore: restano 2 agenti su 20, e test, 2 mutazioni, prove dal vivo e regressioni
      coprono la modifica.
+
+## D29 — `preview <nome>` per la pipe (Fase 13)
+
+- **Contesto**: l'utente ha chiesto "adesso aggiungi il supporto alla preview". sesh `preview`
+  (`seshcli/preview.go`, `previewer/*.go`): `ExactArgs(1)`, alias `p`, `-w`/`--watch` e
+  `--interval` (500 ms; deve essere > 0 solo con `-w`). Il previewer toglie l'icona e prova 4
+  strategie in ordine. Vince il primo output non vuoto; un errore ferma tutto:
+  1. sessione tmux (`capture-pane`);
+  2. `[[session]] preview_command`, letto dalla config grezza (`FindConfigSession`, senza
+     `applyFallbacks`, che vale solo per `list`);
+  3. `ls.ListDirectory` sul path della voce di config (`[default_session] preview_command` o
+     `ls`);
+  4. directory, solo se esiste (`DirectoryStrategy`).
+  La watch vale solo per una sessione tmux viva e ristampa solo quando l'output cambia.
+- **Decisioni**:
+  1. La pipe dà la preview del picker: `preview_job` e `preview_text` sono condivisi. Sessione
+     viva con pannello → `dump-screen`, con la card delle tab se la cattura fallisce o è vuota.
+     Layout e sessione senza pannello → card. EXITED → card senza i tasti del picker. Config →
+     `preview_argv` (`layout::resolve`, wildcard compresa, come nel picker: differenza scritta
+     nel README).
+  2. Ricerca: `remove_icon`, poi la prima voce con quel nome tra zellij (vive ed EXITED),
+     config e layout, prima senza blacklist e poi con. Le righe di zoxide vanno al ramo delle
+     directory, come in sesh: una cartella sparita dà output vuoto, non un errore.
+  3. Nome che non è una voce → directory: `expand_path`, poi la sonda di `connect`
+     (`naming::probe_argv`, `Step::PreviewDir`); exit 3 (`naming::NOT_A_DIRECTORY_EXIT`) →
+     output vuoto. Dopo la sonda il `preview_command` parte come comando separato, quindi un
+     suo exit 3 resta un errore. Un path assoluto tiene la sua grafia in `{}`, come
+     `filepath.Abs` di sesh. Un path relativo diventa quello della sonda (`pwd -P`), come in
+     `connect .`, e così trova la sua `[[wildcard]]`. Un path relativo da una pipe che non ha
+     avviato l'istanza viene rifiutato (P20). Scartato dopo R9 (D29.7): un solo comando
+     `sh -c '[ -d "$1" ] || exit 3; shift; exec "$@"' sh <path> <argv>`, che leggeva l'exit 3
+     del comando come "non è una directory" e cercava la wildcard sul path relativo.
+  4. `-w`, `--watch`, `--watch=<v>`, `-w=<v>`, `--interval <v>` e `--interval=<v>` sono
+     accettati senza effetto: un solo frame, perché il plugin non sa quando `zellij pipe` esce
+     (P22). Il README propone `watch -c -n 0.5 'zellij pipe --plugin zeshij -- "preview <nome>"'`.
+     `--interval` senza valore → `preview: flag needs an argument: --interval`; il valore non
+     viene controllato.
+  5. Errori: `zeshij: preview: <prima riga di stderr>`, oppure
+     `the preview command failed (exit …)`. Nome vuoto →
+     `preview needs a session name or a directory`. Nessun alias `p`, come per gli altri
+     comandi; il nome è il resto del payload, spazi compresi.
+  6. fzf: `--preview 'zellij pipe --plugin zeshij -- preview\ {}'`. fzf mette `{}` tra apici;
+     dentro `"preview {}"` gli apici arriverebbero al plugin come parte del nome.
+  7. Review di R9 (agente 19 su 20, workflow `zeshij-review-f13`, run `wf_bff1e4c5-c7a`): 4
+     finding di gravità bassa, nessun file scritto dal revisore. Tutti corretti, con test che
+     falliscono con le mutazioni M6–M10 (`<scratchpad>/f13-mutations.mjs`):
+     - README: "le tab di una sessione senza client" era sbagliato, perché anche senza client
+       la preview è lo schermo del pannello;
+     - exit 3 del `preview_command` letto come "non è una directory" (D29.3);
+     - path relativo: wildcard non trovata e `{}` relativo (D29.3);
+     - taglio a 4096 byte dentro una CSI, che nella pipe arriva grezza a fzf. Ora
+       `preview_text` taglia prima di un ESC isolato o di una CSI incompleta e chiude lo stile
+       con `\x1b[0m`. Una OSC tagliata resta (commento `ponytail:`).
+     Nota di R9 non corretta: una pipe che arriva a un'istanza già chiusa, ma non ancora
+     scaricata, riceverebbe `zeshij: permissions denied` (`on_pipe`). Non riprodotta: 0 casi su
+     260 pipe in sequenza e sfalsate. Nelle stesse prove la CLI di Zellij ha risposto 2 volte
+     `There is no active session!` (P23).

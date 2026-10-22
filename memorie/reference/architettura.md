@@ -36,6 +36,7 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 | **Fase 10** (D26) | `connect -r`/`--root`: la catena di `connect` sulla root git del target (sesh `RootDir`) |
 | **Fase 11** (D27) | `list -n`/`--no-color`: glifo e colori di `--format` senza codici ANSI |
 | **Fase 12** (D28) | `list --icons-exclude <sorgenti>`: niente glifo per quelle sorgenti |
+| **Fase 13** (D29) | pipe `preview <nome>`: la preview del picker per una voce, altrimenti per una directory; `-w`/`--interval` senza effetto (P22) |
 | **Escluse** | tmux-pane, tmuxinator, psmux/`tmux_command`, `terminal`/focuser, browser, worktree, `rename --enrich`, `clone`, `window`, cache su disco, `strict_mode`, `window_name_format`, attach da fuori Zellij (da fuori si usa `zellij attach -c`); motivi nel README |
 
 ## 2. Vincoli di Zellij che condizionano il progetto
@@ -280,7 +281,8 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 ### Protocollo della pipe
 
 - Comando: dal payload (`connect [-r] <target>`, `mkdir <path>`, `last`,
-  `list [-ctTzHdbijn] [--icons-exclude <src,…>] [--format <fmt>]`, `root [path]`) oppure dal
+  `list [-ctTzHdbijn] [--icons-exclude <src,…>] [--format <fmt>]`, `preview <nome>`,
+  `root [path]`) oppure dal
   `name` del messaggio
   (`--name connect -- <target>`, solo `connect` e `last`); senza `--name` la CLI usa come nome
   l'URL del plugin (`cli_client.rs:100-106`). Il payload è un solo argomento della CLI (P19).
@@ -298,6 +300,12 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
   `--blacklisted`, `--icons`, `--json`, `--no-color`. Non portati: `-p`, `--no-cache`.
 - `mkdir` (F8.1): `mkdir -p -- <path espanso>` (`Step::Mkdir`), poi la catena di `connect`;
   errore = prima riga dello stderr di `mkdir`.
+- `preview` (F13.1, D29): `remove_icon`, poi la prima voce con quel nome (zellij vive ed
+  EXITED, config, layout; prima senza blacklist, poi con) → `preview_job`, come nel picker. Le
+  righe di zoxide e i nomi che non sono voci vanno al ramo delle directory: la sonda di
+  `connect` (`Step::PreviewDir`, exit 3 = output vuoto), poi il `preview_command` sul path
+  (assoluto come scritto, relativo come risolto dalla sonda). Una card risponde subito; un
+  comando parte come `pipe-preview` con `Step::Preview { fallback }`. `-w`/`--watch`/`--interval` senza effetto (P22).
 - `root` (F5.2): `RootName` di sesh sul path della sessione corrente (`/cache/paths`, quindi
   solo per le sessioni create da zeshij) o su `root <path>`; senza path noto: errore
   `no known path for session X (use: root <path>)`.
@@ -503,7 +511,9 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | `{active_window_name}` di una sessione senza client | finestra attiva di tmux | vuoto | senza client nessuna tab è attiva (P16) |
 | `list --format <fmt>` | un argomento della CLI | il resto del payload, una coppia di virgolette esterne tolta | il payload di `zellij pipe` è una sola stringa (P19) |
 | `--switch` | switch invece di attach | accettato senza effetto | la pipe sposta sempre il client (D23.2) |
-| Path relativo in una pipe simultanea | cwd del processo `sesh` | `mkdir` e `root` lo rifiutano se la pipe non ha avviato l'istanza | l'istanza ha la cwd della prima pipe (P20, D24.4) |
+| Path relativo in una pipe simultanea | cwd del processo `sesh` | `mkdir`, `root`, `connect -r` e `preview` lo rifiutano se la pipe non ha avviato l'istanza | l'istanza ha la cwd della prima pipe (P20, D24.4) |
+| `preview -w` | ristampa la preview di una sessione tmux ogni `--interval`, quando cambia | un solo frame | il plugin non sa quando `zellij pipe` esce (P22, D29.4) |
+| `preview_command` di `[[wildcard]]` nelle preview | ignorato: `FindConfigSession` legge la config grezza, `DirectoryStrategy` usa `[default_session]` o `ls` | `layout::resolve`: session → wildcard → default_session → `ls {}` | una sola regola (riga "Fallback di finestre e preview"); README, Differenze |
 
 ## 13. Esito della critica
 
