@@ -215,3 +215,16 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Fix**: `mkdir` e `root` rifiutano un path relativo di una pipe che non ha avviato l'istanza
   (D24.4). Dal vivo la `mkdir f8-rel` simultanea da `beta` risponde con l'errore e non crea
   cartelle. Limite rimasto: `connect` con un path relativo (README, "Limiti noti").
+
+## P21 — `git push` su HTTPS senza credenziali (AMBIENTE)
+
+- **Sintomo** (F9.4): `git push -u origin main` →
+  `fatal: could not read Username for 'https://github.com': Device o indirizzo non esistente`.
+  Anche `git ls-remote origin` fallisce: il repository è privato.
+- **Causa**: git non ha un credential helper per `https://github.com` e la shell dell'agente non
+  ha un terminale per chiedere le credenziali. `gh` invece è autenticato (`ichelema`, scope
+  `repo`).
+- **Workaround**: usare il token di `gh` solo nel comando, senza cambiare la config di git:
+  `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`. Per leggere
+  il remoto: `gh api repos/ichelema/zeshij/commits/main --jq .sha`. `gh auth setup-git`
+  renderebbe l'helper permanente in `~/.gitconfig`: decisione dell'utente.

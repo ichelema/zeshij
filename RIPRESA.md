@@ -8,8 +8,8 @@
 - **Fase corrente**: nessuna. Fase 9 completa: il progetto si chiama **zeshij** (D25),
   licenza MIT (`LICENSE`), remote privato `origin` = `https://github.com/ichelema/zeshij`.
   La cartella locale resta `zesh`. Fase 8: decisioni D23–D24, problemi P19–P20.
-- **Ultimo passo completato**: F9.5, commit "chore: rename to zeshij, MIT license (phase 9)"
-  e push di `main`. 252 test PASS, clippy pulito, `zeshij.wasm` 2 979 740 byte; 26 controlli
+- **Ultimo passo completato**: F9.5, commit `854a185` "chore: rename to zeshij, MIT license
+  (phase 9)" e push di `main`; il push ha chiesto un workaround per le credenziali (P21). 252 test PASS, clippy pulito, `zeshij.wasm` 2 979 740 byte; 26 controlli
   dal vivo PASS con `<scratchpad>/f8-live.mjs` (lo script è nella scratchpad di questa
   sessione).
 - **Prossimo passo**: aspettare l'utente.
@@ -72,6 +72,9 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 
 ## Ambiente
 
+- Remote `origin` = `https://github.com/ichelema/zeshij` (privato). git non ha un credential
+  helper: push con `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`
+  (P21).
 - Rust 1.99.1 dal pacchetto Arch `rust` (senza rustup); target `wasm32-wasip1` dal pacchetto
   `rust-wasm` (installato). Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
   Test unitari: `cargo test` (nativo).

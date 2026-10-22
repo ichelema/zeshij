@@ -47,5 +47,5 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F9.1 | Controllo del nome `zeshij` | FATTO | libero su GitHub, crates.io e web | D25 |
 | F9.2 | Rinomina `zesh` → `zeshij` (crate, WASM, alias, titolo, messaggi, harness, README) | FATTO | 252 test, clippy 0 warning, 26 controlli dal vivo PASS | D25 |
 | F9.3 | `LICENSE` MIT con il copyright di sesh | FATTO | testo identico a sesh, `license = "MIT"` in `Cargo.toml`, sezione Licenza nel README | D25.4 |
-| F9.4 | Remote GitHub privato | FATTO | `ichelema/zeshij`, `PRIVATE`; storia senza segreti | D25.5 |
+| F9.4 | Remote GitHub privato | FATTO | `ichelema/zeshij`, `PRIVATE`, licenza riconosciuta da GitHub (`mit`); storia senza segreti; dopo il push la testa del remoto è `854a185`, come in locale; push con il token di `gh` | D25.5, P21 |
 | F9.5 | Memorie, commit, push, report | FATTO | — | RIPRESA.md |
