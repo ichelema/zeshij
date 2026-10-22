@@ -72,9 +72,8 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 
 ## Ambiente
 
-- Remote `origin` = `https://github.com/ichelema/zeshij` (privato). git non ha un credential
-  helper: push con `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`
-  (P21).
+- Remote `origin` = `https://github.com/ichelema/zeshij` (privato). Push con `git push`: per
+  `https://github.com` git usa l'helper di `gh` tramite lo shim di mise (P21).
 - Rust 1.99.1 dal pacchetto Arch `rust` (senza rustup); target `wasm32-wasip1` dal pacchetto
   `rust-wasm` (installato). Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
   Test unitari: `cargo test` (nativo).

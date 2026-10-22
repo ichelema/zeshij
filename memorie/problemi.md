@@ -221,10 +221,18 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Sintomo** (F9.4): `git push -u origin main` →
   `fatal: could not read Username for 'https://github.com': Device o indirizzo non esistente`.
   Anche `git ls-remote origin` fallisce: il repository è privato.
-- **Causa**: git non ha un credential helper per `https://github.com` e la shell dell'agente non
-  ha un terminale per chiedere le credenziali. `gh` invece è autenticato (`ichelema`, scope
-  `repo`).
-- **Workaround**: usare il token di `gh` solo nel comando, senza cambiare la config di git:
-  `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`. Per leggere
-  il remoto: `gh api repos/ichelema/zeshij/commits/main --jq .sha`. `gh auth setup-git`
-  renderebbe l'helper permanente in `~/.gitconfig`: decisione dell'utente.
+- **Causa**: l'helper generico di git è `cache` (credenziali solo in memoria) e non ha
+  credenziali per `https://github.com`; la shell dell'agente non ha un terminale per chiederle.
+  `gh` invece è autenticato (`ichelema`, scope `repo`).
+- **Workaround** (primo push): il token di `gh` solo nel comando, senza cambiare la config di
+  git: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`.
+- **Fix** (2026-10-22): l'utente ha eseguito
+  `GH_PATH="$HOME/.local/share/mise/shims/gh" gh auth setup-git`, con il backup
+  `~/.gitconfig.bak`. Il classificatore della modalità automatica blocca l'agente su
+  `~/.gitconfig` ("Account & Standing-Rule Changes"). `~/.gitconfig` ha ora, per
+  `https://github.com` e `https://gist.github.com`, una riga `helper =` vuota (azzera gli helper
+  generici) e `helper = !/home/ichelema/.local/share/mise/shims/gh auth git-credential`.
+  `git push` e `git ls-remote` funzionano senza workaround.
+- **Perché `GH_PATH`**: senza, `gh` scrive il path risolto
+  `~/.local/share/mise/installs/gh/2.102.0/gh_2.102.0_linux_amd64/bin/gh`, che sparisce quando
+  mise rimuove la 2.102.0. Lo shim di mise ha un path stabile e funziona anche da `/`.
