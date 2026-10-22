@@ -1,7 +1,7 @@
-# zesh
+# zeshij
 
-zesh porta [sesh](https://github.com/joshmedeski/sesh) dentro [Zellij](https://zellij.dev).
-sesh è un session manager per tmux; zesh è un plugin Zellij che fa lo stesso lavoro con le
+zeshij porta [sesh](https://github.com/joshmedeski/sesh) dentro [Zellij](https://zellij.dev).
+sesh è un session manager per tmux; zeshij è un plugin Zellij che fa lo stesso lavoro con le
 sessioni Zellij: un picker in un pannello flottante e dei comandi da riga di comando via
 `zellij pipe`.
 
@@ -12,7 +12,7 @@ Il picker mostra in una sola lista:
 - i tuoi layout di Zellij (al posto dei progetti di tmuxinator);
 - le directory di [zoxide](https://github.com/ajeetdsouza/zoxide).
 
-Quando scegli una voce, zesh raggiunge la sessione se esiste, altrimenti la crea con le regole
+Quando scegli una voce, zeshij raggiunge la sessione se esiste, altrimenti la crea con le regole
 di sesh: nome dal repository git o dalla directory, `startup_command`, finestre (in Zellij sono
 tab), wildcard, `zoxide add`. Il `sesh.toml` di sesh funziona così com'è.
 
@@ -28,11 +28,12 @@ tab), wildcard, `zoxide add`. Il `sesh.toml` di sesh funziona così com'è.
 - [Limiti noti](#limiti-noti)
 - [Sviluppo e test](#sviluppo-e-test)
 - [Crediti](#crediti)
+- [Licenza](#licenza)
 
 ## Requisiti
 
 - Zellij 0.45.x. Il plugin è compilato con `zellij-tile =0.45.1`.
-- `sh` e `cat` (zesh legge `sesh.toml` e controlla le directory con comandi di shell).
+- `sh` e `cat` (zeshij legge `sesh.toml` e controlla le directory con comandi di shell).
 - Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `zellij` nel `PATH`
   (preview delle sessioni vive), `git` (nomi di sessione dal repository).
 - Per la build: Rust con il target `wasm32-wasip1`.
@@ -44,7 +45,7 @@ rustup target add wasm32-wasip1   # su Arch senza rustup: pacman -S rust-wasm
 cargo wasm                        # alias di .cargo/config.toml: build --release --target wasm32-wasip1
 ```
 
-Il plugin compilato è `target/wasm32-wasip1/release/zesh.wasm` (circa 3 MB).
+Il plugin compilato è `target/wasm32-wasip1/release/zeshij.wasm` (circa 3 MB).
 
 ## Installazione
 
@@ -52,14 +53,14 @@ Il plugin compilato è `target/wasm32-wasip1/release/zesh.wasm` (circa 3 MB).
 
    ```sh
    mkdir -p ~/.config/zellij/plugins
-   cp target/wasm32-wasip1/release/zesh.wasm ~/.config/zellij/plugins/
+   cp target/wasm32-wasip1/release/zeshij.wasm ~/.config/zellij/plugins/
    ```
 
 2. Aggiungi a `~/.config/zellij/config.kdl` un alias del plugin e i keybinding:
 
    ```kdl
    plugins {
-       zesh location="file:~/.config/zellij/plugins/zesh.wasm" {
+       zeshij location="file:~/.config/zellij/plugins/zeshij.wasm" {
            // config "~/.config/sesh/sesh.toml"   // default: $XDG_CONFIG_HOME/sesh/sesh.toml
            hide_duplicates true
        }
@@ -67,13 +68,13 @@ Il plugin compilato è `target/wasm32-wasip1/release/zesh.wasm` (circa 3 MB).
 
    keybinds {
        shared_except "locked" {
-           bind "Alt s" { LaunchOrFocusPlugin "zesh" { floating true; move_to_focused_tab true; }; }
-           bind "Alt b" { MessagePlugin "zesh" { payload "last"; }; }
+           bind "Alt s" { LaunchOrFocusPlugin "zeshij" { floating true; move_to_focused_tab true; }; }
+           bind "Alt b" { MessagePlugin "zeshij" { payload "last"; }; }
        }
    }
    ```
 
-   Usa sempre l'alias `zesh`, sia nei keybinding sia nella pipe: per Zellij l'identità di un
+   Usa sempre l'alias `zeshij`, sia nei keybinding sia nella pipe: per Zellij l'identità di un
    plugin è URL più configurazione. `Alt b` è solo un esempio: in molte shell `Alt b` sposta il
    cursore di una parola indietro, e il keybinding di Zellij lo prende prima della shell.
 
@@ -105,11 +106,11 @@ Le opzioni vanno nel blocco dell'alias in `plugins {}`. I valori sono stringhe; 
 | `preview` | `[tui] preview` | `--preview` | preview aperta all'avvio |
 | `query` | vuota | `-q` | query iniziale |
 | `session_separator` | `∕` (U+2215) | — | sostituisce `/` nei nomi: Zellij non accetta `/` |
-| `template` | `default` | — | barre delle sessioni con un layout generato da zesh (startup command o finestre): `default` (tab-bar e status-bar), `compact` (compact-bar), `none`. Non vale per i tuoi layout |
+| `template` | `default` | — | barre delle sessioni con un layout generato da zeshij (startup command o finestre): `default` (tab-bar e status-bar), `compact` (compact-bar), `none`. Non vale per i tuoi layout |
 
 ### sesh.toml
 
-zesh legge le stesse chiavi di sesh, con gli stessi nomi:
+zeshij legge le stesse chiavi di sesh, con gli stessi nomi:
 
 - in cima: `import`, `blacklist`, `sort_order`, `dir_length`, `git_dir_length`,
   `git_namer_use_worktree_root`, `separator_aware`;
@@ -117,7 +118,7 @@ zesh legge le stesse chiavi di sesh, con gli stessi nomi:
 - `[default_session]`: `startup_command`, `preview_command`, `windows`;
 - `[[session]]`: `name`, `path`, `startup_command`, `preview_command`,
   `disable_startup_command`, `windows`, `alias`, `alias_auto_connect`, `icon`, `layout`
-  (solo zesh, vedi [Layout](#layout));
+  (solo zeshij, vedi [Layout](#layout));
 - `[[window]]`: `name`, `startup_script`, `path`;
 - `[[wildcard]]`: `pattern`, `startup_command`, `disable_startup_command`, `preview_command`,
   `windows`, `icon`;
@@ -125,7 +126,7 @@ zesh legge le stesse chiavi di sesh, con gli stessi nomi:
   `alias_filter_prefix`, `preview`, `preview_width`, `preview_min_width`, `preview_border`,
   `group_separator`;
 - `[icons]`: `tmux` (o `zellij`), `config`, `zoxide`, `tmuxinator` (o `layout`), `dead`
-  (`zellij`, `layout` e `dead` esistono solo in zesh: non usarle in un file condiviso con sesh);
+  (`zellij`, `layout` e `dead` esistono solo in zeshij: non usarle in un file condiviso con sesh);
 - `[frecency]`: `list_command`, `query_command`, `add_command`, `remove_command`.
 
 In `sort_order` la sorgente dei layout si chiama `tmuxinator` (come in sesh) o `layout`. Le
@@ -164,13 +165,13 @@ I layout di Zellij hanno il ruolo dei progetti di tmuxinator in sesh:
 
 - Ogni layout della tua cartella dei layout (`layout_dir`, di default
   `~/.config/zellij/layouts`) è una voce della lista. `enter` crea una sessione con il nome del
-  layout, nella tua home; se la sessione esiste già, zesh fa lo switch. I layout predefiniti
+  layout, nella tua home; se la sessione esiste già, zeshij fa lo switch. I layout predefiniti
   di Zellij (`default`, `compact`…) non entrano nella lista.
 - `[[session]] layout = "<nome o path>"` crea quella sessione dal layout, nel `path` della
-  sessione. Con `layout` zesh non usa `startup_command` e `windows`: le tab e i pannelli li
+  sessione. Con `layout` zeshij non usa `startup_command` e `windows`: le tab e i pannelli li
   decide il layout. Un nome deve esistere tra i layout di Zellij (anche predefiniti, come
   `compact`; il suffisso `.kdl` è facoltativo); `~/…` e `$VAR` vengono espansi.
-- zesh rifiuta un layout per una sessione sotto `/host`, `/data`, `/cache` o `/tmp`: Zellij
+- zeshij rifiuta un layout per una sessione sotto `/host`, `/data`, `/cache` o `/tmp`: Zellij
   sposterebbe la cwd nelle cartelle del plugin. Per questi path usa `startup_command` e
   `windows`, che non hanno il problema.
 
@@ -212,15 +213,15 @@ Note:
 - La preview di una sessione viva è lo schermo del suo pannello attivo, come in sesh
   (`zellij action dump-screen`: serve `zellij` nel `PATH`). Se la cattura non riesce, la
   preview mostra nome, path e tab della sessione. Per una sessione senza client con più tab
-  zesh mostra la prima tab: Zellij non dice quale tab era aperta per ultima.
-- Un alias scritto per intero mostra solo la sua voce; con `alias_auto_connect = true` zesh
+  zeshij mostra la prima tab: Zellij non dice quale tab era aperta per ultima.
+- Un alias scritto per intero mostra solo la sua voce; con `alias_auto_connect = true` zeshij
   connette da solo dopo `[tui] alias_auto_connect_delay` (default 150 ms).
 - `ctrl+x` sulla sessione corrente è rifiutato: in Zellij il kill della sessione corrente
   farebbe uscire tutti i suoi client.
 
 ## Comandi via pipe
 
-I comandi arrivano al plugin con `zellij pipe --plugin zesh -- "<comando>"`. Lanciali da un
+I comandi arrivano al plugin con `zellij pipe --plugin zeshij -- "<comando>"`. Lanciali da un
 pannello della sessione corrente. `zellij pipe` accetta un solo payload: scrivi tra virgolette
 un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 
@@ -228,32 +229,32 @@ un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 | --- | --- | --- |
 | `connect <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh | `sesh connect` |
 | `mkdir <path>` | crea la directory (`mkdir -p`), poi fa `connect` sul path | `sesh mkdir` |
-| `last` | torna alla sessione precedente (storico di zesh) | `sesh last` |
+| `last` | torna alla sessione precedente (storico di zeshij) | `sesh last` |
 | `list [-ctTzHdbij] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
 
 ```sh
-zellij pipe --plugin zesh -- "connect ~/code/progetto"
-zellij pipe --plugin zesh -- "connect progetto"
-zellij pipe --plugin zesh -- "mkdir ~/code/nuovo"
-zellij pipe --plugin zesh -- last
-zellij pipe --plugin zesh -- "list -tH"
-zellij pipe --plugin zesh -- "list -i" | fzf --ansi | xargs -I{} zellij pipe --plugin zesh -- "connect {}"
-zellij pipe --plugin zesh -- "root $PWD"
+zellij pipe --plugin zeshij -- "connect ~/code/progetto"
+zellij pipe --plugin zeshij -- "connect progetto"
+zellij pipe --plugin zeshij -- "mkdir ~/code/nuovo"
+zellij pipe --plugin zeshij -- last
+zellij pipe --plugin zeshij -- "list -tH"
+zellij pipe --plugin zeshij -- "list -i" | fzf --ansi | xargs -I{} zellij pipe --plugin zeshij -- "connect {}"
+zellij pipe --plugin zeshij -- "root $PWD"
 # come `sesh connect --command`: il comando sostituisce startup_command (e layout)
-zellij pipe --plugin zesh --args command="nvim ." -- "connect ~/code/progetto"
+zellij pipe --plugin zeshij --args command="nvim ." -- "connect ~/code/progetto"
 ```
 
 `connect` e `mkdir` accettano `-s`/`--switch` di sesh, che non cambia nulla: la pipe sposta
 sempre il client della sessione. Un path relativo (`connect .`, `mkdir nuovo`) vale per la
 cartella da cui lanci `zellij pipe`. Al posto del comando nel payload puoi usare il nome del
-messaggio: `zellij pipe --plugin zesh --name connect -- <target>` e
-`zellij pipe --plugin zesh --name last`.
+messaggio: `zellij pipe --plugin zeshij --name connect -- <target>` e
+`zellij pipe --plugin zeshij --name last`.
 
 L'esito del comando arriva sullo stdout di `zellij pipe` (per esempio
-`switching to session x`, `creating session x`, `zesh: no connection found for 'x'`). Il
+`switching to session x`, `creating session x`, `zeshij: no connection found for 'x'`). Il
 codice di uscita è sempre 0: un plugin non può cambiarlo. Controlla il testo, che negli errori
-inizia con `zesh:`.
+inizia con `zeshij:`.
 
 ### Flag di `list`
 
@@ -272,7 +273,7 @@ Le forme lunghe sono `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`,
 
 ### Formato delle righe
 
-`--format` prende tutto il resto del payload, quindi va per ultimo. zesh toglie una coppia di
+`--format` prende tutto il resto del payload, quindi va per ultimo. zeshij toglie una coppia di
 virgolette esterne; vale anche la forma `--format=<fmt>`. Un modello vuoto (`--format=`)
 stampa una riga vuota per voce, come sesh. `--format` non si usa insieme a `-j`.
 
@@ -290,10 +291,10 @@ stampa una riga vuota per voce, come sesh. `--format` non si usa insieme a `-j`.
 (= `bright-black`). Un colore sconosciuto è un errore.
 
 ```sh
-zellij pipe --plugin zesh -- "list -i --format {fg:yellow}{active_window_name_prefix}{/fg}{name}"
+zellij pipe --plugin zeshij -- "list -i --format {fg:yellow}{active_window_name_prefix}{/fg}{name}"
 # fzf: il nome vero in un campo nascosto, come nel README di sesh
-sel=$(zellij pipe --plugin zesh -- $'list -i --format {session}\t{name}' | fzf --ansi --delimiter=$'\t' --with-nth=2)
-zellij pipe --plugin zesh -- "connect ${sel%%$'\t'*}"
+sel=$(zellij pipe --plugin zeshij -- $'list -i --format {session}\t{name}' | fzf --ansi --delimiter=$'\t' --with-nth=2)
+zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 ```
 
 ### JSON
@@ -308,7 +309,7 @@ zellij pipe --plugin zesh -- "connect ${sel%%$'\t'*}"
   progetti di tmuxinator);
 - con `[tui] show_windows = true`, `WindowNames` di una sessione viva elenca le sue tab.
 
-| Chiave | Valore in zesh |
+| Chiave | Valore in zeshij |
 | --- | --- |
 | `Src` | `zellij`, `dead`, `config`, `layout`, `zoxide` |
 | `Attached` | client connessi alla sessione |
@@ -318,20 +319,20 @@ zellij pipe --plugin zesh -- "connect ${sel%%$'\t'*}"
 
 ## Differenze da sesh
 
-| Tema | sesh | zesh |
+| Tema | sesh | zeshij |
 | --- | --- | --- |
 | Finestre | finestre di tmux | tab di Zellij |
 | Startup command | scritto con `send-keys` nella shell | `<shell> -ic "<cmd>⏎exec <shell>"` in un layout generato (nushell: `nu -e`) |
 | Layout delle sessioni nuove | quello di tmux | da un layout della lista o con `[[session]] layout`: quel layout; senza startup né finestre: il layout di default del client (con i suoi swap layout); altrimenti un layout generato con le barre di `template` |
 | Nomi | `/` ammesso | `/` diventa `∕` (`session_separator`); nomi troppo lunghi per il socket vengono accorciati |
-| Ordine delle sessioni | `last_attached` di tmux | corrente, poi storico di zesh, poi creazione |
-| `last` | `session_last_attached` | storico di zesh: conta solo gli switch fatti con zesh |
-| Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zesh |
+| Ordine delle sessioni | `last_attached` di tmux | corrente, poi storico di zeshij, poi creazione |
+| `last` | `session_last_attached` | storico di zeshij: conta solo gli switch fatti con zeshij |
+| Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zeshij |
 | `ctrl+x` sulla sessione corrente | kill | rifiutato |
 | Preview | `ctrl+o` | `tab` (e `ctrl+o`); messaggio se il pannello è stretto |
 | `[icons]` | `tmux`, `config`, `zoxide`, `tmuxinator` | anche `zellij`, `layout` e `dead` |
 | tmuxinator | progetti di tmuxinator; `[[session]] tmuxinator` è uno startup command | layout di Zellij; `[[session]] layout` crea la sessione dal layout |
-| Errori della CLI | codice di uscita ≠ 0 | testo `zesh: …`, codice sempre 0 |
+| Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe |
 
@@ -342,15 +343,15 @@ Non portati, con il motivo:
   `new-tab --name <nome> --cwd <dir> -- <cmd>`).
 - `connect` da fuori Zellij senza `--switch`, cioè la sessione aperta nel terminale corrente:
   un plugin non può farlo. Usa `zellij attach -c <nome>`.
-- Cache su disco: zesh legge le sessioni dalla memoria di Zellij e aggiorna la lista quando
+- Cache su disco: zeshij legge le sessioni dalla memoria di Zellij e aggiorna la lista quando
   arrivano config e zoxide.
-- `strict_mode`: zesh ignora le chiavi di sesh che non usa; con `strict_mode` rifiuterebbe un
+- `strict_mode`: zeshij ignora le chiavi di sesh che non usa; con `strict_mode` rifiuterebbe un
   `sesh.toml` valido.
 - `worktree`, browser e `rename --enrich`: dipendono da GitHub (`gh`), da macOS (`osascript`)
   o dagli hook di tmux, che Zellij non ha.
 - `clone`, tmux-pane e `list -p`, `tmux_command`, `list -n`/`--no-color`, `--icons-exclude`,
   `--no-cache`: non fatti. Al posto di `clone`:
-  `git clone <url> ~/code/repo && zellij pipe --plugin zesh -- "connect ~/code/repo"`.
+  `git clone <url> ~/code/repo && zellij pipe --plugin zeshij -- "connect ~/code/repo"`.
 
 ## Limiti noti
 
@@ -372,8 +373,8 @@ Non portati, con il motivo:
 - **Più client nella stessa sessione.** Con la pipe, Zellij sceglie il client da spostare
   (comportamento non verificato con più client).
 - **Storico.** `last` e l'ordine delle sessioni usano `/cache/history` del plugin: le sessioni
-  cambiate senza zesh non entrano nello storico.
-- **Layout da path.** zesh controlla i nomi dei layout, non i path: se il file di
+  cambiate senza zeshij non entrano nello storico.
+- **Layout da path.** zeshij controlla i nomi dei layout, non i path: se il file di
   `[[session]] layout = "~/…/x.kdl"` non esiste o non è valido, Zellij crea la sessione con
   il suo layout di default, senza errore.
 - **Primo secondo di una sessione.** Zellij scrive i dati della sessione corrente circa un
@@ -399,7 +400,7 @@ la tua config.
 
 ```sh
 scripts/zt.sh fixtures           # directory, repository git, sesh.toml e zoxide di test
-scripts/zt.sh start zt-a         # Zellij nella sessione zt-a (zesh su Alt s)
+scripts/zt.sh start zt-a         # Zellij nella sessione zt-a (zeshij su Alt s)
 scripts/zt.sh keys M-s           # tasti con la sintassi di tmux send-keys
 scripts/zt.sh grant              # accetta i permessi
 scripts/zt.sh screen             # schermo attuale
@@ -415,5 +416,10 @@ ripresa) e `memorie/` (decisioni, problemi, test, reference su sesh e sulle API 
 
 ## Crediti
 
-zesh è un porting di [sesh](https://github.com/joshmedeski/sesh) di Josh Medeski (licenza MIT).
+zeshij è un porting di [sesh](https://github.com/joshmedeski/sesh) di Josh Medeski (licenza MIT).
 Il filtro fuzzy usa [fuzzy-matcher](https://crates.io/crates/fuzzy-matcher) (algoritmo di skim).
+
+## Licenza
+
+MIT, come sesh: vedi [LICENSE](LICENSE). Il file conserva il copyright di sesh
+(`Copyright (c) 2023 Josh Medeski`), perché zeshij porta in Rust la sua logica e i suoi test.

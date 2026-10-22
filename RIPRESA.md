@@ -5,17 +5,16 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 8 completa (`mkdir`, `list -b`, `list --json`,
-  `list --format`, `-s/--switch` senza effetto, README con il payload tra virgolette, review).
-  Decisioni D23–D24, problemi P19–P20.
-- **Ultimo passo completato**: F8.7–F8.8. Commit `6856988` (Fase 8) e
-  "fix: review findings of phase 8 (D24, P20)". 252 test PASS, clippy pulito, WASM
-  2 979 564 byte; 26 controlli dal vivo PASS con `<scratchpad>/f8-live.mjs` (lo script è
-  nella scratchpad di questa sessione) e prova delle pipe simultanee PASS.
+- **Fase corrente**: nessuna. Fase 9 completa: il progetto si chiama **zeshij** (D25),
+  licenza MIT (`LICENSE`), remote privato `origin` = `https://github.com/ichelema/zeshij`.
+  La cartella locale resta `zesh`. Fase 8: decisioni D23–D24, problemi P19–P20.
+- **Ultimo passo completato**: F9.5, commit "chore: rename to zeshij, MIT license (phase 9)"
+  e push di `main`. 252 test PASS, clippy pulito, `zeshij.wasm` 2 979 740 byte; 26 controlli
+  dal vivo PASS con `<scratchpad>/f8-live.mjs` (lo script è nella scratchpad di questa
+  sessione).
 - **Prossimo passo**: aspettare l'utente.
-- **Domande aperte del report di F7** (nessuna risposta ancora): nome pubblico (`zesh` esiste
-  già: roberte777/zesh), licenza (sesh è MIT), remote git (oggi nessuno, quindi nessun push).
-  Idee non pianificate: `[default_session] layout`, refresh periodico della preview.
+- **Domande di F7**: risolte in D25. Idee non pianificate: `[default_session] layout`,
+  refresh periodico della preview.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
@@ -67,11 +66,14 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 3. `PLAN.md` con il piano da eseguire; `RIPRESA.md` per riprendere la sessione.
 4. Lavoro autonomo, massimo 20 agenti.
 5. Alla fine: report dettagliato all'utente e `README.md`.
+6. Dopo il report: portare `mkdir`, `list -b`, `list --json`, `list --format` (Fase 8, D23).
+7. "cambiamo nome in zeshij se disponibile aggiungi licenza MIT con il copyright di sesh, si
+   remote Github privato per ora" (Fase 9, D25).
 
 ## Ambiente
 
 - Rust 1.99.1 dal pacchetto Arch `rust` (senza rustup); target `wasm32-wasip1` dal pacchetto
-  `rust-wasm` (installato). Build: `cargo wasm` → `target/wasm32-wasip1/release/zesh.wasm`.
+  `rust-wasm` (installato). Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
   Test unitari: `cargo test` (nativo).
 - zellij 0.45.1, tmux 3.8, zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise,
   python 3.13 (mise).

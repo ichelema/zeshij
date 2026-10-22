@@ -85,3 +85,13 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - F8.7: review con 2 revisori (agenti 16–17, workflow `zesh-review-f8`): 3 finding di gravità
   bassa corretti con test (D24). Provato dal vivo che pipe simultanee condividono l'istanza e
   la cartella della prima (P20): `mkdir` e `root` rifiutano allora i path relativi.
+
+## 2026-10-22 — Fase 9: nome, licenza, remote
+
+- L'utente ha risposto alle domande aperte di F7: nome `zeshij` se libero, licenza MIT con il
+  copyright di sesh, remote GitHub privato. Decisioni in D25.
+- `zeshij` è libero (GitHub, crates.io, web). Rinomina con `sed` su sorgenti, README,
+  `Cargo.toml` e `scripts/zt.sh`; la cartella locale resta `zesh`. 252 test, clippy pulito,
+  26 controlli dal vivo PASS con `zeshij.wasm`.
+- `LICENSE` MIT (testo di sesh, copyright Josh Medeski 2023 + ichelema 2026), sezione Licenza
+  nel README. Repository privato `https://github.com/ichelema/zeshij`, remote `origin`.

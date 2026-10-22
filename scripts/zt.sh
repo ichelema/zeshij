@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Live-test harness for zesh: zellij runs inside a dedicated tmux server, with its own
+# Live-test harness for zeshij: zellij runs inside a dedicated tmux server, with its own
 # sockets, cache (permissions, resurrection data), config, logs and zoxide database, so tests
 # never see or touch the user's real sessions, config or zoxide entries.
 #
 #   scripts/zt.sh fixtures                        create test dirs, git repo, sesh.toml, zoxide db
-#   scripts/zt.sh start <session> [cols] [rows]   start zellij <session> in tmux (zesh on Alt s)
+#   scripts/zt.sh start <session> [cols] [rows]   start zellij <session> in tmux (zeshij on Alt s)
 #   scripts/zt.sh attach <session> [cols] [rows]  same, attaching an existing or exited session
 #   scripts/zt.sh screen                          print the visible screen
 #   scripts/zt.sh keys <tmux-keys>...             send keys (tmux send-keys syntax)
 #   scripts/zt.sh wait <regex> [timeout_s]        wait until the screen matches <regex>
 #   scripts/zt.sh grant [timeout_s]               accept the permission prompt if it shows up
-#   scripts/zt.sh pipe <session> <payload>        zellij pipe --plugin zesh, stdin from /dev/null
+#   scripts/zt.sh pipe <session> <payload>        zellij pipe --plugin zeshij, stdin from /dev/null
 #   scripts/zt.sh zj <zellij-args>...             run the zellij CLI in the test environment
 #   scripts/zt.sh log [lines]                     tail the zellij log (plugin stderr)
 #   scripts/zt.sh stop <session>...               kill and delete sessions, stop tmux
@@ -22,8 +22,8 @@ set -euo pipefail
 ZT="${ZT:-$HOME/.claude/tmp/zt}"
 export ZELLIJ_SOCKET_DIR="$ZT/sock" XDG_CACHE_HOME="$ZT/cache" ZELLIJ_CONFIG_DIR="$ZT/config" \
   TMPDIR="$ZT/tmp" _ZO_DATA_DIR="$ZT/zoxide"
-ZT_WASM="${ZT_WASM:-$(cd "$(dirname "$0")/.." && pwd)/target/wasm32-wasip1/release/zesh.wasm}"
-TM=(tmux -L "${ZT_TMUX:-zesh-test}")
+ZT_WASM="${ZT_WASM:-$(cd "$(dirname "$0")/.." && pwd)/target/wasm32-wasip1/release/zeshij.wasm}"
+TM=(tmux -L "${ZT_TMUX:-zeshij-test}")
 LOG="$TMPDIR/zellij-$(id -u)/zellij-log/zellij.log"
 FIX="$ZT/fixtures"
 
@@ -49,14 +49,14 @@ layout_dir "$ZELLIJ_CONFIG_DIR/layouts"
 // Default 60 s (background_jobs.rs): short-lived test sessions would never become EXITED.
 serialization_interval 1
 plugins {
-    zesh location="file:$ZT_WASM" {
+    zeshij location="file:$ZT_WASM" {
         config "$FIX/sesh.toml"
     }
 }
 keybinds {
     shared_except "locked" {
-        bind "Alt s" { LaunchOrFocusPlugin "zesh" { floating true; move_to_focused_tab true; }; }
-        bind "Alt b" { MessagePlugin "zesh" { payload "last"; }; }
+        bind "Alt s" { LaunchOrFocusPlugin "zeshij" { floating true; move_to_focused_tab true; }; }
+        bind "Alt b" { MessagePlugin "zeshij" { payload "last"; }; }
     }
 }
 KDL
@@ -103,7 +103,7 @@ name = "zt-builtin"
 path = "$ZT/work/gamma"
 layout = "compact"
 
-# Never created: zesh refuses layouts where Zellij would move the cwd (/data -> plugin folder).
+# Never created: zeshij refuses layouts where Zellij would move the cwd (/data -> plugin folder).
 [[session]]
 name = "zt-dataproj"
 path = "/data/zt-nope"
@@ -158,7 +158,7 @@ grant)
   done
   echo "no permission prompt"
   ;;
-pipe) timeout 10 zellij -s "$1" pipe --plugin zesh -- "$2" </dev/null ;;
+pipe) timeout 10 zellij -s "$1" pipe --plugin zeshij -- "$2" </dev/null ;;
 zj) zellij "$@" ;;
 log) tail -n "${1:-40}" "$LOG" ;;
 stop)

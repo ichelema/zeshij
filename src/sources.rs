@@ -127,9 +127,9 @@ pub struct ListInput<'a> {
     pub dead: &'a [DeadSession],
     pub zoxide: &'a [ZoxideItem],
     pub layouts: &'a [LayoutData],
-    /// Session names left with zesh, most recent first (`history.rs`).
+    /// Session names left with zeshij, most recent first (`history.rs`).
     pub history: &'a [String],
-    /// Session name → working directory of the sessions zesh created (`history::load_paths`):
+    /// Session name → working directory of the sessions zeshij created (`history::load_paths`):
     /// the only path a live or EXITED session can have (Zellij does not expose one).
     pub paths: &'a HashMap<String, String>,
     pub hide_attached: bool,
@@ -835,7 +835,7 @@ mod tests {
     }
 
     #[test]
-    fn group_sources_zesh_names() {
+    fn group_sources_zeshij_names() {
         use Source::{Config as C, Layout as L, Zellij as Z, Zoxide as X};
         assert_eq!(groups(r#"["zoxide", "ZELLIJ"]"#), [vec![X], vec![Z], vec![C], vec![L]]);
         assert_eq!(groups(r#"["tmux", "config", "zellij"]"#), [vec![C], vec![Z], vec![L], vec![X]], "the last mention wins");
@@ -1013,7 +1013,7 @@ path = "/never"
 
     #[test]
     fn merged_group_ties_keep_source_order() {
-        // TestListOptionsSortOrderOverridesConfig (zesh has no per-call sort order).
+        // TestListOptionsSortOrderOverridesConfig (zeshij has no per-call sort order).
         let fx = Fx {
             config: cfg("sort_order = [\"tmux\", [\"config\", \"zoxide\"]]\n[[session]]\nname = \"notes-cfg\"\npath = \"/hot\""),
             live: vec![live("live")],

@@ -1,8 +1,9 @@
 [package]
-name = "zesh"
+name = "zeshij"
 version = "0.1.0"
 edition = "2024"
 description = "Smart session manager for Zellij: a port of sesh as a Zellij plugin"
+license = "MIT"
 publish = false
 
 [dependencies]

@@ -7,7 +7,7 @@ use crate::paths::{self, Env};
 use std::path::Path;
 
 /// What connecting to a path or a `[[session]]` uses, sesh `applyFallbacks`
-/// (`lister/format.go:115-132`). zesh uses this one rule everywhere (list, preview, connect),
+/// (`lister/format.go:115-132`). zeshij uses this one rule everywhere (list, preview, connect),
 /// where sesh's connect code differs in corner cases (architettura.md §12).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Resolved {
@@ -232,7 +232,7 @@ mod tests {
     }
 
     fn parse(kdl: &str) -> Layout {
-        Layout::from_kdl(kdl, Some("zesh".into()), None, None).unwrap_or_else(|e| panic!("{e:?}\n{kdl}"))
+        Layout::from_kdl(kdl, Some("zeshij".into()), None, None).unwrap_or_else(|e| panic!("{e:?}\n{kdl}"))
     }
 
     fn leaves(p: &TiledPaneLayout) -> Vec<&TiledPaneLayout> {
@@ -583,7 +583,7 @@ startup_script = "second definition"
     #[test]
     fn paths_and_shells_survive_the_parser() {
         // Without the `$$` escape the parser expands `$HOME` and rejects the unset variable.
-        let path = "/srv/$HOME/${ZESH_UNSET_VAR}/~/a\\b \"c\"";
+        let path = "/srv/$HOME/${ZESHIJ_UNSET_VAR}/~/a\\b \"c\"";
         let shell = "/opt/my $shells/zsh";
         let kdl = creation_plan(&session(path, Some("echo $HOME"), vec![]), shell, Template::None).unwrap();
         let exec = "echo $HOME\nexec '/opt/my $shells/zsh'";

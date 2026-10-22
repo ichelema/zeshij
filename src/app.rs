@@ -187,7 +187,7 @@ pub struct App {
 }
 
 fn cmd(op: &str, argv: Vec<String>, extra: &[(&str, String)]) -> Effect {
-    let mut ctx = BTreeMap::from([("zesh".to_string(), op.to_string())]);
+    let mut ctx = BTreeMap::from([("zeshij".to_string(), op.to_string())]);
     for (k, v) in extra {
         ctx.insert(k.to_string(), v.clone());
     }
@@ -325,7 +325,7 @@ impl App {
         }
         if !granted {
             self.perm = Perm::Denied;
-            self.messages.push("permissions denied: zesh cannot list or switch sessions".into());
+            self.messages.push("permissions denied: zeshij cannot list or switch sessions".into());
             let queued: Vec<Request> = std::mem::take(&mut self.queue);
             return queued.into_iter().flat_map(|r| self.fail(&r.origin, "permissions denied".into())).collect();
         }
@@ -384,7 +384,7 @@ impl App {
         let out = String::from_utf8_lossy(stdout);
         let err = String::from_utf8_lossy(stderr);
         let seq = ctx.get("seq").and_then(|s| s.parse::<u64>().ok());
-        let mut fx = match ctx.get("zesh").map(String::as_str) {
+        let mut fx = match ctx.get("zeshij").map(String::as_str) {
             Some("config") => self.on_config_main(exit, &out, &err),
             Some("import") => {
                 let i = ctx.get("i").and_then(|s| s.parse::<usize>().ok());
@@ -611,7 +611,7 @@ impl App {
             Some(0) => match config::parse(out) {
                 Ok(c) => Some(c),
                 Err(e) => {
-                    eprintln!("zesh: invalid config {path}: {e}");
+                    eprintln!("zeshij: invalid config {path}: {e}");
                     self.messages.push(format!("invalid config {path}: {}", first_line(&e)));
                     None
                 }
@@ -829,7 +829,7 @@ impl App {
 
     // ---- connect ---------------------------------------------------------------------------
 
-    /// sesh: enter does nothing while the list is loading; zesh also waits for a connect that is
+    /// sesh: enter does nothing while the list is loading; zeshij also waits for a connect that is
     /// already on its way (a probe).
     fn can_connect(&self) -> bool {
         self.pending.is_none() && self.sessions_loaded && matches!(self.config_load, ConfigLoad::Ready)
@@ -1136,7 +1136,7 @@ impl App {
                     (w, None) => (resolved.startup, w),
                     // sesh: an unknown window stops there, before the startup command.
                     (w, Some(e)) => {
-                        eprintln!("zesh: {e}");
+                        eprintln!("zeshij: {e}");
                         warning = Some(e);
                         (None, w)
                     }
@@ -1280,7 +1280,7 @@ impl App {
     }
 
     /// sesh `root` (`seshcli/root.go:14-30`): `RootName` of the current session's path, or of
-    /// `path`. zesh knows only the paths of the sessions it created (`/cache/paths`, D17), so
+    /// `path`. zeshij knows only the paths of the sessions it created (`/cache/paths`, D17), so
     /// scripts can pass `$(pwd)`.
     fn root(&mut self, arg: String, origin: Origin) -> Vec<Effect> {
         let current = self.current.clone().unwrap_or_default();
@@ -1306,7 +1306,7 @@ impl App {
                 let text = match result {
                     Ok(t) if t.is_empty() => t,
                     Ok(t) => format!("{t}\n"),
-                    Err(e) => format!("zesh: {e}\n"),
+                    Err(e) => format!("zeshij: {e}\n"),
                 };
                 vec![Effect::CliOutput { pipe_id: id.clone(), text }, Effect::CliUnblock(id.clone())]
             }
@@ -1338,7 +1338,7 @@ impl App {
         self.queue.clear();
         std::mem::take(&mut self.blocked)
             .into_iter()
-            .flat_map(|id| [Effect::CliOutput { pipe_id: id.clone(), text: "zesh: closed\n".into() }, Effect::CliUnblock(id)])
+            .flat_map(|id| [Effect::CliOutput { pipe_id: id.clone(), text: "zeshij: closed\n".into() }, Effect::CliUnblock(id)])
             .collect()
     }
 
@@ -1807,7 +1807,7 @@ mod tests {
     }
 
     fn new_app_with(options: &[(&str, &str)], history: &[&str]) -> App {
-        let env: HashMap<String, String> = [("HOME", "/home/u"), ("SHELL", "/bin/zsh"), ("XDG_RUNTIME_DIR", "/run/user/1000"), ("ZESH_LAYOUT", "dev")]
+        let env: HashMap<String, String> = [("HOME", "/home/u"), ("SHELL", "/bin/zsh"), ("XDG_RUNTIME_DIR", "/run/user/1000"), ("ZESHIJ_LAYOUT", "dev")]
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
@@ -1824,7 +1824,7 @@ mod tests {
     }
 
     fn ctx(op: &str, extra: &[(&str, &str)]) -> BTreeMap<String, String> {
-        let mut c = BTreeMap::from([("zesh".to_string(), op.to_string())]);
+        let mut c = BTreeMap::from([("zeshij".to_string(), op.to_string())]);
         for (k, v) in extra {
             c.insert(k.to_string(), v.to_string());
         }
@@ -1833,7 +1833,7 @@ mod tests {
 
     fn run_of<'a>(fx: &'a [Effect], op: &str) -> Option<(&'a Vec<String>, &'a BTreeMap<String, String>)> {
         fx.iter().find_map(|e| match e {
-            Effect::RunCommand { argv, ctx } if ctx.get("zesh").map(String::as_str) == Some(op) => Some((argv, ctx)),
+            Effect::RunCommand { argv, ctx } if ctx.get("zeshij").map(String::as_str) == Some(op) => Some((argv, ctx)),
             _ => None,
         })
     }
@@ -1891,7 +1891,7 @@ mod tests {
     #[test]
     fn pipe_before_permissions_waits_for_readiness() {
         let mut app = new_app();
-        let first = app.on_pipe(Origin::Cli("p1".into()), "zesh", Some("connect work"), &no_args());
+        let first = app.on_pipe(Origin::Cli("p1".into()), "zeshij", Some("connect work"), &no_args());
         assert_eq!(first, vec![Effect::CliBlock("p1".into())]);
         let fx = boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
         assert_effect_order(&[first, fx.clone()].concat());
@@ -2003,7 +2003,7 @@ mod tests {
         // From the pipe: after the sessions, before the [[session]] blocks (sesh's strategies).
         let mut app = new_app();
         boot_with_layouts(&mut app, Some("[[session]]\nname = \"dev\"\npath = \"/srv\"\n"), vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("connect dev"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("connect dev"), &no_args());
         assert!(fx.contains(&from_layout("dev", "/home/u", "dev")), "{fx:?}");
         assert_eq!(cli_text(&fx), "creating session dev\n");
         assert_effect_order(&fx);
@@ -2027,7 +2027,7 @@ mod tests {
                    [[session]]\nname = \"file\"\npath = \"/srv/file\"\nlayout = \"~/l/x.kdl\"\n\
                    [[session]]\nname = \"typo\"\npath = \"/srv/typo\"\nlayout = \"dve\"\n\
                    [[session]]\nname = \"ext\"\npath = \"/srv/ext\"\nlayout = \"dev.kdl\"\n\
-                   [[session]]\nname = \"var\"\npath = \"/srv/var\"\nlayout = \"$ZESH_LAYOUT\"\n";
+                   [[session]]\nname = \"var\"\npath = \"/srv/var\"\nlayout = \"$ZESHIJ_LAYOUT\"\n";
         let connect = |target: &str, args: &BTreeMap<String, String>| {
             let mut app = new_app();
             boot_with_layouts(&mut app, Some(cfg), vec![live("main", true)]);
@@ -2044,7 +2044,7 @@ mod tests {
         assert!(connect("var", &no_args()).contains(&from_layout("var", "/srv/var", "dev")), "expanded before the check");
         assert!(connect("file", &no_args()).contains(&from_layout("file", "/srv/file", "/home/u/l/x.kdl")), "paths: expanded only");
         let fx = connect("typo", &no_args());
-        assert_eq!(cli_text(&fx), "zesh: unknown layout 'dve'\n");
+        assert_eq!(cli_text(&fx), "zeshij: unknown layout 'dve'\n");
         assert!(!fx.iter().any(|e| matches!(e, Effect::Create { .. } | Effect::CreateFromLayout { .. })), "{fx:?}");
         // The `command` argument replaces the layout, as it replaces the startup command.
         let args = BTreeMap::from([("command".to_string(), "htop".to_string())]);
@@ -2075,13 +2075,13 @@ mod tests {
         let mut app = new_app();
         boot_with_layouts(&mut app, Some(cfg), vec![live("main", true)]);
         let fx = app.on_pipe(Origin::Cli("p".into()), "connect", Some("scratch"), &no_args());
-        assert!(cli_text(&fx).starts_with("zesh: can't create scratch from a layout in /tmp/scratch"), "{fx:?}");
+        assert!(cli_text(&fx).starts_with("zeshij: can't create scratch from a layout in /tmp/scratch"), "{fx:?}");
         assert!(!fx.iter().any(|e| matches!(e, Effect::CreateFromLayout { .. })), "{fx:?}");
         let mut app = new_app();
         boot_with_layouts(&mut app, None, vec![live("main", true)]);
         app.home = "/data/u".into();
         let fx = app.on_pipe(Origin::Cli("q".into()), "connect", Some("dev"), &no_args());
-        assert!(cli_text(&fx).starts_with("zesh: can't create dev from a layout in /data/u"), "{fx:?}");
+        assert!(cli_text(&fx).starts_with("zeshij: can't create dev from a layout in /data/u"), "{fx:?}");
     }
 
     #[test]
@@ -2121,11 +2121,11 @@ mod tests {
     fn list_t_prints_the_layouts() {
         let mut app = new_app();
         boot_with_layouts(&mut app, None, vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("a".into()), "zesh", Some("list -T"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("a".into()), "zeshij", Some("list -T"), &no_args());
         assert_eq!(cli_text(&fx), "dev\n");
         let mut app = new_app();
         boot_with_layouts(&mut app, None, vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("b".into()), "zesh", Some("list --tmuxinator -i"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("b".into()), "zeshij", Some("list --tmuxinator -i"), &no_args());
         let g = &app.glyphs.layout;
         assert_eq!(cli_text(&fx), format!("\x1b[{}m{}\x1b[39m dev\n", g.color, g.icon));
     }
@@ -2141,17 +2141,17 @@ mod tests {
     #[test]
     fn zoxide_entry_is_probed_then_created() {
         let mut app = new_app();
-        boot(&mut app, None, "  12.0 /home/u/code/zesh\n", vec![live("main", true)]);
-        for c in "zesh".chars() {
+        boot(&mut app, None, "  12.0 /home/u/code/zeshij\n", vec![live("main", true)]);
+        for c in "zeshij".chars() {
             app.on_key(&key(c));
         }
         let fx = app.on_key(&bare(BareKey::Enter));
         let (argv, c) = run_of(&fx, "probe").expect("probe");
-        assert_eq!(argv[4], "/home/u/code/zesh");
+        assert_eq!(argv[4], "/home/u/code/zeshij");
         let seq = c["seq"].clone();
-        let probe = "/home/u/code/zesh\n\u{1e}\u{1e}";
+        let probe = "/home/u/code/zeshij\n\u{1e}\u{1e}";
         let fx = app.on_command(Some(0), probe.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
-        assert!(fx.contains(&Effect::Create { name: "zesh".into(), cwd: "/home/u/code/zesh".into(), kdl: None }), "{fx:?}");
+        assert!(fx.contains(&Effect::Create { name: "zeshij".into(), cwd: "/home/u/code/zeshij".into(), kdl: None }), "{fx:?}");
     }
 
     #[test]
@@ -2165,7 +2165,7 @@ mod tests {
         assert_eq!(argv, &vec!["zoxide".to_string(), "query".into(), "--".into(), "nope".into()]);
         let seq = c["seq"].clone();
         let last = app.on_command(Some(1), b"", b"", &ctx("zquery", &[("seq", &seq)]));
-        assert_eq!(last[0], Effect::CliOutput { pipe_id: "p".into(), text: "zesh: no connection found for 'nope'\n".into() });
+        assert_eq!(last[0], Effect::CliOutput { pipe_id: "p".into(), text: "zeshij: no connection found for 'nope'\n".into() });
         assert!(last.contains(&Effect::CliUnblock("p".into())));
         assert_eq!(last.last(), Some(&Effect::Close), "launched by the pipe: nothing left to show");
         assert_effect_order(&[first, fx, last].concat());
@@ -2185,25 +2185,25 @@ mod tests {
         let mut app = new_app();
         let cfg = "[[session]]\nname = \"cfg\"\npath = \"/c\"\n";
         boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true), live("work", false)]);
-        let all = app.on_pipe(Origin::Cli("a".into()), "zesh", Some("list"), &no_args());
+        let all = app.on_pipe(Origin::Cli("a".into()), "zeshij", Some("list"), &no_args());
         assert_eq!(cli_text(&all), "main\nwork\ncfg\n~/z\n");
         assert_eq!(all.last(), Some(&Effect::Close), "launched by the pipe: nothing left to show");
         let mut app = new_app();
         boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true), live("work", false)]);
-        let fx = app.on_pipe(Origin::Cli("b".into()), "zesh", Some("list -tH --zoxide"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("b".into()), "zeshij", Some("list -tH --zoxide"), &no_args());
         assert_eq!(cli_text(&fx), "work\n~/z\n");
         let mut app = new_app();
         boot(&mut app, Some(cfg), "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("c".into()), "zesh", Some("list -c -i"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("c".into()), "zeshij", Some("list -c -i"), &no_args());
         let g = &app.glyphs.config;
         assert_eq!(cli_text(&fx), format!("\x1b[{}m{}\x1b[39m cfg\n", g.color, g.icon));
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("d".into()), "zesh", Some("list -x"), &no_args());
-        assert_eq!(cli_text(&fx), "zesh: list: unknown flag -x\n");
+        let fx = app.on_pipe(Origin::Cli("d".into()), "zeshij", Some("list -x"), &no_args());
+        assert_eq!(cli_text(&fx), "zeshij: list: unknown flag -x\n");
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("e".into()), "zesh", Some("list -H"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("e".into()), "zeshij", Some("list -H"), &no_args());
         assert_eq!(cli_text(&fx), "", "empty list: no blank line");
         assert!(fx.contains(&Effect::CliUnblock("e".into())));
     }
@@ -2214,7 +2214,7 @@ mod tests {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("nu∕src", true)]);
         app.paths.insert("nu∕src".into(), "/r/nu/src".into());
-        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("root"), &no_args());
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("root"), &no_args());
         let (argv, c) = run_of(&first, "probe").expect("probe");
         assert_eq!(argv.last().map(String::as_str), Some("/r/nu/src"));
         let seq = c["seq"].clone();
@@ -2224,27 +2224,27 @@ mod tests {
 
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("q".into()), "zesh", Some("root"), &no_args());
-        assert_eq!(cli_text(&fx), "zesh: no known path for session main (use: root <path>)\n");
+        let fx = app.on_pipe(Origin::Cli("q".into()), "zeshij", Some("root"), &no_args());
+        assert_eq!(cli_text(&fx), "zeshij: no known path for session main (use: root <path>)\n");
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let first = app.on_pipe(Origin::Cli("r".into()), "zesh", Some("root ~/code"), &no_args());
+        let first = app.on_pipe(Origin::Cli("r".into()), "zeshij", Some("root ~/code"), &no_args());
         let (argv, c) = run_of(&first, "probe").expect("probe");
         assert_eq!(argv.last().map(String::as_str), Some("/home/u/code"));
         let seq = c["seq"].clone();
         let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
-        assert_eq!(cli_text(&fx), "zesh: directory not found: /home/u/code\n");
+        assert_eq!(cli_text(&fx), "zeshij: directory not found: /home/u/code\n");
     }
 
     #[test]
     fn stray_eof_message_closes_only_a_fresh_instance() {
         let mut app = new_app();
-        assert_eq!(app.on_pipe(Origin::Cli("p".into()), "file:/zesh.wasm", None, &no_args()), vec![Effect::Close]);
+        assert_eq!(app.on_pipe(Origin::Cli("p".into()), "file:/zeshij.wasm", None, &no_args()), vec![Effect::Close]);
 
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
         app.on_key(&key('a'));
-        assert!(app.on_pipe(Origin::Cli("q".into()), "file:/zesh.wasm", None, &no_args()).is_empty());
+        assert!(app.on_pipe(Origin::Cli("q".into()), "file:/zeshij.wasm", None, &no_args()).is_empty());
 
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true), live("w", false)]);
@@ -2264,7 +2264,7 @@ mod tests {
 
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Message, "zesh", Some("last"), &no_args());
+        let fx = app.on_pipe(Origin::Message, "zeshij", Some("last"), &no_args());
         assert!(fx.is_empty());
         assert_eq!(app.status.as_deref(), Some("no last session found"));
     }
@@ -2402,14 +2402,14 @@ mod tests {
     #[test]
     fn probe_answer_after_close_does_nothing() {
         let mut app = new_app();
-        boot(&mut app, None, "1 /home/u/code/zesh\n", vec![live("main", true)]);
-        for c in "zesh".chars() {
+        boot(&mut app, None, "1 /home/u/code/zeshij\n", vec![live("main", true)]);
+        for c in "zeshij".chars() {
             app.on_key(&key(c));
         }
         let fx = app.on_key(&bare(BareKey::Enter));
         let seq = run_of(&fx, "probe").expect("probe").1["seq"].clone();
         assert!(app.on_key(&ctrl('c')).contains(&Effect::Close));
-        let late = app.on_command(Some(0), "/home/u/code/zesh\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        let late = app.on_command(Some(0), "/home/u/code/zeshij\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
         assert!(late.is_empty(), "the user closed the picker: {late:?}");
     }
 
@@ -2427,10 +2427,10 @@ mod tests {
     #[test]
     fn a_failed_pipe_request_does_not_drop_the_queue() {
         let mut app = new_app();
-        app.on_pipe(Origin::Cli("a".into()), "zesh", Some("connect"), &no_args());
-        app.on_pipe(Origin::Cli("b".into()), "zesh", Some("list"), &no_args());
+        app.on_pipe(Origin::Cli("a".into()), "zeshij", Some("connect"), &no_args());
+        app.on_pipe(Origin::Cli("b".into()), "zeshij", Some("list"), &no_args());
         let fx = boot(&mut app, None, "", vec![live("main", true)]);
-        let a = Effect::CliOutput { pipe_id: "a".into(), text: "zesh: connect needs a target\n".into() };
+        let a = Effect::CliOutput { pipe_id: "a".into(), text: "zeshij: connect needs a target\n".into() };
         let b = Effect::CliOutput { pipe_id: "b".into(), text: "main\n".into() };
         assert!(fx.contains(&a) && fx.contains(&b), "{fx:?}");
         assert_eq!(fx.last(), Some(&Effect::Close));
@@ -2440,7 +2440,7 @@ mod tests {
     fn zoxide_query_ends_options_and_takes_one_line() {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("connect --list"), &no_args());
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("connect --list"), &no_args());
         let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
         let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
         let (argv, c) = run_of(&fx, "zquery").expect("zoxide query");
@@ -2455,7 +2455,7 @@ mod tests {
     fn relative_targets_become_the_probed_directory() {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("connect ."), &no_args());
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("connect ."), &no_args());
         let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
         let fx = app.on_command(Some(0), "/home/u/proj\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
         assert!(fx.contains(&Effect::Create { name: "proj".into(), cwd: "/home/u/proj".into(), kdl: None }), "{fx:?}");
@@ -2466,7 +2466,7 @@ mod tests {
     fn mkdir_creates_the_directory_then_connects() {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir ~/newproj"), &no_args());
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("mkdir ~/newproj"), &no_args());
         let (argv, c) = run_of(&first, "mkdir").expect("mkdir");
         assert_eq!(argv, &["mkdir", "-p", "--", "/home/u/newproj"].map(String::from).to_vec());
         let seq = c["seq"].clone();
@@ -2484,16 +2484,16 @@ mod tests {
     fn mkdir_reports_its_error_and_needs_a_path() {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let first = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir /root/x"), &no_args());
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("mkdir /root/x"), &no_args());
         let seq = run_of(&first, "mkdir").expect("mkdir").1["seq"].clone();
         let err = b"mkdir: cannot create directory '/root/x': Permission denied\n";
         let fx = app.on_command(Some(1), b"", err, &ctx("mkdir", &[("seq", &seq)]));
-        assert_eq!(cli_text(&fx), "zesh: mkdir: cannot create directory '/root/x': Permission denied\n");
+        assert_eq!(cli_text(&fx), "zeshij: mkdir: cannot create directory '/root/x': Permission denied\n");
         assert!(run_of(&fx, "probe").is_none(), "no connect after a failed mkdir");
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("q".into()), "zesh", Some("mkdir --switch"), &no_args());
-        assert_eq!(cli_text(&fx), "zesh: mkdir needs a path\n");
+        let fx = app.on_pipe(Origin::Cli("q".into()), "zeshij", Some("mkdir --switch"), &no_args());
+        assert_eq!(cli_text(&fx), "zeshij: mkdir needs a path\n");
     }
 
     #[test]
@@ -2501,12 +2501,12 @@ mod tests {
         // P20: a second pipe served by this instance would resolve them in the first one's cwd.
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir rel"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("mkdir rel"), &no_args());
         assert_eq!(run_of(&fx, "mkdir").expect("the launching pipe").0.last().map(String::as_str), Some("rel"));
         // Pipes that arrive while the instance loads are served in order by the same instance.
         let mut app = new_app();
         for (id, payload) in [("p", "list -c"), ("q", "mkdir other"), ("r", "root ."), ("s", "mkdir /srv/abs")] {
-            app.on_pipe(Origin::Cli(id.into()), "zesh", Some(payload), &no_args());
+            app.on_pipe(Origin::Cli(id.into()), "zeshij", Some(payload), &no_args());
         }
         let fx = boot(&mut app, None, "", vec![live("main", true)]);
         let text_of = |id: &str| {
@@ -2515,7 +2515,7 @@ mod tests {
                 _ => None,
             })
         };
-        let refused = |p: &str| format!("zesh: relative path '{p}' would resolve in another pipe's directory: use an absolute path\n");
+        let refused = |p: &str| format!("zeshij: relative path '{p}' would resolve in another pipe's directory: use an absolute path\n");
         assert_eq!(text_of("q"), Some(refused("other").as_str()));
         assert_eq!(text_of("r"), Some(refused(".").as_str()));
         assert_eq!(run_of(&fx, "mkdir").expect("absolute paths are fine").0.last().map(String::as_str), Some("/srv/abs"));
@@ -2526,17 +2526,17 @@ mod tests {
         for payload in ["connect -s work", "connect work --switch", "connect --switch work"] {
             let mut app = new_app();
             boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
-            let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some(payload), &no_args());
+            let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args());
             assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{payload}: {fx:?}");
         }
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
-        let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir -s /srv/x"), &no_args());
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("mkdir -s /srv/x"), &no_args());
         assert_eq!(run_of(&fx, "mkdir").expect("mkdir").0.last().map(String::as_str), Some("/srv/x"));
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
         let fx = app.on_pipe(Origin::Cli("q".into()), "connect", Some("-s"), &no_args());
-        assert_eq!(cli_text(&fx), "zesh: connect needs a target\n");
+        assert_eq!(cli_text(&fx), "zeshij: connect needs a target\n");
     }
 
     #[test]
@@ -2545,7 +2545,7 @@ mod tests {
         let list = |payload: &str| {
             let mut app = new_app();
             boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true), live("scratch", false)]);
-            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zesh", Some(payload), &no_args())).to_string()
+            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args())).to_string()
         };
         assert_eq!(list("list"), "main\ncfg\n~/z\n");
         assert_eq!(list("list -b"), "scratch\n");
@@ -2557,13 +2557,13 @@ mod tests {
         assert_eq!(list("list -c --format='{session}\t{path}'"), "cfg\t/c\n");
         let g = Glyphs::default().zellij;
         assert_eq!(list("list -t -i --format [{name}]"), format!("[\x1b[{}m{}\x1b[39m main]\n", g.color, g.icon));
-        assert_eq!(list("list -j --format {name}"), "zesh: list: --format cannot be used with --json\n");
-        assert_eq!(list("list --format"), "zesh: list: flag needs an argument: --format\n");
+        assert_eq!(list("list -j --format {name}"), "zeshij: list: --format cannot be used with --json\n");
+        assert_eq!(list("list --format"), "zeshij: list: flag needs an argument: --format\n");
         // R7-1: cobra takes an empty value (`--format=`, `--format ''`): one empty row per entry.
         assert_eq!(list("list --format="), "\n\n\n");
         assert_eq!(list("list --format ''"), "\n\n\n");
-        assert!(list("list --format {fg:orange}x").starts_with("zesh: list: unsupported format color \"orange\""));
-        assert_eq!(list("list --formats"), "zesh: list: unexpected argument '--formats'\n");
+        assert!(list("list --format {fg:orange}x").starts_with("zeshij: list: unsupported format color \"orange\""));
+        assert_eq!(list("list --formats"), "zeshij: list: unexpected argument '--formats'\n");
     }
 
     #[test]

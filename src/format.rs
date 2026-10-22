@@ -246,7 +246,7 @@ mod tests {
         }
     }
 
-    // formatter/formatter_test.go TestRenderColors (zesh has no --no-color)
+    // formatter/formatter_test.go TestRenderColors (zeshij has no --no-color)
 
     #[test]
     fn colors_render_like_sesh() {

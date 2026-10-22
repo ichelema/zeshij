@@ -58,7 +58,7 @@ fn layout_data(info: &LayoutInfo) -> Option<LayoutData> {
 
 /// sesh previews a session with `tmux capture-pane -t <session>`, the active pane of the active
 /// window. Here: the focused terminal of the active tab (a floating one only while floating panes
-/// are shown), else its first tiled terminal. Plugins are skipped: zesh itself is often focused.
+/// are shown), else its first tiled terminal. Plugins are skipped: zeshij itself is often focused.
 /// A session without clients has no active tab: its first tab is used. ponytail: Zellij attaches
 /// to the last active tab, which `SessionInfo` does not expose; right for one-tab sessions.
 fn capture_pane(tabs: &[TabInfo], manifest: &PaneManifest) -> Option<u32> {
@@ -105,7 +105,7 @@ impl State {
                             layouts,
                         ))
                     }
-                    Err(e) => eprintln!("zesh: get_session_list: {e}"),
+                    Err(e) => eprintln!("zeshij: get_session_list: {e}"),
                 },
                 Effect::Switch { name } => switch_session(Some(&name)),
                 Effect::Create { name, cwd, kdl: None } => {
@@ -133,19 +133,19 @@ impl State {
                 }
                 Effect::RecordHistory { left } => {
                     if let Err(e) = history::record(&left) {
-                        eprintln!("zesh: {}: {e}", history::FILE);
+                        eprintln!("zeshij: {}: {e}", history::FILE);
                     }
                 }
                 Effect::RecordPath { name, path } => {
                     if let Err(e) = history::record_path(&name, &path) {
-                        eprintln!("zesh: {}: {e}", history::PATHS_FILE);
+                        eprintln!("zeshij: {}: {e}", history::PATHS_FILE);
                     }
                 }
                 Effect::SetTimeout(secs) => set_timeout(secs),
                 Effect::CliBlock(id) => block_cli_pipe_input(&id),
                 Effect::CliOutput { pipe_id, text } => cli_pipe_output(&pipe_id, &text),
                 Effect::CliUnblock(id) => unblock_cli_pipe_input(&id),
-                Effect::RenamePane => rename_plugin_pane(get_plugin_ids().plugin_id, "zesh"),
+                Effect::RenamePane => rename_plugin_pane(get_plugin_ids().plugin_id, "zeshij"),
                 Effect::Close => close_self(),
             }
         }
@@ -241,13 +241,13 @@ mod tests {
 
     #[test]
     fn the_preview_captures_the_focused_terminal_of_the_active_tab() {
-        let zesh = pane(9, true, true, true);
-        assert_eq!(pick(true, vec![pane(1, false, false, false), pane(2, true, false, false), zesh.clone()]), Some(2));
+        let zeshij = pane(9, true, true, true);
+        assert_eq!(pick(true, vec![pane(1, false, false, false), pane(2, true, false, false), zeshij.clone()]), Some(2));
         assert_eq!(pick(true, vec![pane(2, true, false, false), pane(3, true, true, false)]), Some(3), "shown floating first");
         assert_eq!(pick(false, vec![pane(2, true, false, false), pane(3, true, true, false)]), Some(2), "hidden floating");
         let hidden = PaneInfo { is_suppressed: true, ..pane(5, true, false, false) };
         assert_eq!(pick(false, vec![hidden, pane(4, false, false, false)]), Some(4), "else the first tiled terminal");
-        assert_eq!(pick(true, vec![zesh, pane(6, false, true, false)]), None, "no tiled terminal");
+        assert_eq!(pick(true, vec![zeshij, pane(6, false, true, false)]), None, "no tiled terminal");
         assert_eq!(pick(false, Vec::new()), None);
     }
 

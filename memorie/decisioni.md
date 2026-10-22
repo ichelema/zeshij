@@ -383,3 +383,35 @@ alternative scartate, conseguenze.
      README lo dice.
 - **Scartato**: per `connect`, saltare la sonda dei path relativi nelle pipe successive
   (cambierebbe la catena di sesh solo in quel caso, e il nome resta il primo controllo).
+
+## D25 — Nome `zeshij`, licenza MIT, remote GitHub privato (Fase 9)
+
+- **Contesto**: risposta dell'utente alle domande aperte di F7: "cambiamo nome in zeshij se
+  disponibile aggiungi licenza MIT con il copyright di sesh, si remote Github privato per ora".
+  Il nome `zesh` era già usato da `roberte777/zesh` (prior-art.md).
+- **Controllo del nome** (2026-10-22): ricerca di repository GitHub `zeshij` → 0 risultati;
+  `https://crates.io/api/v1/crates/zeshij` → 404; ricerca web senza corrispondenze esatte. Nomi
+  vicini: `zesh` (roberte777, crate su lib.rs) e `zeshion` (AUR).
+- **Decisioni**:
+  1. `zeshij` è il nome del crate, del file `zeshij.wasm`, dell'alias del plugin e del titolo
+     del pannello. Cambiano anche il prefisso degli errori (`zeshij:`), la chiave ctx
+     `"zeshij"` dei comandi e il socket tmux di test (`zeshij-test`).
+  2. La cartella locale resta `/mnt/data/Sviluppo/Progetti/zesh`: il nome della cartella entra
+     nei path di Claude Code (progetto, scratchpad, transcript) e in RIPRESA.md.
+  3. I registri storici (`lavoro-svolto.md`, `task.md`, `test.md`, `problemi.md`,
+     `decisioni.md` fino a D24) e le reference di F1 tengono `zesh`: descrivono il lavoro fatto
+     con quel nome. `prior-art.md` cita `roberte777/zesh`, un altro progetto. Cambiano solo i
+     documenti vivi: `architettura.md`, titolo di `PLAN.md`, `INDEX.md`, `RIPRESA.md`.
+  4. `LICENSE` ha il testo MIT di sesh, identico (controllo con `diff` su
+     `upstream/sesh/LICENSE`), con due righe di copyright: `Copyright (c) 2023 Josh Medeski`
+     (da sesh) e `Copyright (c) 2026 ichelema` (`git config user.name`). `Cargo.toml` ha
+     `license = "MIT"`.
+  5. Remote: `origin` = `https://github.com/ichelema/zeshij` (privato, creato con
+     `gh repo create zeshij --private --source=. --remote=origin`), branch `main`.
+- **Conseguenze**: `/cache` è `ZELLIJ_CACHE_DIR/<URL del plugin>/plugin_cache`
+  (`wasm_bridge.rs:130-134` di Zellij 0.45.1). Con `zeshij.wasm` la cartella `/cache` (storico
+  di `last`, path delle sessioni) riparte vuota, e il permesso va concesso di nuovo (visto dal
+  vivo nell'ambiente isolato). Nella config Zellij dell'utente cambiano l'alias e il path del
+  `.wasm`.
+- **Scartato**: rinominare la cartella locale (punto 2); alias `zesh` per compatibilità (nessun
+  utente esterno).

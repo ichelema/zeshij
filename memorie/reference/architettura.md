@@ -1,4 +1,4 @@
-# Architettura di zesh
+# Architettura di zeshij
 
 Contratto di progetto per l'implementazione. Fonti: `sesh-liste-ui.md`, `sesh-connect.md`,
 `zellij-api.md`, `prior-art.md` e gli esperimenti E1–E6 (`memorie/test.md`). Le decisioni con
@@ -23,7 +23,7 @@ motivazione sono in `memorie/decisioni.md` (D7–D14).
 
 ## 1. Obiettivo e perimetro
 
-zesh è un plugin Zellij (Rust, `zellij-tile =0.45.1`, `wasm32-wasip1`) che porta il flusso di sesh
+zeshij è un plugin Zellij (Rust, `zellij-tile =0.45.1`, `wasm32-wasip1`) che porta il flusso di sesh
 dentro Zellij: un picker floating con le sessioni Zellij (vive ed EXITED), le sessioni di
 `sesh.toml` e le directory di zoxide; la connessione crea o raggiunge la sessione con le stesse
 regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI via `zellij pipe`.
@@ -37,7 +37,7 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 
 ## 2. Vincoli di Zellij che condizionano il progetto
 
-| # | Vincolo | Conseguenza per zesh | Fonte |
+| # | Vincolo | Conseguenza per zeshij | Fonte |
 | --- | --- | --- | --- |
 | V1 | `switch_session*` con nome che contiene `/` non fa nulla (solo log) | ogni nome che diventa sessione passa da `naming::zellij_session_name` | P9, `zellij_exports.rs:2971` |
 | V2 | nome vuoto, `.`, `..` o troppo lungo per il socket → il client esce da Zellij | validazione e troncamento obbligatori, budget calcolato dalla cartella socket | `zellij-api.md` §11 |
@@ -206,14 +206,14 @@ schermata lo compone `app.rs`.
 | `SetTimeout(f64)` | `set_timeout` |
 | `CliBlock(pipe_id)` | `block_cli_pipe_input` |
 | `CliOutput { pipe_id, text }` / `CliUnblock(pipe_id)` | `cli_pipe_output` / `unblock_cli_pipe_input` |
-| `RenamePane` | `rename_plugin_pane(own id, "zesh")` |
+| `RenamePane` | `rename_plugin_pane(own id, "zeshij")` |
 | `Close` | `close_self()` |
 
 ## 5. Flussi
 
 ### Avvio
 
-**L'ordine degli eventi non è garantito** (critica F1): quando una pipe lancia zesh, Zellij
+**L'ordine degli eventi non è garantito** (critica F1): quando una pipe lancia zeshij, Zellij
 rigioca gli eventi in cache nell'ordine di arrivo, quindi `pipe()` arriva prima di
 `PermissionRequestResult` (`wasm_bridge.rs:1198-1200`, `:1504-1535`). `App` accetta ogni input
 in qualunque momento e mette in coda i comandi della pipe finché non è **pronta** (permessi
@@ -221,7 +221,7 @@ concessi, config letta, zoxide letto o fallito).
 
 1. `load`: `subscribe` (§10) **prima** di `request_permission`; `PluginOptions` dalla
    configurazione; ambiente letto per chiave (mai tutto); `/cache/history` e `/cache/paths`.
-2. `PermissionRequestResult(Granted)` → `rename_plugin_pane` (titolo `zesh`, serve
+2. `PermissionRequestResult(Granted)` → `rename_plugin_pane` (titolo `zeshij`, serve
    `ChangeApplicationState`), `RefreshSessions`, `RunCommand(cat sesh.toml)`, timer di refresh.
    `Denied` → messaggio nel picker; i comandi in coda rispondono con errore.
 3. config pronta (e import letti) → `RunCommand(zoxide list)` → lista completa → la coda
@@ -290,15 +290,15 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 - `mkdir` (F8.1): `mkdir -p -- <path espanso>` (`Step::Mkdir`), poi la catena di `connect`;
   errore = prima riga dello stderr di `mkdir`.
 - `root` (F5.2): `RootName` di sesh sul path della sessione corrente (`/cache/paths`, quindi
-  solo per le sessioni create da zesh) o su `root <path>`; senza path noto: errore
+  solo per le sessioni create da zeshij) o su `root <path>`; senza path noto: errore
   `no known path for session X (use: root <path>)`.
 - Pipe CLI: `block_cli_pipe_input(id)` in `pipe()` (la catena è asincrona), poi sempre
   `cli_pipe_output` con l'esito + `unblock_cli_pipe_input`, anche per errori e chiusura.
   L'istanza della pipe si chiude solo dopo l'ultima richiesta in coda: una richiesta fallita
-  non risponde `zesh: closed` alle altre.
+  non risponde `zeshij: closed` alle altre.
 - Messaggi senza payload (`payload None` o vuoto): `--name last` è un comando (la CLI manda
   solo quel messaggio); con ogni altro nome, anche `--name connect`, il messaggio è l'EOF.
-  Con stdin non terminale la CLI manda l'EOF dopo lo sblocco (`cli_client.rs:136-160`); se zesh
+  Con stdin non terminale la CLI manda l'EOF dopo lo sblocco (`cli_client.rs:136-160`); se zeshij
   si è già chiuso, l'EOF **rilancia** il plugin nella sessione lasciata. Un EOF chiude
   l'istanza solo se l'istanza non ha altro lavoro (nessun tasto, coda vuota, nessuna sonda
   pendente, nessuna pipe bloccata). Messaggi successivi con lo stesso pipe id: ignorati.
@@ -314,8 +314,8 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 
 ### Last
 
-`/cache/history` contiene i nomi delle sessioni lasciate con zesh, la più recente in testa. Ogni
-switch fatto da zesh mette in testa la sessione corrente. `last` = prima voce diversa dalla
+`/cache/history` contiene i nomi delle sessioni lasciate con zeshij, la più recente in testa. Ogni
+switch fatto da zeshij mette in testa la sessione corrente. `last` = prima voce diversa dalla
 corrente, esistente (viva o EXITED) e non in blacklist; altrimenti `no last session found`.
 
 ## 6. Configurazione
@@ -332,7 +332,7 @@ Chiavi supportate (nomi TOML identici a sesh, `model/config.go`): `import`, `bla
 `[[name_substitution]]` (`find`, `replace`, `regex`), `separator_aware`, `[default_session]`
 (`startup_command`, `preview_command`, `windows`), `[[session]]` (`name`, `path`, `startup_command`,
 `preview_command`, `disable_startup_command`, `windows`, `alias`, `alias_auto_connect`, `icon`,
-`layout` (solo zesh, D21)),
+`layout` (solo zeshij, D21)),
 `[[window]]` (`name`, `startup_script`, `path`), `[[wildcard]]` (`pattern`, `startup_command`,
 `disable_startup_command`, `preview_command`, `windows`, `icon`), `[tui]` (`show_icons`,
 `show_windows`, `prompt`, `placeholder`, `alias_auto_connect_delay`, `alias_filter_prefix`,
@@ -363,7 +363,7 @@ Chiavi supportate (nomi TOML identici a sesh, `model/config.go`): `import`, `bla
    troncamento al budget su confine di carattere.
 3. Budget in byte: `102 - len(sock_dir)`. Zellij esce se `len(sock_dir) + 1 + len(nome) >= 108`
    (Linux) o `>= 104` (macOS) (`zellij-client/src/lib.rs:357`, `zellij-utils/src/consts.rs:325`);
-   il WASM non conosce il sistema, quindi zesh usa sempre 104. `sock_dir` = `$ZELLIJ_SOCKET_DIR`,
+   il WASM non conosce il sistema, quindi zeshij usa sempre 104. `sock_dir` = `$ZELLIJ_SOCKET_DIR`,
    altrimenti `$XDG_RUNTIME_DIR/zellij` (se assoluto), altrimenti `${TMPDIR:-/tmp}/zellij-<uid>`
    (uid ignoto nel WASM: 10 cifre, il caso peggiore), più `/contract_version_1`. Budget < 1 =
    errore. Il troncamento può far coincidere due path lunghi diversi (limite documentato).
@@ -417,12 +417,12 @@ layout {
   ⏎ connect · ^x remove · tab preview · esc       ultima riga: aiuto (se rows ≥ 8)
 ```
 
-Tasti di sesh (`tui.go:544-606`): `enter` connect; `esc` chiude (zesh: prima svuota la query);
+Tasti di sesh (`tui.go:544-606`): `enter` connect; `esc` chiude (zeshij: prima svuota la query);
 `ctrl+c` chiude; `up`/`ctrl+p`/`ctrl+k`, `down`/`ctrl+n`/`ctrl+j`; `ctrl+u`/`ctrl+d` mezza
 pagina; `ctrl+x` rimozione con conferma (viva → kill; EXITED → delete; zoxide →
 `remove_command`; config e layout → messaggio; **sessione corrente → rifiutata con un messaggio**, perché
 `kill_sessions` sulla corrente fa uscire da Zellij tutti i suoi client, critica F2); `tab`
-preview (zesh, D18) e `ctrl+o` preview (sesh; il preset di default di Zellij lo intercetta,
+preview (zeshij, D18) e `ctrl+o` preview (sesh; il preset di default di Zellij lo intercetta,
 come `ctrl+p` e `ctrl+n`: P10); `#` index mode (1–9); prefisso alias (`/`). Pannello troppo
 stretto per la preview → messaggio; riquadro di conferma troppo alto → domanda su una riga
 nella riga di stato; cursore sulla prima riga finché l'utente non preme un tasto (D18). Dal textinput: caratteri, `backspace`,
@@ -462,35 +462,35 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 
 ## 12. Deviazioni volute da sesh
 
-| Tema | sesh | zesh | Motivo |
+| Tema | sesh | zeshij | Motivo |
 | --- | --- | --- | --- |
 | `/` nei nomi | ammesso (tmux) | sostituito con `session_separator` | V1 |
 | Lunghezza nomi | libera | troncata al budget del socket | V2 |
 | Sessioni EXITED | n/a | stessa sorgente delle vive (`tmux`/`zellij` in `sort_order`), dopo le vive; dedup livello 0 | Zellij le resuscita con `switch_session` |
-| Ordine delle sessioni vive | `last_attached` | corrente, poi storico zesh, poi `creation_time` | Zellij non espone `last_attached` |
-| `last` | `session_last_attached` | storico `/cache/history` (solo switch fatti con zesh) | V8 |
+| Ordine delle sessioni vive | `last_attached` | corrente, poi storico zeshij, poi `creation_time` | Zellij non espone `last_attached` |
+| `last` | `session_last_attached` | storico `/cache/history` (solo switch fatti con zeshij) | V8 |
 | `esc` | esce | svuota la query, poi chiude | convenzione dei plugin Zellij |
 | zoxide assente | `sesh list` fallisce | messaggio di stato, lista senza zoxide | robustezza |
 | Wildcard via zoxide | finestre e disable ignorati (incoerenza) | applicati come per le directory | stessa directory, stesso risultato |
 | import relativi | alla cwd del processo | alla cartella del file di config | il plugin non ha una cwd significativa |
 | `ShortenHome` | prefisso semplice (`/home/user2` → `~2`) | prefisso al confine di directory | bug |
-| `strict_mode` | supportato | ignorato | zesh non supporta tutte le chiavi di sesh |
+| `strict_mode` | supportato | ignorato | zeshij non supporta tutte le chiavi di sesh |
 | Config non valida | il comando fallisce | errore nel picker, lista senza config | robustezza |
 | Fallback di finestre e preview | il connect ignora `[default_session] windows` e le finestre/preview della wildcard per le `[[session]]`; `--json` li dichiara | una sola regola, `applyFallbacks` (`lister/format.go:115-132`) | coerenza tra lista, preview e sessione creata |
 | `ctrl+x` sulla sessione corrente | `kill-session` (segue `detach-on-destroy`) | rifiutato con un messaggio | in Zellij tutti i client della sessione escono (critica F2) |
 | Bug #388 (worktree "fratello") | nome `master/Users/…` | se il path non sta sotto l'ancora git si usa `show-toplevel` come ancora, altrimenti `dirName` | bug (critica F14) |
 | Startup command | digitato con `send-keys` nella shell | `<shell> -ic "<cmd>⏎exec <shell>"`: la shell legge la sua config due volte e il comando non entra nella history | non si può scrivere in un'altra sessione (D7) |
-| Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zesh (`/cache/paths`) | Zellij non lo espone (critica F7) |
+| Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zeshij (`/cache/paths`) | Zellij non lo espone (critica F7) |
 | `[icons]` `zellij` e `dead` | chiavi sconosciute = errore | accettate | un `sesh.toml` condiviso con sesh non deve usarle (critica F12) |
 | Pipe con più client | `ResolveClient` sceglie un client | la pipe la gestisce un'istanza nascosta, che sposta il client associato da Zellij | identità con `caller_cwd` (P11); non verificato con più client |
 | Tasto della preview | `ctrl+o` | `tab` (e `ctrl+o`) | il preset di default di Zellij intercetta `Ctrl o` (P10, D18) |
 | Preview in un pannello stretto | nascosta in silenzio | messaggio con la larghezza minima | il pannello flottante è largo metà schermo (D18) |
-| Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zesh: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
+| Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zeshij: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
 | Comandi zoxide di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc. | un target che comincia con `-` non diventa un'opzione (D19) |
 | Output della preview | tutto | prime 500 righe da 4096 byte | memoria del plugin (D19) |
 | tmuxinator | sorgente `tmuxinator` e chiave `[[session]] tmuxinator` (uno startup command) | sorgente `layout` (layout dell'utente) e chiave `[[session]] layout` (la sessione nasce dal layout) | in Zellij il progetto di tmuxinator è un layout (D21) |
 | Preview di una sessione staccata con più tab | pannello attivo della finestra attiva | pannello in focus della prima tab | Zellij non espone l'ultima tab usata (D20, P16) |
-| `list --json` | chiavi di `model.SeshSession`, `Src` = `tmux`… | stesse chiavi nello stesso ordine; `Src` di zesh; `Layout` in più; `Created`, `LastAttached`, `Activity` sempre `null` | sorgenti e dati di Zellij (D23.4) |
+| `list --json` | chiavi di `model.SeshSession`, `Src` = `tmux`… | stesse chiavi nello stesso ordine; `Src` di zeshij; `Layout` in più; `Created`, `LastAttached`, `Activity` sempre `null` | sorgenti e dati di Zellij (D23.4) |
 | `{active_window_name}` di una sessione senza client | finestra attiva di tmux | vuoto | senza client nessuna tab è attiva (P16) |
 | `list --format <fmt>` | un argomento della CLI | il resto del payload, una coppia di virgolette esterne tolta | il payload di `zellij pipe` è una sola stringa (P19) |
 | `--switch` | switch invece di attach | accettato senza effetto | la pipe sposta sempre il client (D23.2) |

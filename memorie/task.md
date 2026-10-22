@@ -44,3 +44,8 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F8.6 | README | FATTO | payload tra virgolette (P19), flag di `list`, formato, JSON, motivi delle voci non portate | — |
 | F8.7 | Review avversaria (2 revisori) e fix | FATTO | 3 finding bassa corretti con test falliti prima del fix; P20 provato dal vivo e corretto per `mkdir` e `root` | D24, P20 |
 | F8.8 | Chiusura: memorie, commit, retain, report | FATTO | — | RIPRESA.md |
+| F9.1 | Controllo del nome `zeshij` | FATTO | libero su GitHub, crates.io e web | D25 |
+| F9.2 | Rinomina `zesh` → `zeshij` (crate, WASM, alias, titolo, messaggi, harness, README) | FATTO | 252 test, clippy 0 warning, 26 controlli dal vivo PASS | D25 |
+| F9.3 | `LICENSE` MIT con il copyright di sesh | FATTO | testo identico a sesh, `license = "MIT"` in `Cargo.toml`, sezione Licenza nel README | D25.4 |
+| F9.4 | Remote GitHub privato | FATTO | `ichelema/zeshij`, `PRIVATE`; storia senza segreti | D25.5 |
+| F9.5 | Memorie, commit, push, report | FATTO | — | RIPRESA.md |

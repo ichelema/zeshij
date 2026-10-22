@@ -1,5 +1,5 @@
 //! sesh.toml model (sesh `model/config.go`), loading rules (sesh `configurator/`) and the
-//! plugin's own KDL options. Keys zesh does not support are ignored (decisioni.md D13).
+//! plugin's own KDL options. Keys zeshij does not support are ignored (decisioni.md D13).
 
 use crate::paths::{self, Env};
 use crate::sources::Source;

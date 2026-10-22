@@ -74,3 +74,6 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-22 | dal vivo F8.7 | `root .` da `alpha` e da `beta` a 20 ms di distanza, 5 volte | LIMITE → P20 | entrambe `alpha`; in sequenza `beta` |
 | 2026-10-22 | unit test P20 | `relative_paths_only_from_the_pipe_that_launched_the_instance`, fallito prima del fix | PASS | 252 test, clippy 0 warning, WASM 2 979 564 byte |
 | 2026-10-22 | dal vivo P20 | `root .` da `alpha` e `mkdir f8-rel` da `beta` a 20 ms, 3 volte; poi di nuovo `f8-live.mjs` | PASS | `beta` riceve il rifiuto, nessuna cartella `f8-rel`; 26 controlli PASS |
+| 2026-10-22 | F9 rinomina | `cargo test`, `cargo clippy`, `cargo wasm` dopo `zesh` → `zeshij`; `grep -w zesh` su sorgenti, README, `Cargo.toml`, `scripts/zt.sh` | PASS | 252 test, clippy 0 warning, `zeshij.wasm` 2 979 740 byte; nessun vecchio nome, nessun `roberte777`/`zeshion` cambiato per errore |
+| 2026-10-22 | dal vivo F9 | `f8-live.mjs` con il plugin `zeshij.wasm` (permesso concesso di nuovo per il nuovo URL) | PASS | 26 controlli, messaggi `zeshij: …`, nessuna sessione rimasta |
+| 2026-10-22 | F9 licenza e push | `diff` di `LICENSE` (senza le righe di copyright) con `upstream/sesh/LICENSE`; ricerca di token e chiavi nei file tracciati e in `git log -p --all` | PASS | testo identico; 0 segreti |

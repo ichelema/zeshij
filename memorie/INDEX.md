@@ -1,6 +1,6 @@
-# Indice delle memorie — zesh
+# Indice delle memorie — zeshij
 
-Questa cartella registra il lavoro sul progetto **zesh**: il port di
+Questa cartella registra il lavoro sul progetto **zeshij** (fino alla Fase 8 `zesh`, D25): il port di
 [sesh](https://github.com/joshmedeski/sesh) come plugin per Zellij al posto di tmux.
 
 Regola d'uso: ogni file ha un solo scopo. Aggiorna il file giusto subito dopo ogni passo,

@@ -1,4 +1,4 @@
-# PLAN — zesh: sesh come plugin Zellij
+# PLAN — zeshij: sesh come plugin Zellij
 
 > Piano operativo. Architettura e contratto dei moduli: [memorie/reference/architettura.md](memorie/reference/architettura.md).
 > Decisioni con motivazione: [memorie/decisioni.md](memorie/decisioni.md). Stato e budget agenti:
@@ -93,8 +93,8 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 | S6 | `ctrl+x` su una sessione viva | conferma, kill, voce sparita |
 | S6b | `ctrl+x` sulla sessione corrente | messaggio, nessun kill |
 | S7 | pipe `last` | ritorno alla sessione precedente |
-| S8a | pipe `connect <path>` con zesh non in esecuzione | zesh parte, mette in coda, connette; la CLI esce con rc 0 entro 2 s e stampa l'esito; nessun pannello resta aperto |
-| S8b | pipe con zesh già aperto (stessa identità) | nessuna seconda istanza |
+| S8a | pipe `connect <path>` con zeshij non in esecuzione | zeshij parte, mette in coda, connette; la CLI esce con rc 0 entro 2 s e stampa l'esito; nessun pannello resta aperto |
+| S8b | pipe con zeshij già aperto (stessa identità) | nessuna seconda istanza |
 | S8c | pipe `connect` verso un target inesistente | `no connection found for 'x'` sullo stdout della CLI |
 | S8d | pipe con stdin non terminale (`< /dev/null`) | il `payload None` finale non lascia pannelli aperti nella sessione lasciata |
 | S9 | nome con `/` (git namer) | sessione creata con `∕` |
@@ -139,3 +139,10 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 | F8.8 | Chiusura | memorie, RIPRESA, commit, report |
 
 - [x] F8.1 · [x] F8.2 · [x] F8.3 · [x] F8.4 · [x] F8.5 · [x] F8.6 · [x] F8.7 · [x] F8.8
+
+### Fase 9 — Nome, licenza, remote (D25)
+- [x] F9.1 Controllo che `zeshij` sia libero (GitHub, crates.io, web)
+- [x] F9.2 Rinomina `zesh` → `zeshij`: test, clippy, WASM e prove dal vivo PASS
+- [x] F9.3 `LICENSE` MIT con il copyright di sesh; `license` in `Cargo.toml`; README
+- [x] F9.4 Repository GitHub privato `ichelema/zeshij`, remote `origin`
+- [x] F9.5 Memorie, commit, push, report

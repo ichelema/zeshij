@@ -1,6 +1,6 @@
 //! State kept in `/cache` (decisioni.md D8), shared by every instance with the same plugin URL:
-//! - `/cache/history`: sessions left with zesh, most recent first, one name per line (`last`);
-//! - `/cache/paths`: `name\tpath` of the sessions zesh created, newest first (Zellij does not
+//! - `/cache/history`: sessions left with zeshij, most recent first, one name per line (`last`);
+//! - `/cache/paths`: `name\tpath` of the sessions zeshij created, newest first (Zellij does not
 //!   expose a session's directory; used for dedup, preview and `zoxide add`).
 
 use crate::config::is_blacklisted;
