@@ -199,7 +199,7 @@ schermata lo compone `app.rs`.
 | `Switch { name }` | `switch_session(Some(name))` |
 | `Create { name, cwd, kdl: None }` | `switch_session_with_cwd(Some(name), Some(cwd))` |
 | `Create { name, cwd, kdl: Some(kdl) }` | `switch_session_with_layout(Some(name), Stringified(kdl), Some(cwd))` |
-| `CreateFromLayout { name, cwd, layout }` | `switch_session_with_layout(Some(name), File(layout, default), Some(cwd))` (D21) |
+| `CreateFromLayout { name, cwd, layout, builtin }` | `switch_session_with_layout(Some(name), BuiltIn(layout)` se `builtin`, altrimenti `File(layout, default), Some(cwd))` (D21, D22) |
 | `Kill { name }` / `DeleteDead { name }` | `kill_sessions` / `delete_dead_session` → `App::on_removed` |
 | `RecordHistory { left }` / `RecordPath { name, path }` | `history::record` / `history::record_path` |
 | `SetTimeout(f64)` | `set_timeout` |
@@ -370,6 +370,7 @@ Scelta del modo di creazione (`layout::creation_plan`):
 | --- | --- | --- |
 | nessuno startup command, nessuna finestra, path fuori da `/host`, `/data`, `/cache`, `/tmp` | `switch_session_with_cwd(name, path)` | la sessione usa il layout con cui è partito il client (di solito il `default_layout` dell'utente, con i suoi swap layout) — `src/commands.rs:642-855` |
 | altrimenti | `switch_session_with_layout(name, Stringified(kdl), path)` | layout generato qui sotto; la `cwd` scritta nel KDL evita V4 |
+| voce layout o `[[session]] layout` (D21, D22) | `switch_session_with_layout(name, BuiltIn(nome)` o `File(nome o path), cwd)` | il layout dell'utente o di Zellij; cwd sotto `/host`, `/data`, `/cache`, `/tmp` = errore (V4: un file non porta la cwd) |
 
 Il confronto dei prefissi è per componenti, come `Path::strip_prefix` (`/tmpx` non è tradotto).
 
@@ -425,9 +426,10 @@ larga del prompt mostra la coda, con `…` e il cursore; prompt, placeholder e q
 `n`/`N`/`q`/`esc` annulla; `enter` = bottone attivo (default Yes); `←`/`→`/`tab`/`shift+tab`/
 `h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
 
-Preview: viva → schermo del pannello attivo (`zellij -s <s> action dump-screen --pane-id
-terminal_<id> --ansi`, pannello scelto da `capture_pane` nel guscio, D20); se la cattura
-fallisce o è vuota, nome, path e tab da `SessionInfo`; layout → nome e tab dai metadati di
+Preview: viva, e ogni riga config o layout con il nome di una sessione viva (sesh
+`Preview(name)`, D22) → schermo del pannello attivo (`zellij -s <s> action dump-screen
+--pane-id terminal_<id> --ansi`, pannello scelto da `capture_pane` nel guscio, D20); se la
+cattura fallisce o è vuota, nome, path e tab da `SessionInfo`; layout → nome e tab dai metadati di
 Zellij; EXITED → informazioni; config con
 `preview_command` → `$SHELL -c`; config senza o zoxide → `default_session.preview_command` o
 `ls {}` (`{}` = path quotato). Debounce 60 ms, numero di sequenza contro i risultati stantii.

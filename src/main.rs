@@ -113,10 +113,11 @@ impl State {
                     LayoutInfo::Stringified(kdl),
                     Some(PathBuf::from(cwd)),
                 ),
-                // Zellij resolves the name against its layout dir, then its built-in layouts.
-                Effect::CreateFromLayout { name, cwd, layout } => switch_session_with_layout(
+                // Zellij joins its layout dir to a `File` name (`apply_layout_dir`), so a built-in
+                // only loads as `BuiltIn`, as in Zellij's session manager.
+                Effect::CreateFromLayout { name, cwd, layout, builtin } => switch_session_with_layout(
                     Some(&name),
-                    LayoutInfo::File(layout, LayoutMetadata::default()),
+                    if builtin { LayoutInfo::BuiltIn(layout) } else { LayoutInfo::File(layout, LayoutMetadata::default()) },
                     Some(PathBuf::from(cwd)),
                 ),
                 Effect::Kill { name } => {

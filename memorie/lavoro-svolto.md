@@ -59,3 +59,9 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - F6: review avversaria (agenti 11–13, workflow `zesh-review`), 15 finding; 14 corretti con
   test di regressione, 1 respinto con prova (D19). Un revisore aveva cambiato per poco
   `src/config.rs` nel repository: controllato, working tree pulito.
+- F5.3: preview di una sessione viva = schermo del pannello attivo (`dump-screen --pane-id
+  --ansi`), scelta del pannello nel guscio, ripiego sulla scheda delle tab; scoperto che senza
+  client nessuna tab è attiva (P16, D20). Commit `1b82fdb`.
+- F5.4: layout di Zellij come progetti tmuxinator (sorgente `layout`, `[[session]] layout`,
+  `list -T`), harness con `layout_dir` isolato (P17, D21). Commit `31e82bf`.
+- F6 bis: review di F5.3–F5.4 con 2 revisori (agenti 14–15, workflow `zesh-review-f5`).

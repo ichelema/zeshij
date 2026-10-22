@@ -98,6 +98,17 @@ name = "zt-badlay"
 path = "$ZT/work/beta"
 layout = "zt-nope"
 
+[[session]]
+name = "zt-builtin"
+path = "$ZT/work/gamma"
+layout = "compact"
+
+# Never created: zesh refuses layouts where Zellij would move the cwd (/data -> plugin folder).
+[[session]]
+name = "zt-dataproj"
+path = "/data/zt-nope"
+layout = "zt-lay"
+
 [[window]]
 name = "zt-git"
 startup_script = "echo ZT-WINDOW-OK"

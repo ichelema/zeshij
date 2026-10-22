@@ -291,3 +291,29 @@ alternative scartate, conseguenze.
 - **Scartato**: listare anche i built-in (`default`, `compact`… non sono progetti);
   `[default_session] layout` e `[[wildcard]] layout` (sesh legge `tmuxinator` solo dai
   `[[session]]`).
+
+## D22 — Esito della review di F5.3–F5.4 (F6 bis)
+
+- **Contesto**: 2 revisori in sola lettura (API Zellij e robustezza; fedeltà a sesh e macchina a
+  stati), 6 finding (2 media, 4 bassa), tutti confermati nel sorgente; nessun file scritto nel
+  repository (P15 rispettato).
+- **Decisioni**:
+  1. Un layout built-in va a Zellij come `LayoutInfo::BuiltIn` (`CreateFromLayout.builtin`):
+     `apply_layout_dir` (`zellij-server/src/lib.rs:1669`, `data.rs:3015`) unisce la cartella dei
+     layout al nome di un `File`, e il ripiego sui built-in confronta il path intero. Un file
+     dell'utente con lo stesso nome vince, come nella lista di Zellij.
+  2. Prima che Zellij scriva i dati della sessione corrente (primo secondo, P18) la lista dei
+     layout è vuota: i 5 nomi built-in di Zellij 0.45.1 sono fissi in `ZELLIJ_BUILTIN_LAYOUTS`;
+     gli altri nomi passano senza controllo, come file.
+  3. Nome di layout: prima `~`/`$VAR` espansi, poi il suffisso `.kdl` tolto, poi il controllo.
+  4. Layout con cwd sotto `/host`, `/data`, `/cache` o `/tmp`: rifiutato con un messaggio.
+     `switch_session_with_layout` passa la cwd da `translate_plugin_path`
+     (`zellij_exports.rs:142-157`) e un file di layout non può portarla nel KDL (V4).
+  5. Le righe layout prendono alias e `alias_auto_connect` del `[[session]]` con lo stesso nome
+     (sesh `aliasByName[item.name]`, `picker/tui.go:374-377`).
+  6. Preview per nome come sesh (`previewer/previewer.go`: prima la strategia tmux, per ogni
+     riga): una riga config o layout con il nome di una sessione viva mostra lo schermo di quella
+     sessione.
+  7. Un file di layout che non esiste o non è valido: Zellij crea la sessione con il suo layout
+     di default, senza errore (`cli_assets.rs:80-86`); zesh non controlla i path, il README lo
+     dice.

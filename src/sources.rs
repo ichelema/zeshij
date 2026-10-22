@@ -86,7 +86,7 @@ pub struct Entry {
     /// zoxide score; 0 for the other sources.
     pub score: f64,
     /// `[[session]].alias` of a config entry, or of the `[[session]]` whose Zellij name
-    /// (`naming::zellij_session_name`) equals a live or EXITED session's name.
+    /// (`naming::zellij_session_name`) equals a live or EXITED session's or a layout's name.
     pub alias: Option<String>,
     /// `[[session]].alias_auto_connect` of the same `[[session]]`.
     pub alias_auto_connect: bool,
@@ -228,7 +228,8 @@ pub fn build_entries(input: &ListInput) -> Vec<Entry> {
     }
     let lookups = Lookups::new(input);
     for e in &mut entries {
-        if matches!(e.source, Source::Zellij | Source::Dead)
+        // sesh `aliasByName[item.name]` (`picker/tui.go`): every row named like the [[session]].
+        if matches!(e.source, Source::Zellij | Source::Dead | Source::Layout)
             && let Some(s) = lookups.alias_owner(&e.name)
         {
             e.alias = Some(s.alias.clone());
@@ -835,6 +836,19 @@ mod tests {
 
     fn layout(name: &str, builtin: bool) -> LayoutData {
         LayoutData { name: name.into(), tabs: vec!["Tab #1".into()], builtin }
+    }
+
+    #[test]
+    fn layout_rows_get_the_alias_of_their_name() {
+        // sesh `aliasByName[item.name]` (picker/tui.go): every row named like the [[session]].
+        let fx = Fx {
+            config: cfg("[[session]]\nname = \"dev\"\nalias = \"d\"\nalias_auto_connect = true\nicon = \"X\""),
+            layouts: vec![layout("dev", false)],
+            sources: Sources { layout: true, ..Sources::NONE },
+            ..Fx::default()
+        };
+        let e = fx.build();
+        assert_eq!((e[0].alias.as_deref(), e[0].alias_auto_connect, e[0].icon.as_deref()), (Some("d"), true, Some("X")));
     }
 
     #[test]

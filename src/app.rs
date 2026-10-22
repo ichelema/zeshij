@@ -21,6 +21,9 @@ const PREVIEW_DEBOUNCE_SECS: f64 = 0.06;
 const PREVIEW_MAX_LINES: usize = 500;
 const PREVIEW_MAX_LINE_BYTES: usize = 4096;
 const HEADER_ROWS: usize = 2;
+/// Zellij 0.45.1's own layouts (`Layout::list_available_layouts`), known before the session's
+/// info lists them. ponytail: fixed list, check it when moving to a newer zellij-tile.
+const ZELLIJ_BUILTIN_LAYOUTS: [&str; 5] = ["default", "strider", "disable-status-bar", "compact", "classic"];
 
 /// What `main.rs` must do, in order (architettura.md §4).
 #[derive(Debug, Clone, PartialEq)]
@@ -31,9 +34,9 @@ pub enum Effect {
     Switch { name: String },
     /// `kdl: None` = `switch_session_with_cwd`, else `switch_session_with_layout`.
     Create { name: String, cwd: String, kdl: Option<String> },
-    /// `switch_session_with_layout` with `LayoutInfo::File(layout)`: a name in the layout dir
-    /// (or a built-in) or a path (D21).
-    CreateFromLayout { name: String, cwd: String, layout: String },
+    /// `switch_session_with_layout` with `LayoutInfo::BuiltIn(layout)` when `builtin`, else
+    /// `LayoutInfo::File(layout)`: a name in the layout dir or a path (D21).
+    CreateFromLayout { name: String, cwd: String, layout: String, builtin: bool },
     /// `kill_sessions`, then [`App::on_removed`].
     Kill { name: String },
     /// `delete_dead_session`, then [`App::on_removed`].
@@ -841,11 +844,44 @@ impl App {
             Ok(name) => match self.find_session(&name) {
                 Some(existing) => self.switch_to(existing, None, origin, false),
                 None => {
-                    let create = Effect::CreateFromLayout { name: name.clone(), cwd: self.home.clone(), layout };
-                    self.launch(name, None, create, None, origin)
+                    let home = self.home.clone();
+                    self.create_from_layout(name, home, &layout, None, origin)
                 }
             },
         }
+    }
+
+    /// D21: `layout_name` is a name of `available_layouts` (a user file wins over a built-in) or
+    /// a path; `record` = the `[[session]]` path, kept in `/cache/paths` and zoxide.
+    fn create_from_layout(&mut self, name: String, cwd: String, layout_name: &str, record: Option<String>, origin: Origin) -> Vec<Effect> {
+        // Zellij maps these to the plugin's folders (`translate_plugin_path`), and a layout file
+        // cannot carry the cwd as the generated KDL does (V4).
+        if layout::needs_kdl_cwd(&cwd) {
+            let why = "Zellij maps /host, /data, /cache and /tmp to the plugin's folders";
+            return self.fail(&origin, format!("can't create {name} from a layout in {cwd}: {why}"));
+        }
+        let expanded = paths::expand_path(layout_name, &self.home, &*self.env);
+        let (layout, builtin) = if expanded.contains('/') {
+            (expanded, false)
+        } else {
+            let stem = expanded.strip_suffix(".kdl").unwrap_or(&expanded).to_string();
+            // The list is empty until Zellij writes the session's info (its first second).
+            let listed = !self.layouts.is_empty();
+            let user = self.layouts.iter().any(|l| !l.builtin && l.name == stem);
+            let builtin = !user
+                && if listed {
+                    self.layouts.iter().any(|l| l.builtin && l.name == stem)
+                } else {
+                    ZELLIJ_BUILTIN_LAYOUTS.contains(&stem.as_str())
+                };
+            // Zellij gives no answer for a layout it cannot load: it uses its default one.
+            if !user && !builtin && listed {
+                return self.fail(&origin, format!("unknown layout '{stem}'"));
+            }
+            (stem, builtin)
+        };
+        let create = Effect::CreateFromLayout { name: name.clone(), cwd, layout, builtin };
+        self.launch(name, record, create, None, origin)
     }
 
     /// sesh `connect` chain for a typed target (architettura.md §5).
@@ -1010,13 +1046,7 @@ impl App {
             .map(|s| s.layout.clone())
             .filter(|l| !l.is_empty() && command.is_none());
         if let Some(layout) = session_layout {
-            // Zellij gives no answer for a layout it cannot load: check the names it knows.
-            if !layout.contains('/') && !self.layouts.iter().any(|l| l.name == layout) {
-                return self.fail(&origin, format!("unknown layout '{layout}'"));
-            }
-            let layout = paths::expand_path(&layout, &self.home, &*self.env);
-            let create = Effect::CreateFromLayout { name: name.clone(), cwd: path.clone(), layout };
-            return self.launch(name, Some(path), create, None, origin);
+            return self.create_from_layout(name, path.clone(), &layout, Some(path), origin);
         }
         let mut warning = None;
         let (startup, windows) = {
@@ -1307,28 +1337,33 @@ impl App {
             return Vec::new();
         }
         let path = e.path.clone();
+        let shown_path = path.as_deref().map(|p| paths::shorten_home(p, &self.home));
+        // sesh `Preview(name)` tries its tmux strategy first, for every row
+        // (`previewer/previewer.go`): a row named like a live session shows that session's
+        // screen, `tmux capture-pane -e -p` there. `dump-screen` works without clients too.
+        let live_name = match e.source {
+            Source::Zellij => Some(e.name.clone()),
+            Source::Config | Source::Layout => {
+                naming::zellij_session_name(&e.name, &self.opts.session_separator, self.budget).ok()
+            }
+            Source::Dead | Source::Zoxide => None,
+        };
+        let live = live_name.and_then(|n| self.live.iter().find(|s| s.name == n));
+        if let Some((session, id, tabs)) = live.and_then(|s| s.pane.map(|id| (s.name.clone(), id, s.tabs.clone()))) {
+            self.preview.fallback = Some(tabs_card(&session, shown_path.as_deref(), &tabs));
+            let pane = format!("terminal_{id}");
+            let argv = ["zellij", "-s", &session, "action", "dump-screen", "--pane-id", &pane, "--ansi"];
+            return vec![cmd("preview", argv.map(String::from).to_vec(), &[("seq", self.preview.seq.to_string())])];
+        }
         match e.source {
             Source::Layout => {
-                let tabs = self.layouts.iter().find(|l| l.name == e.name).map(|l| l.tabs.clone()).unwrap_or_default();
+                let tabs = self.layouts.iter().find(|l| !l.builtin && l.name == e.name).map(|l| l.tabs.clone()).unwrap_or_default();
                 self.preview.text = Some(tabs_card(&e.name, Some("Zellij layout"), &tabs));
                 Vec::new()
             }
             Source::Zellij => {
-                let t = tabs_card(&e.name, path.map(|p| paths::shorten_home(&p, &self.home)).as_deref(), &e.tabs);
-                // sesh shows `tmux capture-pane -e -p` (`previewer/tmux.go`); `dump-screen`
-                // works on sessions without clients too.
-                match self.live.iter().find(|s| s.name == e.name).and_then(|s| s.pane) {
-                    Some(id) => {
-                        self.preview.fallback = Some(t);
-                        let pane = format!("terminal_{id}");
-                        let argv = ["zellij", "-s", &e.name, "action", "dump-screen", "--pane-id", &pane, "--ansi"];
-                        vec![cmd("preview", argv.map(String::from).to_vec(), &[("seq", self.preview.seq.to_string())])]
-                    }
-                    None => {
-                        self.preview.text = Some(t);
-                        Vec::new()
-                    }
-                }
+                self.preview.text = Some(tabs_card(&e.name, shown_path.as_deref(), &e.tabs));
+                Vec::new()
             }
             Source::Dead => {
                 let ago = e.dead_age_secs.map(human_age).unwrap_or_default();
@@ -1660,7 +1695,7 @@ mod tests {
     }
 
     fn new_app_with(options: &[(&str, &str)], history: &[&str]) -> App {
-        let env: HashMap<String, String> = [("HOME", "/home/u"), ("SHELL", "/bin/zsh"), ("XDG_RUNTIME_DIR", "/run/user/1000")]
+        let env: HashMap<String, String> = [("HOME", "/home/u"), ("SHELL", "/bin/zsh"), ("XDG_RUNTIME_DIR", "/run/user/1000"), ("ZESH_LAYOUT", "dev")]
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
@@ -1824,7 +1859,9 @@ mod tests {
     fn boot_with_layouts(app: &mut App, config: Option<&str>, sessions: Vec<SessionData>) {
         boot(app, config, "", sessions.clone());
         let tabs = vec!["editor".to_string(), "logs".to_string()];
+        // A user layout can share a built-in's name (`dev` here): the preview shows the user's.
         let layouts = vec![
+            LayoutData { name: "dev".into(), tabs: Vec::new(), builtin: true },
             LayoutData { name: "dev".into(), tabs: tabs.clone(), builtin: false },
             LayoutData { name: "compact".into(), tabs, builtin: true },
         ];
@@ -1832,7 +1869,11 @@ mod tests {
     }
 
     fn from_layout(name: &str, cwd: &str, layout: &str) -> Effect {
-        Effect::CreateFromLayout { name: name.into(), cwd: cwd.into(), layout: layout.into() }
+        Effect::CreateFromLayout { name: name.into(), cwd: cwd.into(), layout: layout.into(), builtin: false }
+    }
+
+    fn from_builtin(name: &str, cwd: &str, layout: &str) -> Effect {
+        Effect::CreateFromLayout { name: name.into(), cwd: cwd.into(), layout: layout.into(), builtin: true }
     }
 
     #[test]
@@ -1872,7 +1913,9 @@ mod tests {
         let cfg = "[[session]]\nname = \"proj\"\npath = \"/srv/proj\"\nlayout = \"dev\"\nstartup_command = \"nvim\"\nwindows = [\"w\"]\n\
                    [[session]]\nname = \"bar\"\npath = \"/srv/bar\"\nlayout = \"compact\"\n\
                    [[session]]\nname = \"file\"\npath = \"/srv/file\"\nlayout = \"~/l/x.kdl\"\n\
-                   [[session]]\nname = \"typo\"\npath = \"/srv/typo\"\nlayout = \"dve\"\n";
+                   [[session]]\nname = \"typo\"\npath = \"/srv/typo\"\nlayout = \"dve\"\n\
+                   [[session]]\nname = \"ext\"\npath = \"/srv/ext\"\nlayout = \"dev.kdl\"\n\
+                   [[session]]\nname = \"var\"\npath = \"/srv/var\"\nlayout = \"$ZESH_LAYOUT\"\n";
         let connect = |target: &str, args: &BTreeMap<String, String>| {
             let mut app = new_app();
             boot_with_layouts(&mut app, Some(cfg), vec![live("main", true)]);
@@ -1883,7 +1926,10 @@ mod tests {
         assert!(fx.contains(&Effect::RecordPath { name: "proj".into(), path: "/srv/proj".into() }));
         assert!(run_of(&fx, "zadd").is_some(), "a [[session]] path, as without a layout");
         assert_effect_order(&fx);
-        assert!(connect("bar", &no_args()).contains(&from_layout("bar", "/srv/bar", "compact")), "built-in names are known");
+        // Zellij joins its layout dir to a `File` name: a built-in must go as `BuiltIn`.
+        assert!(connect("bar", &no_args()).contains(&from_builtin("bar", "/srv/bar", "compact")), "built-in names are known");
+        assert!(connect("ext", &no_args()).contains(&from_layout("ext", "/srv/ext", "dev")), "a .kdl suffix is the same name");
+        assert!(connect("var", &no_args()).contains(&from_layout("var", "/srv/var", "dev")), "expanded before the check");
         assert!(connect("file", &no_args()).contains(&from_layout("file", "/srv/file", "/home/u/l/x.kdl")), "paths: expanded only");
         let fx = connect("typo", &no_args());
         assert_eq!(cli_text(&fx), "zesh: unknown layout 'dve'\n");
@@ -1892,6 +1938,55 @@ mod tests {
         let args = BTreeMap::from([("command".to_string(), "htop".to_string())]);
         let fx = connect("proj", &args);
         assert!(fx.iter().any(|e| matches!(e, Effect::Create { kdl: Some(k), .. } if k.contains("htop"))), "{fx:?}");
+    }
+
+    #[test]
+    fn an_empty_layout_list_refuses_no_name() {
+        // The first second of a session: Zellij has not written its session info yet.
+        let cfg = "[[session]]\nname = \"proj\"\npath = \"/srv/proj\"\nlayout = \"dev\"\n\
+                   [[session]]\nname = \"bar\"\npath = \"/srv/bar\"\nlayout = \"compact\"\n";
+        let connect = |target: &str| {
+            let mut app = new_app();
+            boot(&mut app, Some(cfg), "", vec![live("main", true)]);
+            app.on_pipe(Origin::Message, "connect", Some(target), &no_args())
+        };
+        let fx = connect("proj");
+        assert!(fx.contains(&from_layout("proj", "/srv/proj", "dev")), "{fx:?}");
+        let fx = connect("bar");
+        assert!(fx.contains(&from_builtin("bar", "/srv/bar", "compact")), "Zellij's own names are known: {fx:?}");
+    }
+
+    #[test]
+    fn layouts_are_refused_where_zellij_would_move_the_cwd() {
+        // `translate_plugin_path` maps /host, /data, /cache and /tmp to the plugin's folders.
+        let cfg = "[[session]]\nname = \"scratch\"\npath = \"/tmp/scratch\"\nlayout = \"dev\"\n";
+        let mut app = new_app();
+        boot_with_layouts(&mut app, Some(cfg), vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("p".into()), "connect", Some("scratch"), &no_args());
+        assert!(cli_text(&fx).starts_with("zesh: can't create scratch from a layout in /tmp/scratch"), "{fx:?}");
+        assert!(!fx.iter().any(|e| matches!(e, Effect::CreateFromLayout { .. })), "{fx:?}");
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        app.home = "/data/u".into();
+        let fx = app.on_pipe(Origin::Cli("q".into()), "connect", Some("dev"), &no_args());
+        assert!(cli_text(&fx).starts_with("zesh: can't create dev from a layout in /data/u"), "{fx:?}");
+    }
+
+    #[test]
+    fn rows_named_like_a_live_session_preview_its_screen() {
+        // sesh `Preview(name)` tries the tmux strategy first, for every row (previewer.go).
+        let mut app = new_app_with(&[("preview", "true")], &[]);
+        let work = SessionData { pane: Some(3), ..live("work", false) };
+        boot(&mut app, Some("[[session]]\nname = \"work\"\npath = \"/srv/work\"\n"), "", vec![live("main", true), work]);
+        app.render(40, 160);
+        app.on_key(&bare(BareKey::Down));
+        app.on_key(&bare(BareKey::Down));
+        assert_eq!(app.selected_key().as_deref(), Some("config:work"));
+        let mut fx = app.on_timer(PREVIEW_DEBOUNCE_SECS);
+        fx.extend(app.on_timer(PREVIEW_DEBOUNCE_SECS));
+        let (argv, _) = run_of(&fx, "preview").expect("capture");
+        assert_eq!(argv[..3], ["zellij", "-s", "work"]);
+        assert_eq!(argv[6], "terminal_3");
     }
 
     #[test]

@@ -5,14 +5,13 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 6 bis, review breve di F5.3–F5.4 (al massimo 2 revisori), poi
-  Fase 7.
-- **Ultimo passo completato**: F5.4 (layout di Zellij come tmuxinator: sorgente `layout`,
-  `[[session]] layout`, `list -T`; D21, P17), commit "feat: Zellij layouts as tmuxinator
-  projects (F5.4)". 232 test PASS, prove dal vivo PASS. Prima: F5.3 (`1b82fdb`), F6 (`70eca30`).
-- **Prossimo passo**: review di F5.3–F5.4 (agenti 14–15), fix dei finding, poi Fase 7
-  (README finale, memorie, pulizia dei worktree, dei branch e delle sessioni di test
-  `zt-*`, report).
+- **Fase corrente**: Fase 7 (documentazione e chiusura).
+- **Ultimo passo completato**: F6 bis, review di F5.3–F5.4 (agenti 14–15, 6 finding, tutti
+  corretti con test; D22, P18), commit "fix: review findings of F5.3-F5.4 (F6 bis)". 236 test
+  PASS, prove dal vivo PASS. Prima: F5.4 (`31e82bf`), F5.3 (`1b82fdb`), F6 (`70eca30`).
+- **Prossimo passo**: Fase 7: pulizia dei worktree e dei branch uniti
+  (`git worktree remove`, `git branch -d`), chiusura delle sessioni di test `zt-*` nel
+  server isolato, retain in Hindsight, PLAN/RIPRESA finali, report dettagliato all'utente.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
@@ -29,7 +28,7 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **13** (11–13 = revisori F6). Restano 7.
+Limite dell'utente: **20 agenti in totale**. Usati: **15** (14–15 = revisori F5.3–F5.4). Restano 5.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -40,6 +39,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **13** (11–13 = revisori F
 | 5 | F2.2 | critica (deep-reasoner) | Critica avversaria di architettura.md | fatto: 3 alta, 5 media, 8 bassa → §13 |
 | 6–10 | F3.5 | A1 naming, A2 sources, A3 layout, A4 matcher, A5 ui (subagente del workflow, worktree) | Implementazione dei 5 moduli | fatto: 5/5 PASS, uniti in `ad08047` |
 | 11–13 | F6 | R1 fedeltà a sesh, R2 Zellij e sicurezza, R3 UI e prestazioni (`trinity:reviewer`) | Review avversaria in sola lettura | fatto: 15 finding (3 media, 12 bassa) → D19 |
+| 14–15 | F6 bis | R4 API Zellij e robustezza, R5 fedeltà a sesh e macchina a stati (`trinity:reviewer`) | Review di F5.3–F5.4 in sola lettura | fatto: 6 finding (2 media, 4 bassa) → D22 |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).

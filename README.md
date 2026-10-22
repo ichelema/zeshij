@@ -105,7 +105,7 @@ Le opzioni vanno nel blocco dell'alias in `plugins {}`. I valori sono stringhe; 
 | `preview` | `[tui] preview` | `--preview` | preview aperta all'avvio |
 | `query` | vuota | `-q` | query iniziale |
 | `session_separator` | `∕` (U+2215) | — | sostituisce `/` nei nomi: Zellij non accetta `/` |
-| `template` | `default` | — | barre delle sessioni create con layout: `default` (tab-bar e status-bar), `compact` (compact-bar), `none` |
+| `template` | `default` | — | barre delle sessioni con un layout generato da zesh (startup command o finestre): `default` (tab-bar e status-bar), `compact` (compact-bar), `none`. Non vale per i tuoi layout |
 
 ### sesh.toml
 
@@ -168,8 +168,11 @@ I layout di Zellij hanno il ruolo dei progetti di tmuxinator in sesh:
   di Zellij (`default`, `compact`…) non entrano nella lista.
 - `[[session]] layout = "<nome o path>"` crea quella sessione dal layout, nel `path` della
   sessione. Con `layout` zesh non usa `startup_command` e `windows`: le tab e i pannelli li
-  decide il layout. Un nome deve esistere tra i layout di Zellij (anche predefiniti);
-  `~/…` e `$VAR` nei path vengono espansi.
+  decide il layout. Un nome deve esistere tra i layout di Zellij (anche predefiniti, come
+  `compact`; il suffisso `.kdl` è facoltativo); `~/…` e `$VAR` vengono espansi.
+- zesh rifiuta un layout per una sessione sotto `/host`, `/data`, `/cache` o `/tmp`: Zellij
+  sposterebbe la cwd nelle cartelle del plugin. Per questi path usa `startup_command` e
+  `windows`, che non hanno il problema.
 
 ```toml
 [[session]]
@@ -187,7 +190,7 @@ layout = "dev"          # ~/.config/zellij/layouts/dev.kdl
 | `ctrl+u` / `ctrl+d` | mezza pagina su / giù |
 | `enter` | connect alla voce selezionata |
 | `tab` | apre e chiude la preview (anche `ctrl+o` con il preset `unlock-first`) |
-| `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory |
+| `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory. Le voci di `sesh.toml` e i layout non si rimuovono: sono file da cambiare |
 | `ctrl+w` | cancella l'ultima parola della query |
 | incolla del terminale | aggiunge il testo alla query (senza a capo e caratteri di controllo) |
 | `esc` | svuota la query; con la query vuota chiude il picker |
@@ -222,7 +225,7 @@ pannello della sessione corrente.
 
 | Comando | Effetto | Equivalente sesh |
 | --- | --- | --- |
-| `connect <target>` | alias, nome di sessione, voce di config, path o query zoxide, nell'ordine di sesh | `sesh connect` |
+| `connect <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh | `sesh connect` |
 | `last` | torna alla sessione precedente (storico di zesh) | `sesh last` |
 | `list [-c] [-t] [-T] [-z] [-H] [-d] [-i]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
@@ -234,12 +237,12 @@ zellij pipe --plugin zesh -- last
 zellij pipe --plugin zesh -- list -tH
 zellij pipe --plugin zesh -- list -i | fzf --ansi | xargs -I{} zellij pipe --plugin zesh -- connect "{}"
 zellij pipe --plugin zesh -- root "$PWD"
-# come `sesh connect --command`: il comando sostituisce lo startup_command
+# come `sesh connect --command`: il comando sostituisce startup_command (e layout)
 zellij pipe --plugin zesh --args command="nvim ." -- connect ~/code/progetto
 ```
 
-`list` accetta anche le forme lunghe `--config`, `--tmux`/`--zellij`, `--zoxide`,
-`--hide-attached`, `--hide-duplicates`, `--icons`. `-t` comprende le sessioni vive ed EXITED.
+`list` accetta anche le forme lunghe `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`,
+`--zoxide`, `--hide-attached`, `--hide-duplicates`, `--icons`. `-t` comprende le sessioni vive ed EXITED.
 Con `-i` ogni nome ha davanti il glifo della sorgente, che `connect` toglie di nuovo.
 
 Un path relativo (`connect .`) vale per la cartella da cui lanci `zellij pipe`. Al posto del
@@ -257,7 +260,7 @@ inizia con `zesh:`.
 | --- | --- | --- |
 | Finestre | finestre di tmux | tab di Zellij |
 | Startup command | scritto con `send-keys` nella shell | `<shell> -ic "<cmd>⏎exec <shell>"` in un layout generato (nushell: `nu -e`) |
-| Layout delle sessioni nuove | quello di tmux | senza startup né finestre: il layout di default del client (con i suoi swap layout); altrimenti un layout generato con le barre di `template` |
+| Layout delle sessioni nuove | quello di tmux | da un layout della lista o con `[[session]] layout`: quel layout; senza startup né finestre: il layout di default del client (con i suoi swap layout); altrimenti un layout generato con le barre di `template` |
 | Nomi | `/` ammesso | `/` diventa `∕` (`session_separator`); nomi troppo lunghi per il socket vengono accorciati |
 | Ordine delle sessioni | `last_attached` di tmux | corrente, poi storico di zesh, poi creazione |
 | `last` | `session_last_attached` | storico di zesh: conta solo gli switch fatti con zesh |
@@ -292,8 +295,11 @@ Non portati: tmux-pane, `tmux_command`, `clone`, `mkdir`, `rename`, `window`,
 - **Storico.** `last` e l'ordine delle sessioni usano `/cache/history` del plugin: le sessioni
   cambiate senza zesh non entrano nello storico.
 - **Layout da path.** zesh controlla i nomi dei layout, non i path: se il file di
-  `[[session]] layout = "~/…/x.kdl"` non esiste o non è valido, Zellij non crea la sessione e
-  non dà errore.
+  `[[session]] layout = "~/…/x.kdl"` non esiste o non è valido, Zellij crea la sessione con
+  il suo layout di default, senza errore.
+- **Primo secondo di una sessione.** Zellij scrive i dati della sessione corrente circa un
+  secondo dopo l'avvio: in quel momento `list` e `list -T` possono non mostrare la sessione
+  corrente e i tuoi layout.
 
 ## Sviluppo e test
 
@@ -308,8 +314,8 @@ nativo; `src/main.rs` è il guscio che esegue gli `Effect` con le API di `zellij
 moduli (`config`, `sources`, `naming`, `layout`, `matcher`, `ui`, `history`, `paths`) portano
 la logica di sesh, con i test di sesh dove esistono.
 
-`scripts/zt.sh` avvia Zellij dentro un server tmux dedicato, con socket, cache, config e
-database zoxide isolati in `~/.claude/tmp/zt`: i test dal vivo non toccano le tue sessioni né
+`scripts/zt.sh` avvia Zellij dentro un server tmux dedicato, con socket, cache, config, layout
+e database zoxide isolati in `~/.claude/tmp/zt`: i test dal vivo non toccano le tue sessioni né
 la tua config.
 
 ```sh

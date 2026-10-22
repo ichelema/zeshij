@@ -178,3 +178,17 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   default dell'utente.
 - **Fix**: `scripts/zt.sh` scrive `layout_dir "$ZELLIJ_CONFIG_DIR/layouts"` e il layout di test
   `zt-lay.kdl`. Il file dell'utente non è mai stato cambiato (solo letto con `ls`).
+
+## P18 — Primo secondo di una sessione: `get_session_list` non ha la sessione corrente (FATTO DI ZELLIJ)
+
+- **Sintomo** (F6 bis, dal vivo): `zt.sh start` e subito `pipe "connect zt-builtin"`
+  (`layout = "compact"`): la sessione nasce con il layout di default. Con la sessione avviata da
+  qualche secondo lo stesso comando dà la `compact-bar`.
+- **Causa**: `get_session_list` legge le sessioni da disco (`read_live_session_states`) e mette
+  `available_layouts` solo sulla sessione corrente se il suo `session-metadata.kdl` esiste già
+  (`background_jobs.rs:799-820`); il file arriva entro circa 1 s. Senza lista zesh mandava
+  `compact` come `File`, che Zellij non trova (D22.1).
+- **Fix**: nomi built-in fissi quando la lista è vuota (D22.2); prova dal vivo ripetuta con la
+  pipe subito dopo l'avvio: `compact-bar` presente. La sessione corrente resta nota da
+  `ModeUpdate`. Limite rimasto: in quel secondo `list` e `list -T` possono non mostrare la
+  sessione corrente e i layout (README).
