@@ -5,16 +5,17 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 9 completa: il progetto si chiama **zeshij** (D25),
-  licenza MIT (`LICENSE`), remote privato `origin` = `https://github.com/ichelema/zeshij`.
-  La cartella locale resta `zesh`. Fase 8: decisioni D23–D24, problemi P19–P20.
-- **Ultimo passo completato**: F9.5, commit `854a185` "chore: rename to zeshij, MIT license
-  (phase 9)" e push di `main`; il push ha chiesto un workaround per le credenziali (P21). 252 test PASS, clippy pulito, `zeshij.wasm` 2 979 740 byte; 26 controlli
-  dal vivo PASS con `<scratchpad>/f8-live.mjs` (lo script è nella scratchpad di questa
-  sessione).
+- **Fase corrente**: nessuna. Fase 10 completa: `connect -r`/`--root` (D26). Fase 9: il
+  progetto si chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
+  `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
+- **Ultimo passo completato**: F10.2, commit "feat: connect -r/--root (phase 10)" e push di
+  `main`. 255 test PASS, clippy pulito, `zeshij.wasm` 2 982 944 byte; dal vivo 16 controlli
+  PASS con `<scratchpad>/f10-live.mjs` e 26 con `<scratchpad>/f8-live.mjs` (gli script sono
+  nella scratchpad di questa sessione).
 - **Prossimo passo**: aspettare l'utente.
-- **Domande di F7**: risolte in D25. Idee non pianificate: `[default_session] layout`,
-  refresh periodico della preview.
+- **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10): `list -n`,
+  `list --icons-exclude`, `preview <nome>` per la pipe, `clone`, `picker --no-alias-auto`.
+  Altre idee: `[default_session] layout`, refresh periodico della preview.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo
@@ -69,6 +70,7 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 6. Dopo il report: portare `mkdir`, `list -b`, `list --json`, `list --format` (Fase 8, D23).
 7. "cambiamo nome in zeshij se disponibile aggiungi licenza MIT con il copyright di sesh, si
    remote Github privato per ora" (Fase 9, D25).
+8. "porta connect -r" (Fase 10, D26).
 
 ## Ambiente
 

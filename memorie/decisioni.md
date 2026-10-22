@@ -415,3 +415,34 @@ alternative scartate, conseguenze.
   `.wasm`.
 - **Scartato**: rinominare la cartella locale (punto 2); alias `zesh` per compatibilità (nessun
   utente esterno).
+
+## D26 — `connect -r`/`--root` (Fase 10)
+
+- **Contesto**: dopo la tabella delle voci di sesh non portate, l'utente ha chiesto "porta
+  connect -r". sesh (`seshcli/connect.go:36-47`): se `RootDir(name)` trova una root, `name`
+  diventa la root; poi `RemoveIcon` e la catena di `connect`. `RootDir` (`dir/dir.go:43-89`):
+  se `git -C <path> rev-parse --git-common-dir` finisce con `/.bare`, la root è
+  `<top>/<elemento 1 di path senza <top>>`; altrimenti `git rev-parse --show-toplevel`. sesh non
+  ha test per `RootDir` né per `--root`.
+- **Decisioni**:
+  1. Nessun comando nuovo: `naming::root_dir` usa la probe che c'è già. Il layout bare si
+     riconosce dalla prima voce del porcelain (`worktree <top>/.bare` con `bare`). La prova con
+     git (test.md, 2026-10-22) dà lo stesso path di `--git-common-dir`, anche passando da un link
+     simbolico.
+  2. zeshij cerca la root nel path risolto (`pwd -P`), non nell'argomento. Quindi `.` e i path
+     relativi funzionano anche nel layout bare, e un worktree fuori da `<top>` prende la sua top
+     level. La cartella `<top>` non ha root: lì sesh fa `Split("", "/")[1]` e va in panic. Un
+     repository normale con la git dir chiamata `.bare` prende la top level; sesh lo tratta come
+     bare.
+  3. zeshij toglie l'icona di `list -i` prima di cercare la root. In sesh `RootDir` riceve il
+     nome con l'icona, non trova la root, e `-r` non ha effetto.
+  4. Flag nel payload: `-r`, `--root` e le combinazioni di cobra (`-rs`, `-sr`).
+     `without_switch` diventa `without_flags(arg, letters)`: `connect` legge `r` e `s`, `mkdir`
+     solo `s`.
+  5. Un path relativo da una pipe che non ha avviato l'istanza viene rifiutato, come per `root` e
+     `mkdir` (P20). Vale anche per un nome come `work`, perché la probe lo cerca nella cartella
+     corrente.
+  6. Senza root (il target non è una directory, oppure è fuori da git), la catena parte dal
+     target, come in sesh.
+- **Scartato**: aggiungere `git rev-parse --git-common-dir` allo script della probe. Cambierebbe
+  il formato per tutti i `connect`, con lo stesso risultato nel layout `.bare`.

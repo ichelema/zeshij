@@ -33,6 +33,7 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 | **MVP** | lettura di `sesh.toml` (chiavi in §6); sorgenti zellij (vive + EXITED), config, zoxide; `sort_order` con gruppi, blacklist, hide-attached, dedup; icone; picker con fuzzy, tasti di sesh, `show_windows`, separatore di gruppo, modalità `#` e `/` (alias, auto-connect); preview (`ctrl+o`); rimozione con conferma (`ctrl+x`); connect completo (catena di sesh, naming git/dir/sostituzioni, startup command, finestre → tab, wildcard, `zoxide add`); `last`; pipe `connect` e `last` |
 | **Estensioni** (se c'è tempo, in ordine) | pipe `list` (righe compatibili con `sesh list`, icone opzionali); pipe `root`; sorgente layout (analogo di tmuxinator) e `[[session]] layout`; preview dello schermo di una sessione viva via `zellij action dump-screen` |
 | **Fase 8** (chiesta dopo il report, D23) | pipe `mkdir`; `list -b`, `list --json`, `list --format`; `-s`/`--switch` accettato senza effetto |
+| **Fase 10** (D26) | `connect -r`/`--root`: la catena di `connect` sulla root git del target (sesh `RootDir`) |
 | **Escluse** | tmux-pane, tmuxinator, psmux/`tmux_command`, `terminal`/focuser, browser, worktree, `rename --enrich`, `clone`, `window`, cache su disco, `strict_mode`, `window_name_format`, attach da fuori Zellij (da fuori si usa `zellij attach -c`); motivi nel README |
 
 ## 2. Vincoli di Zellij che condizionano il progetto
@@ -264,6 +265,9 @@ per nome → probe del path espanso
 sposta il client.
 L'argomento `command=<cmd>` della pipe (`zellij pipe --args command=…`) è il `--command` di sesh:
 priorità 0, niente finestre (critica F11).
+Con `-r`/`--root` (D26): `RemoveIcon`, poi una probe del target (`Step::ConnectRoot`); la
+catena parte da `naming::root_dir` della probe (in `<top>/.bare` la prima cartella sotto
+`<top>`, altrimenti la top level), o dal target se la root non c'è.
 
 **Ordine degli effetti** (critica F3), obbligatorio e controllato dai test di `App`:
 `RecordHistory` → `RecordPath` (solo creazione) → `RunCommand(zoxide add)` → `CliOutput` →
@@ -273,11 +277,12 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 
 ### Protocollo della pipe
 
-- Comando: dal payload (`connect <target>`, `mkdir <path>`, `last`,
+- Comando: dal payload (`connect [-r] <target>`, `mkdir <path>`, `last`,
   `list [-ctTzHdbij] [--format <fmt>]`, `root [path]`) oppure dal `name` del messaggio
   (`--name connect -- <target>`, solo `connect` e `last`); senza `--name` la CLI usa come nome
   l'URL del plugin (`cli_client.rs:100-106`). Il payload è un solo argomento della CLI (P19).
-  `connect` e `mkdir` tolgono `-s`/`--switch` (D23.2).
+  `connect` e `mkdir` tolgono `-s`/`--switch` (D23.2); `connect` legge anche `-r`/`--root`,
+  anche combinato (`-rs`, D26).
 - `list` (F5.1, F8): un nome per riga nell'ordine della lista; `-c` `-t` `-T` `-z` scelgono le
   sorgenti (nessuna = `sources` del plugin; `-t` = sessioni Zellij vive ed EXITED; `-T` =
   layout, il tmuxinator di sesh), `-H` nasconde la

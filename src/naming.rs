@@ -144,6 +144,17 @@ fn relative<'p>(path: &'p str, anchor: &str) -> Option<&'p str> {
 /// sesh `determineGitRootPath` (`namer/git.go:12-42`): main worktree from the first porcelain
 /// block; for a bare repository the `/.bare` or `/.git` suffix is removed.
 pub fn determine_git_root_path(porcelain: &str) -> Option<String> {
+    let (path, bare) = main_worktree(porcelain);
+    let root = if bare {
+        path.strip_suffix("/.bare").or_else(|| path.strip_suffix("/.git")).unwrap_or(path)
+    } else {
+        path
+    };
+    (!root.is_empty()).then(|| root.to_string())
+}
+
+/// Path and `bare` flag of the first porcelain block: the main worktree.
+fn main_worktree(porcelain: &str) -> (&str, bool) {
     let (mut path, mut bare) = ("", false);
     for line in porcelain.split('\n') {
         if line.is_empty() {
@@ -157,12 +168,22 @@ pub fn determine_git_root_path(porcelain: &str) -> Option<String> {
             bare = true;
         }
     }
-    let root = if bare {
-        path.strip_suffix("/.bare").or_else(|| path.strip_suffix("/.git")).unwrap_or(path)
-    } else {
-        path
-    };
-    (!root.is_empty()).then(|| root.to_string())
+    (path, bare)
+}
+
+/// sesh `RootDir` (`dir/dir.go:43-89`), the target of `connect --root`. In a bare repository
+/// kept in `<top>/.bare` (the porcelain's main worktree; sesh asks `git rev-parse
+/// --git-common-dir`): `<top>/` plus the first directory of the path under `<top>`, its
+/// worktree. Otherwise the work tree top level; `None` outside git. sesh cuts `<top>` off the
+/// argument as typed; zeshij uses the resolved path, so `.` works, a path outside `<top>` gets
+/// its top level, and `<top>` itself (a panic in sesh) has no root.
+pub fn root_dir(probe: &PathProbe) -> Option<String> {
+    let (main, bare) = main_worktree(&probe.porcelain);
+    let worktree = main.strip_suffix("/.bare").filter(|_| bare).and_then(|top| {
+        let first = relative(&probe.resolved, top)?.split('/').find(|c| !c.is_empty())?;
+        Some(format!("{top}/{first}"))
+    });
+    worktree.or_else(|| probe.toplevel.clone().filter(|t| !t.is_empty()))
 }
 
 /// sesh `convertToValidName` (`namer/convert.go:5-10`): `.` and `:` → `_`, runs of whitespace
@@ -408,6 +429,32 @@ mod tests {
         // Leading blank lines are skipped and only the first block counts.
         assert_eq!(root("\n\nworktree /a\n\nworktree /b\nbare\n").as_deref(), Some("/a"));
         assert_eq!(root("worktree /.bare\nbare\n"), None, "nothing left after the suffix");
+    }
+
+    /// sesh `RootDir` (no test in sesh), on the outputs git gives in a `.bare` layout (D26).
+    #[test]
+    fn root_dir_of_a_path() {
+        let rd = |path: &str, top_level: Option<&str>, porcelain: &str| root_dir(&probe(path, top_level, porcelain));
+        let top = "/Users/hansolo/code/project/sesh";
+        let main_dir = format!("{top}/main");
+        let main = main_dir.as_str();
+        // Bare repository in `.bare`: the directory under `<top>` that holds the path.
+        assert_eq!(rd(&format!("{main}/sub/deep"), Some(main), SESH_BARE).as_deref(), Some(main));
+        assert_eq!(rd(&format!("{top}/notes/x"), None, SESH_BARE), Some(format!("{top}/notes")), "not a worktree");
+        let deeper = format!("{top}/wk/1");
+        assert_eq!(rd(&format!("{deeper}/src"), Some(&deeper), SESH_BARE), Some(format!("{top}/wk")), "as sesh: the first directory");
+        // Where sesh breaks: `<top>` itself (a panic) and a worktree outside `<top>`.
+        assert_eq!(rd(top, None, SESH_BARE), None);
+        assert_eq!(rd("/elsewhere/feat/src", Some("/elsewhere/feat"), SESH_BARE).as_deref(), Some("/elsewhere/feat"));
+        // Any other repository: the work tree top level.
+        let dot_git = SESH_BARE.replace("/.bare", "/.git");
+        assert_eq!(rd(&format!("{main}/sub"), Some(main), &dot_git).as_deref(), Some(main));
+        assert_eq!(rd(&format!("{top}/notes"), None, &dot_git), None);
+        let nu = "/Users/hansolo/code/project/nu";
+        let wk = format!("{nu}/.wk/5969");
+        assert_eq!(rd(&format!("{wk}/src"), Some(&wk), NU_WK), Some(wk.clone()), "linked worktree");
+        assert_eq!(rd(&format!("{nu}/crates"), Some(nu), NU_WK).as_deref(), Some(nu));
+        assert_eq!(rd("/srv/plain", None, ""), None, "outside git");
     }
 
     /// sesh `TestGitName`; its two non-git cases are one here: a probe without git output.

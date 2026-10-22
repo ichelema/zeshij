@@ -95,3 +95,15 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   26 controlli dal vivo PASS con `zeshij.wasm`.
 - `LICENSE` MIT (testo di sesh, copyright Josh Medeski 2023 + ichelema 2026), sezione Licenza
   nel README. Repository privato `https://github.com/ichelema/zeshij`, remote `origin`.
+- Dopo il push l'utente ha eseguito `GH_PATH="$HOME/.local/share/mise/shims/gh" gh auth setup-git`:
+  il classificatore della modalità automatica blocca l'agente su `~/.gitconfig` (P21). Ora
+  `git push` funziona senza workaround.
+
+## 2026-10-22 — Fase 10: `connect -r`
+
+- L'utente ha chiesto una tabella delle voci di sesh non portate: 17 voci (4 già in Zellij,
+  3 che non servono, 5 di tmux, macOS o GitHub, 5 fattibili). Poi ha chiesto di portare
+  `connect -r`. Decisioni in D26.
+- `naming::root_dir` calcola sesh `RootDir` dai dati della probe; `Step::ConnectRoot` fa la
+  catena di `connect` sulla root; `without_flags` legge `-r`/`--root` e i flag combinati.
+  255 test, 16 controlli dal vivo PASS, regressione della Fase 8 PASS.

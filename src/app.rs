@@ -106,6 +106,9 @@ enum Step {
     Root { path: String },
     /// `mkdir -p` for the `mkdir` pipe; then the `connect` chain on the path.
     Mkdir { path: String },
+    /// Probe for `connect --root`: the `connect` chain on the root directory of the path, or on
+    /// `target` when there is none.
+    ConnectRoot { target: String },
 }
 
 struct Pending {
@@ -211,13 +214,24 @@ fn first_line(s: &str) -> &str {
     s.trim().lines().next().unwrap_or("")
 }
 
-/// sesh `connect --switch`/`-s`: the pipe always moves the client, so the flag is dropped.
-fn without_switch(arg: &str) -> String {
-    let flag = |w: &str| w == "-s" || w == "--switch";
-    if !arg.split_whitespace().any(flag) {
-        return arg.to_string();
+/// The boolean flags of sesh `connect` (`letters` = "rs") and `mkdir` ("s") in the payload,
+/// also combined as cobra allows (`-rs`); the other words are the target. `-s`/`--switch` is
+/// dropped: the pipe always moves the client. The bool tells whether `-r`/`--root` was there.
+fn without_flags(arg: &str, letters: &str) -> (bool, String) {
+    fn short(w: &str) -> &str {
+        match w {
+            "--switch" => "s",
+            "--root" => "r",
+            w if w.len() > 1 && w.starts_with('-') && !w.starts_with("--") => &w[1..],
+            _ => "",
+        }
     }
-    arg.split_whitespace().filter(|w| !flag(w)).collect::<Vec<_>>().join(" ")
+    let is_flag = |w: &&str| !short(w).is_empty() && short(w).chars().all(|c| letters.contains(c));
+    if !arg.split_whitespace().any(|w| is_flag(&w)) {
+        return (false, arg.to_string());
+    }
+    let (flags, rest): (Vec<&str>, Vec<&str>) = arg.split_whitespace().partition(is_flag);
+    (flags.iter().any(|w| short(w).contains('r')), rest.join(" "))
 }
 
 /// `list` arguments and the `--format` value. `zellij pipe` sends one payload string (P19), so
@@ -947,6 +961,22 @@ impl App {
         self.start_probe(path, Some(target), origin, command)
     }
 
+    /// sesh `connect --root` (`seshcli/connect.go:38-43`): the `connect` chain on sesh `RootDir`
+    /// of the target ([`naming::root_dir`]), or on the target when it has none. The icon goes
+    /// first: sesh looks for the root of the name with its icon, and `-r` then does nothing.
+    fn connect_root(&mut self, target: String, origin: Origin, command: Option<String>) -> Vec<Effect> {
+        let target = self.remove_icon(&target);
+        let path = paths::expand_path(&target, &self.home, &*self.env);
+        if let Some(e) = self.foreign_cwd(&origin, &path) {
+            return self.fail(&origin, e);
+        }
+        self.seq += 1;
+        let seq = self.seq;
+        let argv = naming::probe_argv(&path);
+        self.pending = Some(Pending { seq, origin, command, step: Step::ConnectRoot { target } });
+        vec![cmd("probe", argv, &[("seq", seq.to_string())])]
+    }
+
     /// sesh `RemoveIcon`: a leading `<glyph> ` of any source.
     fn remove_icon(&self, name: &str) -> String {
         let g = &self.glyphs;
@@ -1002,6 +1032,12 @@ impl App {
                     None => Err(format!("directory not found: {path}")),
                 };
                 let mut fx = self.answer(&p.origin, result);
+                fx.extend(self.drain());
+                return fx;
+            }
+            Step::ConnectRoot { target } => {
+                let root = probe.as_ref().and_then(naming::root_dir);
+                let mut fx = self.connect_target(root.unwrap_or(target), p.origin, p.command);
                 fx.extend(self.drain());
                 return fx;
             }
@@ -1185,8 +1221,13 @@ impl App {
         let mut fx = Vec::new();
         while self.pending.is_none() && !self.closed && self.ready() && !self.queue.is_empty() {
             let r = self.queue.remove(0);
-            let arg = if matches!(r.cmd.as_str(), "connect" | "mkdir") { without_switch(&r.arg) } else { r.arg };
+            let (root, arg) = match r.cmd.as_str() {
+                "connect" => without_flags(&r.arg, "rs"),
+                "mkdir" => without_flags(&r.arg, "s"),
+                _ => (false, r.arg),
+            };
             fx.extend(match r.cmd.as_str() {
+                "connect" if !arg.is_empty() && root => self.connect_root(arg, r.origin, r.command),
                 "connect" if !arg.is_empty() => self.connect_target(arg, r.origin, r.command),
                 "connect" => self.fail(&r.origin, "connect needs a target".into()),
                 "mkdir" if !arg.is_empty() => self.mkdir(arg, r.origin, r.command),
@@ -1197,7 +1238,7 @@ impl App {
                 other => self.fail(
                     &r.origin,
                     format!(
-                        "unknown command '{other}' (use: connect <target>, last, list [-ctTzHdbij] [--format <fmt>], \
+                        "unknown command '{other}' (use: connect [-r] <target>, last, list [-ctTzHdbij] [--format <fmt>], \
                          mkdir <path>, root [path])"
                     ),
                 ),
@@ -2505,7 +2546,8 @@ mod tests {
         assert_eq!(run_of(&fx, "mkdir").expect("the launching pipe").0.last().map(String::as_str), Some("rel"));
         // Pipes that arrive while the instance loads are served in order by the same instance.
         let mut app = new_app();
-        for (id, payload) in [("p", "list -c"), ("q", "mkdir other"), ("r", "root ."), ("s", "mkdir /srv/abs")] {
+        let pipes = [("p", "list -c"), ("q", "mkdir other"), ("r", "root ."), ("t", "connect -r ."), ("s", "mkdir /srv/abs")];
+        for (id, payload) in pipes {
             app.on_pipe(Origin::Cli(id.into()), "zeshij", Some(payload), &no_args());
         }
         let fx = boot(&mut app, None, "", vec![live("main", true)]);
@@ -2518,6 +2560,7 @@ mod tests {
         let refused = |p: &str| format!("zeshij: relative path '{p}' would resolve in another pipe's directory: use an absolute path\n");
         assert_eq!(text_of("q"), Some(refused("other").as_str()));
         assert_eq!(text_of("r"), Some(refused(".").as_str()));
+        assert_eq!(text_of("t"), Some(refused(".").as_str()));
         assert_eq!(run_of(&fx, "mkdir").expect("absolute paths are fine").0.last().map(String::as_str), Some("/srv/abs"));
     }
 
@@ -2536,6 +2579,76 @@ mod tests {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
         let fx = app.on_pipe(Origin::Cli("q".into()), "connect", Some("-s"), &no_args());
+        assert_eq!(cli_text(&fx), "zeshij: connect needs a target\n");
+    }
+
+    #[test]
+    fn connect_root_goes_to_the_root_of_the_target() {
+        // sesh `connect --root` (D26): the chain runs on the git top level of the target.
+        let porcelain = "worktree /home/u/code/nu\nHEAD abc\nbranch refs/heads/main\n\n";
+        let sub = format!("/home/u/code/nu/src\n\u{1e}/home/u/code/nu\n\u{1e}{porcelain}");
+        let top = format!("/home/u/code/nu\n\u{1e}/home/u/code/nu\n\u{1e}{porcelain}");
+        let payloads = ["connect -r ~/code/nu/src", "connect ~/code/nu/src --root", "connect -rs ~/code/nu/src", "connect -sr ~/code/nu/src"];
+        for payload in payloads {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true)]);
+            let args = BTreeMap::from([("command".to_string(), "htop".to_string())]);
+            let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &args);
+            let (argv, c) = run_of(&first, "probe").expect("probe of the target");
+            assert_eq!(argv.last().map(String::as_str), Some("/home/u/code/nu/src"), "{payload}");
+            let seq = c["seq"].clone();
+            let fx = app.on_command(Some(0), sub.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+            let (argv, c) = run_of(&fx, "probe").expect("then the connect chain on the root");
+            assert_eq!(argv.last().map(String::as_str), Some("/home/u/code/nu"), "{payload}");
+            let seq = c["seq"].clone();
+            let last = app.on_command(Some(0), top.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+            let created = last.iter().find_map(|e| match e {
+                Effect::Create { name, cwd, kdl } => Some((name.as_str(), cwd.as_str(), kdl.clone().unwrap_or_default())),
+                _ => None,
+            });
+            let (name, cwd, kdl) = created.expect("a session for the root");
+            assert_eq!((name, cwd), ("nu", "/home/u/code/nu"), "{payload}");
+            assert!(kdl.contains("htop"), "the pipe's command survives the root step: {kdl}");
+            assert_eq!(cli_text(&last), "creating session nu\n");
+            assert_effect_order(&[first, fx, last].concat());
+        }
+        // The session of the root exists: switch to it.
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true), live("nu", false)]);
+        let first = app.on_pipe(Origin::Cli("q".into()), "zeshij", Some("connect -r /home/u/code/nu/src"), &no_args());
+        let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
+        let fx = app.on_command(Some(0), sub.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        let seq = run_of(&fx, "probe").expect("probe of the root").1["seq"].clone();
+        let last = app.on_command(Some(0), top.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        assert!(last.contains(&Effect::Switch { name: "nu".into() }), "{last:?}");
+    }
+
+    #[test]
+    fn connect_root_without_a_root_connects_to_the_target() {
+        // Not a directory: the chain on the name, as sesh when `RootDir` finds nothing.
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("connect -r work"), &no_args());
+        let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
+        let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
+        assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{fx:?}");
+        // A directory outside git: the chain on the directory.
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let first = app.on_pipe(Origin::Cli("q".into()), "zeshij", Some("connect -r /srv/plain"), &no_args());
+        let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
+        let fx = app.on_command(Some(0), "/srv/plain\n\u{1e}\u{1e}".as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
+        assert_eq!(run_of(&fx, "probe").expect("the chain probes the target").0.last().map(String::as_str), Some("/srv/plain"));
+        // The glyph of `list -i` goes before the root lookup (in sesh it makes `-r` do nothing).
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let icon = app.glyphs.zoxide.icon.clone();
+        let first = app.on_pipe(Origin::Cli("r".into()), "zeshij", Some(&format!("connect -r {icon} /srv/plain")), &no_args());
+        assert_eq!(run_of(&first, "probe").expect("probe").0.last().map(String::as_str), Some("/srv/plain"));
+        // `--root` alone has no target.
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("t".into()), "zeshij", Some("connect --root"), &no_args());
         assert_eq!(cli_text(&fx), "zeshij: connect needs a target\n");
     }
 

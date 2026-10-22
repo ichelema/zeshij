@@ -146,3 +146,7 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F9.3 `LICENSE` MIT con il copyright di sesh; `license` in `Cargo.toml`; README
 - [x] F9.4 Repository GitHub privato `ichelema/zeshij`, remote `origin`
 - [x] F9.5 Memorie, commit, push, report
+
+### Fase 10 — `connect -r` (D26)
+- [x] F10.1 `connect -r`/`--root` come sesh `RootDir`: unit test, mutazioni, prove dal vivo
+- [x] F10.2 README, architettura, memorie, commit, push

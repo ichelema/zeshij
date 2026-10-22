@@ -227,7 +227,7 @@ un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 
 | Comando | Effetto | Equivalente sesh |
 | --- | --- | --- |
-| `connect <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh | `sesh connect` |
+| `connect [-r] <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh; con `-r` la stessa catena sulla root git del target | `sesh connect` |
 | `mkdir <path>` | crea la directory (`mkdir -p`), poi fa `connect` sul path | `sesh mkdir` |
 | `last` | torna alla sessione precedente (storico di zeshij) | `sesh last` |
 | `list [-ctTzHdbij] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
@@ -241,9 +241,17 @@ zellij pipe --plugin zeshij -- last
 zellij pipe --plugin zeshij -- "list -tH"
 zellij pipe --plugin zeshij -- "list -i" | fzf --ansi | xargs -I{} zellij pipe --plugin zeshij -- "connect {}"
 zellij pipe --plugin zeshij -- "root $PWD"
+# come `sesh connect --root $(pwd)`: la sessione della root git della cartella corrente
+zellij pipe --plugin zeshij -- "connect -r $PWD"
 # come `sesh connect --command`: il comando sostituisce startup_command (e layout)
 zellij pipe --plugin zeshij --args command="nvim ." -- "connect ~/code/progetto"
 ```
+
+`connect -r` (o `--root`) fa il `connect` sulla root git del target, come
+`sesh connect --root`. La root è la top level del repository (`git rev-parse --show-toplevel`).
+In un repository bare tenuto in `<top>/.bare`, la root è la cartella sotto `<top>` che contiene
+il target, cioè il suo worktree. Se il target non è una directory in un repository git,
+`connect -r` fa il `connect` normale.
 
 `connect` e `mkdir` accettano `-s`/`--switch` di sesh, che non cambia nulla: la pipe sposta
 sempre il client della sessione. Un path relativo (`connect .`, `mkdir nuovo`) vale per la
@@ -335,6 +343,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe |
+| Root di `connect -r` | cercata nel target come scritto: con l'icona di `list -i` non la trova; in un repository bare in `.bare` un path relativo dà una root sbagliata, e la cartella principale manda sesh in panic | cercata nel path risolto, dopo aver tolto l'icona; nella cartella principale del repository bare non c'è root |
 
 Non portati, con il motivo:
 
@@ -362,8 +371,8 @@ Non portati, con il motivo:
 - **Pipe verso una sessione senza client.** `zellij -s <altra> pipe …` verso una sessione
   senza client aspetta per sempre: Zellij non carica il plugin. Negli script usa `timeout`.
 - **Pipe simultanee e path relativi.** Le pipe che arrivano mentre l'istanza nascosta si
-  avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir` e `root`
-  rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella
+  avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir`, `root` e
+  `connect -r` rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella
   cartella della prima pipe. Negli script paralleli usa path assoluti (`"mkdir $PWD/x"`).
 - **Sessioni EXITED.** Una sessione diventa EXITED solo dopo un quit (`Ctrl q`) o un crash, e
   solo se Zellij ha già salvato il suo layout (ogni 60 s di default,

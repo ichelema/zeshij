@@ -49,3 +49,5 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F9.3 | `LICENSE` MIT con il copyright di sesh | FATTO | testo identico a sesh, `license = "MIT"` in `Cargo.toml`, sezione Licenza nel README | D25.4 |
 | F9.4 | Remote GitHub privato | FATTO | `ichelema/zeshij`, `PRIVATE`, licenza riconosciuta da GitHub (`mit`); storia senza segreti; dopo il push la testa del remoto è `854a185`, come in locale; push con il token di `gh` | D25.5, P21 |
 | F9.5 | Memorie, commit, push, report | FATTO | — | RIPRESA.md |
+| F10.1 | `connect -r`/`--root` (sesh `RootDir`) | FATTO | `naming::root_dir`, `Step::ConnectRoot`, `without_flags`; 255 test, 3 nuovi che falliscono con 2 mutazioni; 16 controlli dal vivo PASS | D26 |
+| F10.2 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |
