@@ -1238,7 +1238,7 @@ impl App {
                 other => self.fail(
                     &r.origin,
                     format!(
-                        "unknown command '{other}' (use: connect [-r] <target>, last, list [-ctTzHdbij] [--format <fmt>], \
+                        "unknown command '{other}' (use: connect [-r] <target>, last, list [-ctTzHdbijn] [--format <fmt>], \
                          mkdir <path>, root [path])"
                     ),
                 ),
@@ -1252,11 +1252,12 @@ impl App {
     /// exited; `-T` = layouts, sesh's tmuxinator), `-H` hides the current session, `-d` hides
     /// duplicates, `-b` keeps only the blacklisted entries, `-i` prefixes the colored source
     /// glyph (`icon.go:73-89`), which `connect` strips again. `-j` prints sesh's JSON and
-    /// `--format` (the rest of the payload) sesh's row template (D23, `format.rs`).
+    /// `--format` (the rest of the payload) sesh's row template (D23, `format.rs`). `-n` drops
+    /// the ANSI colors of the glyph and of `--format` (sesh `AddIconNoColor`, `renderColors`).
     fn list(&mut self, args: &str, origin: Origin) -> Vec<Effect> {
         let none = Sources::NONE;
         let (mut wanted, mut hide_attached, mut hide_duplicates, mut icons) = (none, false, false, false);
-        let (mut blacklisted, mut json) = (false, false);
+        let (mut blacklisted, mut json, mut no_color) = (false, false, false);
         let (args, template) = split_format(args);
         for word in args.split_whitespace() {
             let flags: Vec<char> = match word {
@@ -1269,6 +1270,7 @@ impl App {
                 "--blacklisted" => vec!['b'],
                 "--icons" => vec!['i'],
                 "--json" => vec!['j'],
+                "--no-color" => vec!['n'],
                 "--format" => return self.fail(&origin, "list: flag needs an argument: --format".into()),
                 w if w.starts_with('-') && !w.starts_with("--") && w.len() > 1 => w[1..].chars().collect(),
                 w => return self.fail(&origin, format!("list: unexpected argument '{w}'")),
@@ -1284,6 +1286,7 @@ impl App {
                     'b' => blacklisted = true,
                     'i' => icons = true,
                     'j' => json = true,
+                    'n' => no_color = true,
                     other => return self.fail(&origin, format!("list: unknown flag -{other}")),
                 }
             }
@@ -1291,7 +1294,7 @@ impl App {
         let template = match template {
             None => None,
             Some(_) if json => return self.fail(&origin, "list: --format cannot be used with --json".into()),
-            Some(t) => match format::render_colors(t) {
+            Some(t) => match format::render_colors(t, no_color) {
                 Ok(t) => Some(t),
                 Err(e) => return self.fail(&origin, format!("list: {e}")),
             },
@@ -1308,7 +1311,11 @@ impl App {
                 .iter()
                 .map(|e| {
                     let g = self.glyphs.get(e.source);
-                    let name = if icons { format!("\x1b[{}m{}\x1b[39m {}", g.color, g.icon, e.name) } else { e.name.clone() };
+                    let name = match (icons, no_color) {
+                        (false, _) => e.name.clone(),
+                        (true, true) => format!("{} {}", g.icon, e.name),
+                        (true, false) => format!("\x1b[{}m{}\x1b[39m {}", g.color, g.icon, e.name),
+                    };
                     match &template {
                         Some(t) => format::format_row(t, e, &name, &input),
                         None => name,
@@ -2677,6 +2684,24 @@ mod tests {
         assert_eq!(list("list --format ''"), "\n\n\n");
         assert!(list("list --format {fg:orange}x").starts_with("zeshij: list: unsupported format color \"orange\""));
         assert_eq!(list("list --formats"), "zeshij: list: unexpected argument '--formats'\n");
+    }
+
+    #[test]
+    fn list_no_color() {
+        // sesh `-n`/`--no-color` (D27): the glyph and the `{fg:…}` colors without ANSI codes.
+        let list = |payload: &str| {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true)]);
+            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args())).to_string()
+        };
+        let g = Glyphs::default().zellij;
+        assert_eq!(list("list -t -in"), format!("{} main\n", g.icon), "sesh AddIconNoColor");
+        assert_eq!(list("list -t --icons --no-color"), format!("{} main\n", g.icon));
+        assert_eq!(list("list -t -n"), "main\n", "without -i there is no glyph to change");
+        assert_eq!(list("list -t -in --format {source}:{name}"), format!("zellij:{} main\n", g.icon), "sesh lister TestFormat");
+        assert_eq!(list(r#"list -t -n --format "{fg:red}{session}{/fg}|{name}""#), "main|main\n", "sesh renderColors(…, true)");
+        assert!(list("list -n --format {fg:orange}x").starts_with("zeshij: list: unsupported format color \"orange\""), "still checked");
+        assert_eq!(list("list -jn"), list("list -j"), "--json ignores -n, as sesh skips the formatter");
     }
 
     #[test]

@@ -230,7 +230,7 @@ un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 | `connect [-r] <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh; con `-r` la stessa catena sulla root git del target | `sesh connect` |
 | `mkdir <path>` | crea la directory (`mkdir -p`), poi fa `connect` sul path | `sesh mkdir` |
 | `last` | torna alla sessione precedente (storico di zeshij) | `sesh last` |
-| `list [-ctTzHdbij] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
+| `list [-ctTzHdbijn] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
 
 ```sh
@@ -274,10 +274,11 @@ inizia con `zeshij:`.
 | `-b` | solo le voci in `blacklist` |
 | `-i` | il glifo della sorgente davanti a ogni nome; `connect` lo toglie di nuovo |
 | `-j` | un array JSON su una riga, come `sesh list --json` |
+| `-n` | senza colori: il glifo di `-i` senza codici ANSI, e `{fg:…}` di `--format` tolti; con `-j` non cambia nulla |
 | `--format <fmt>` | ogni riga dal modello `<fmt>`, come `sesh list --format` |
 
 Le forme lunghe sono `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`, `--zoxide`,
-`--hide-attached`, `--hide-duplicates`, `--blacklisted`, `--icons` e `--json`.
+`--hide-attached`, `--hide-duplicates`, `--blacklisted`, `--icons`, `--json` e `--no-color`.
 
 ### Formato delle righe
 
@@ -296,7 +297,7 @@ stampa una riga vuota per voce, come sesh. `--format` non si usa insieme a `-j`.
 
 `{fg:COLORE}` e `{/fg}` colorano una parte della riga. I colori sono `black`, `red`, `green`,
 `yellow`, `blue`, `magenta`, `cyan`, `white`, le varianti `bright-*` e `gray`/`grey`
-(= `bright-black`). Un colore sconosciuto è un errore.
+(= `bright-black`). Un colore sconosciuto è un errore, anche con `-n`, che toglie i colori.
 
 ```sh
 zellij pipe --plugin zeshij -- "list -i --format {fg:yellow}{active_window_name_prefix}{/fg}{name}"
@@ -358,7 +359,7 @@ Non portati, con il motivo:
   `sesh.toml` valido.
 - `worktree`, browser e `rename --enrich`: dipendono da GitHub (`gh`), da macOS (`osascript`)
   o dagli hook di tmux, che Zellij non ha.
-- `clone`, tmux-pane e `list -p`, `tmux_command`, `list -n`/`--no-color`, `--icons-exclude`,
+- `clone`, tmux-pane e `list -p`, `tmux_command`, `--icons-exclude`,
   `--no-cache`: non fatti. Al posto di `clone`:
   `git clone <url> ~/code/repo && zellij pipe --plugin zeshij -- "connect ~/code/repo"`.
 

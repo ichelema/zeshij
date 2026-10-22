@@ -107,3 +107,11 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - `naming::root_dir` calcola sesh `RootDir` dai dati della probe; `Step::ConnectRoot` fa la
   catena di `connect` sulla root; `without_flags` legge `-r`/`--root` e i flag combinati.
   255 test, 16 controlli dal vivo PASS, regressione della Fase 8 PASS.
+
+## 2026-10-22 — Fase 11: `list -n`
+
+- L'utente ha chiesto di portare anche `list -n`. Decisioni in D27.
+- `format::render_colors` ha il parametro `no_color`; `list` legge `-n`/`--no-color`. 256 test,
+  11 controlli dal vivo PASS, regressione della Fase 8 PASS.
+- Ultracode attivo: review con un solo revisore (R8, agente 18 su 20, workflow
+  `zeshij-review-f11`): 1 finding di gravità bassa, un commento superato, corretto.

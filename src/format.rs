@@ -7,8 +7,9 @@ use crate::paths;
 use crate::sources::{self, Entry, ListInput, SessionData, Source};
 
 /// sesh `renderColors`: `{fg:COLOR}` becomes an SGR foreground code and `{/fg}` the default
-/// foreground. Runs before the placeholders, so a session name never adds a color.
-pub fn render_colors(format: &str) -> Result<String, String> {
+/// foreground; with `no_color` (`list -n`) both go, but the colors are still checked. Runs
+/// before the placeholders, so a session name never adds a color.
+pub fn render_colors(format: &str, no_color: bool) -> Result<String, String> {
     const PREFIX: &str = "{fg:";
     let mut out = String::new();
     let mut rest = format;
@@ -23,11 +24,13 @@ pub fn render_colors(format: &str) -> Result<String, String> {
                  cyan, white, or a bright-* variant)"
             )
         })?;
-        out.push_str(&format!("\x1b[{code}m"));
+        if !no_color {
+            out.push_str(&format!("\x1b[{code}m"));
+        }
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
-    Ok(out.replace("{/fg}", "\x1b[39m"))
+    Ok(out.replace("{/fg}", if no_color { "" } else { "\x1b[39m" }))
 }
 
 /// One `list --format` row (sesh `Formatter.Format`) from a template already through
@@ -246,24 +249,29 @@ mod tests {
         }
     }
 
-    // formatter/formatter_test.go TestRenderColors (zeshij has no --no-color)
+    // formatter/formatter_test.go TestRenderColors
 
     #[test]
     fn colors_render_like_sesh() {
-        assert_eq!(render_colors("{fg:blue}hello{/fg}").unwrap(), "\x1b[34mhello\x1b[39m");
+        assert_eq!(render_colors("{fg:blue}hello{/fg}", false).unwrap(), "\x1b[34mhello\x1b[39m");
         assert_eq!(
-            render_colors("{fg:red}red{/fg} {fg:bright-blue}blue{/fg}").unwrap(),
+            render_colors("{fg:red}red{/fg} {fg:bright-blue}blue{/fg}", false).unwrap(),
             "\x1b[31mred\x1b[39m \x1b[94mblue\x1b[39m"
         );
         assert_eq!(
-            render_colors("{fg:blue}{active_window_name_prefix}{/fg}{name}").unwrap(),
+            render_colors("{fg:blue}{active_window_name_prefix}{/fg}{name}", false).unwrap(),
             "\x1b[34m{active_window_name_prefix}\x1b[39m{name}",
             "placeholders are kept"
         );
-        assert_eq!(render_colors("{fg: Gray }x").unwrap(), "\x1b[90mx", "trimmed, any case, gray alias");
-        assert!(render_colors("{fg:orange}hello{/fg}").unwrap_err().contains(r#"unsupported format color "orange""#));
-        assert!(render_colors("{fg:}hello{/fg}").unwrap_err().contains(r#"unsupported format color """#));
-        assert!(render_colors("{fg:blue").unwrap_err().contains("unterminated foreground color token"));
+        assert_eq!(render_colors("{fg: Gray }x", false).unwrap(), "\x1b[90mx", "trimmed, any case, gray alias");
+        assert!(render_colors("{fg:orange}hello{/fg}", false).unwrap_err().contains(r#"unsupported format color "orange""#));
+        assert!(render_colors("{fg:}hello{/fg}", false).unwrap_err().contains(r#"unsupported format color """#));
+        assert!(render_colors("{fg:blue", false).unwrap_err().contains("unterminated foreground color token"));
+        // `list -n`: the tokens go, and a wrong color is still an error.
+        assert_eq!(render_colors("{fg:blue}hello{/fg}", true).unwrap(), "hello", "removes color tokens with no color");
+        assert_eq!(render_colors("{fg:red}a{/fg} {/fg}b", true).unwrap(), "a b");
+        assert!(render_colors("{fg:orange}hello{/fg}", true).unwrap_err().contains(r#"unsupported format color "orange""#));
+        assert!(render_colors("{fg:blue", true).unwrap_err().contains("unterminated foreground color token"));
     }
 
     // TestFormat
@@ -279,7 +287,7 @@ mod tests {
         }];
         fx.paths = HashMap::from([("work".to_string(), "/home/user/work".to_string())]);
         let work = fx.entry("zellij:work");
-        let row = |t: &str, name: &str| format_row(&render_colors(t).unwrap(), &work, name, &fx.input());
+        let row = |t: &str, name: &str| format_row(&render_colors(t, false).unwrap(), &work, name, &fx.input());
         assert_eq!(
             row("{source}|{session}|{path}|{active_window_name}|{active_window_name_prefix}{name}", "\u{ebc8} work"),
             "zellij|work|/home/user/work|\u{f135}|\u{f135} \u{ebc8} work"

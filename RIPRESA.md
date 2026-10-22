@@ -5,15 +5,16 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 10 completa: `connect -r`/`--root` (D26). Fase 9: il
-  progetto si chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
-  `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F10.2, commit "feat: connect -r/--root (phase 10)" e push di
-  `main`. 255 test PASS, clippy pulito, `zeshij.wasm` 2 982 944 byte; dal vivo 16 controlli
-  PASS con `<scratchpad>/f10-live.mjs` e 26 con `<scratchpad>/f8-live.mjs` (gli script sono
-  nella scratchpad di questa sessione).
+- **Fase corrente**: nessuna. Fase 11 completa: `list -n`/`--no-color` (D27). Fase 10:
+  `connect -r`/`--root` (D26). Fase 9: il progetto si chiama **zeshij** (D25), licenza MIT,
+  remote privato `origin` = `https://github.com/ichelema/zeshij`; la cartella locale resta
+  `zesh`.
+- **Ultimo passo completato**: F11.3, commit "feat: list -n/--no-color (phase 11)" e push di
+  `main`. 256 test PASS, clippy pulito, `zeshij.wasm` 2 983 180 byte; dal vivo 11 controlli
+  PASS con `<scratchpad>/f11-live.mjs`, 16 con `f10-live.mjs` e 26 con `f8-live.mjs` (gli
+  script sono nella scratchpad di questa sessione).
 - **Prossimo passo**: aspettare l'utente.
-- **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10): `list -n`,
+- **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10):
   `list --icons-exclude`, `preview <nome>` per la pipe, `clone`, `picker --no-alias-auto`.
   Altre idee: `[default_session] layout`, refresh periodico della preview.
 - **Bloccanti**: nessuno.
@@ -31,7 +32,7 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **17** (16–17 = revisori della Fase 8). Restano 3.
+Limite dell'utente: **20 agenti in totale**. Usati: **18** (18 = revisore R8 della Fase 11). Restano 2.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -44,6 +45,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **17** (16–17 = revisori d
 | 11–13 | F6 | R1 fedeltà a sesh, R2 Zellij e sicurezza, R3 UI e prestazioni (`trinity:reviewer`) | Review avversaria in sola lettura | fatto: 15 finding (3 media, 12 bassa) → D19 |
 | 14–15 | F6 bis | R4 API Zellij e robustezza, R5 fedeltà a sesh e macchina a stati (`trinity:reviewer`) | Review di F5.3–F5.4 in sola lettura | fatto: 6 finding (2 media, 4 bassa) → D22 |
 | 16–17 | F8.7 | R6 fedeltà a sesh e README, R7 robustezza e macchina a stati (`trinity:reviewer`, workflow `zesh-review-f8`, run `wf_725ad846-8b8`) | Review della Fase 8 in sola lettura | fatto: 3 finding bassa → D24; nota di R7 provata dal vivo → P20 |
+| 18 | F11.2 | R8 fedeltà di `list -n` a sesh (`trinity:reviewer`, workflow `zeshij-review-f11`, run `wf_771a803b-bde`; ultracode attivo) | Review della Fase 11 in sola lettura | fatto: 1 finding bassa (commento superato in `format.rs`) → corretto; nessun file scritto |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).
@@ -71,6 +73,7 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 7. "cambiamo nome in zeshij se disponibile aggiungi licenza MIT con il copyright di sesh, si
    remote Github privato per ora" (Fase 9, D25).
 8. "porta connect -r" (Fase 10, D26).
+9. "adesso porta anche list -n" (Fase 11, D27).
 
 ## Ambiente
 

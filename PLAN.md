@@ -150,3 +150,8 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 ### Fase 10 — `connect -r` (D26)
 - [x] F10.1 `connect -r`/`--root` come sesh `RootDir`: unit test, mutazioni, prove dal vivo
 - [x] F10.2 README, architettura, memorie, commit, push
+
+### Fase 11 — `list -n` (D27)
+- [x] F11.1 `list -n`/`--no-color` come sesh: unit test, mutazioni, prove dal vivo
+- [x] F11.2 Review avversaria con 1 revisore (R8) e fix
+- [x] F11.3 README, architettura, memorie, commit, push

@@ -51,3 +51,6 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F9.5 | Memorie, commit, push, report | FATTO | — | RIPRESA.md |
 | F10.1 | `connect -r`/`--root` (sesh `RootDir`) | FATTO | `naming::root_dir`, `Step::ConnectRoot`, `without_flags`; 255 test, 3 nuovi che falliscono con 2 mutazioni; 16 controlli dal vivo PASS | D26 |
 | F10.2 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |
+| F11.1 | `list -n`/`--no-color` | FATTO | `render_colors(…, no_color)`, flag in `list`; 256 test, 2 mutazioni prese; 11 controlli dal vivo PASS, regressione F8 PASS | D27 |
+| F11.2 | Review avversaria (1 revisore, R8) e fix | FATTO | 1 finding bassa (commento superato in `format.rs`), corretto; nessun file scritto dal revisore | D27 |
+| F11.3 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |

@@ -446,3 +446,20 @@ alternative scartate, conseguenze.
      target, come in sesh.
 - **Scartato**: aggiungere `git rev-parse --git-common-dir` allo script della probe. Cambierebbe
   il formato per tutti i `connect`, con lo stesso risultato nel layout `.bare`.
+
+## D27 — `list -n`/`--no-color` (Fase 11)
+
+- **Contesto**: l'utente ha chiesto "adesso porta anche list -n". In sesh `NoColor` ha tre
+  effetti. Con `-i` l'icona è `<glifo> <nome>` senza ANSI (`icon/icon.go:84-89`,
+  `AddIconNoColor`). Nel modello di `--format` i token `{fg:…}` vengono controllati ma non
+  producono ANSI, e `{/fg}` sparisce (`formatter/formatter.go:35-72`). Con `--json` il formatter
+  non gira (`lister/format.go`), quindi `-n` non cambia nulla. Senza `-i` e senza `--format`
+  `-n` non ha effetto: "requires --icons" è solo il testo dell'aiuto, non un errore.
+- **Decisioni**:
+  1. `format::render_colors(format, no_color)` porta `renderColors` con lo stesso parametro: un
+     colore sconosciuto o un token non chiuso restano errori anche con `-n`.
+  2. `list` legge `-n` e `--no-color`, anche combinato come gli altri flag (`-in`). Con `-i` e
+     `-n` il glifo esce senza colore.
+  3. `-n` senza `-i` non dà errore, come in sesh.
+- **Review** (F11.2, R8): nessun finding alto o medio; 1 finding basso confermato e corretto (il
+  commento del test di `render_colors` diceva che zeshij non aveva `--no-color`).
