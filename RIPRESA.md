@@ -5,15 +5,14 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 8 (PLAN.md): `mkdir`, `list -b`, `list --json`, `list --format`,
-  `-s/--switch` senza effetto, README con il payload della pipe tra virgolette (P19).
-  Decisioni in D23. Chiesto dall'utente il 2026-10-22 dopo il report.
-- **Ultimo passo completato**: F8.1–F8.6 (codice, test, prove dal vivo, README, memorie),
-  commit "feat: mkdir, list -b/--json/--format, --switch (phase 8)". 249 test PASS, clippy
-  pulito, WASM 2 978 585 byte; 26 controlli dal vivo PASS con
-  `<scratchpad>/f8-live.mjs` (lo script è nella scratchpad di questa sessione).
-- **Prossimo passo**: F8.7, review avversaria con 2 revisori (agenti 16–17) sul diff della
-  Fase 8, poi fix con test; F8.8 chiusura (memorie, commit, report all'utente).
+- **Fase corrente**: nessuna. Fase 8 completa (`mkdir`, `list -b`, `list --json`,
+  `list --format`, `-s/--switch` senza effetto, README con il payload tra virgolette, review).
+  Decisioni D23–D24, problemi P19–P20.
+- **Ultimo passo completato**: F8.7–F8.8. Commit `6856988` (Fase 8) e
+  "fix: review findings of phase 8 (D24, P20)". 252 test PASS, clippy pulito, WASM
+  2 979 564 byte; 26 controlli dal vivo PASS con `<scratchpad>/f8-live.mjs` (lo script è
+  nella scratchpad di questa sessione) e prova delle pipe simultanee PASS.
+- **Prossimo passo**: aspettare l'utente.
 - **Domande aperte del report di F7** (nessuna risposta ancora): nome pubblico (`zesh` esiste
   già: roberte777/zesh), licenza (sesh è MIT), remote git (oggi nessuno, quindi nessun push).
   Idee non pianificate: `[default_session] layout`, refresh periodico della preview.
@@ -32,7 +31,7 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **15** (14–15 = revisori F5.3–F5.4). Restano 5.
+Limite dell'utente: **20 agenti in totale**. Usati: **17** (16–17 = revisori della Fase 8). Restano 3.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -44,6 +43,7 @@ Limite dell'utente: **20 agenti in totale**. Usati: **15** (14–15 = revisori F
 | 6–10 | F3.5 | A1 naming, A2 sources, A3 layout, A4 matcher, A5 ui (subagente del workflow, worktree) | Implementazione dei 5 moduli | fatto: 5/5 PASS, uniti in `ad08047` |
 | 11–13 | F6 | R1 fedeltà a sesh, R2 Zellij e sicurezza, R3 UI e prestazioni (`trinity:reviewer`) | Review avversaria in sola lettura | fatto: 15 finding (3 media, 12 bassa) → D19 |
 | 14–15 | F6 bis | R4 API Zellij e robustezza, R5 fedeltà a sesh e macchina a stati (`trinity:reviewer`) | Review di F5.3–F5.4 in sola lettura | fatto: 6 finding (2 media, 4 bassa) → D22 |
+| 16–17 | F8.7 | R6 fedeltà a sesh e README, R7 robustezza e macchina a stati (`trinity:reviewer`, workflow `zesh-review-f8`, run `wf_725ad846-8b8`) | Review della Fase 8 in sola lettura | fatto: 3 finding bassa → D24; nota di R7 provata dal vivo → P20 |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget).

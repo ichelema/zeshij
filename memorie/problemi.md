@@ -202,3 +202,16 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   `-- "$2"`.
 - **Fix**: README con il payload tra virgolette (`-- "connect ~/x"`); `--format` prende il
   resto del payload (D23.5).
+
+## P20 — Pipe simultanee: la seconda usa l'istanza e la cartella della prima (FATTO DI ZELLIJ)
+
+- **Sintomo** (F8.7, dal vivo): `root .` da `alpha` e, 20 ms dopo, `root .` da `beta` →
+  entrambe `alpha`, 5 prove su 5; in sequenza `beta`.
+- **Causa**: Zellij consegna una pipe all'istanza viva con la stessa identità (URL +
+  configurazione). La cwd del plugin è quella della pipe che l'ha avviata (`CliPipe.cwd`,
+  `zellij-utils actions.rs:1953`) e `PipeMessage` non porta la cwd. Con altre pipe in coda
+  l'istanza non si chiude dopo la prima risposta (`answer`), quindi serve le successive con la
+  cwd della prima.
+- **Fix**: `mkdir` e `root` rifiutano un path relativo di una pipe che non ha avviato l'istanza
+  (D24.4). Dal vivo la `mkdir f8-rel` simultanea da `beta` risponde con l'errore e non crea
+  cartelle. Limite rimasto: `connect` con un path relativo (README, "Limiti noti").

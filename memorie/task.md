@@ -42,4 +42,5 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F8.4 | `list --format` | FATTO | `TestRenderColors` e `TestFormat` portati; dal vivo tab attiva e colori | D23.5 |
 | F8.5 | `-s`/`--switch` senza effetto | FATTO | `connect` e `mkdir`; test e prova dal vivo | D23.2 |
 | F8.6 | README | FATTO | payload tra virgolette (P19), flag di `list`, formato, JSON, motivi delle voci non portate | — |
-| F8.7 | Review avversaria (2 revisori) e fix | IN CORSO | — | RIPRESA.md |
+| F8.7 | Review avversaria (2 revisori) e fix | FATTO | 3 finding bassa corretti con test falliti prima del fix; P20 provato dal vivo e corretto per `mkdir` e `root` | D24, P20 |
+| F8.8 | Chiusura: memorie, commit, retain, report | FATTO | — | RIPRESA.md |

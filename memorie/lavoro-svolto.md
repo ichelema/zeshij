@@ -82,3 +82,6 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Codice: `src/format.rs` nuovo (formato e JSON), `list` con `-b`, `-j`, `--format`, pipe
   `mkdir` (`Step::Mkdir`), `without_switch`, `SessionData.clients` e `active_tab`. 249 test,
   26 controlli dal vivo PASS (`f8-live.mjs`), JSON di 1506 righe in 227 ms.
+- F8.7: review con 2 revisori (agenti 16–17, workflow `zesh-review-f8`): 3 finding di gravità
+  bassa corretti con test (D24). Provato dal vivo che pipe simultanee condividono l'istanza e
+  la cartella della prima (P20): `mkdir` e `root` rifiutano allora i path relativi.

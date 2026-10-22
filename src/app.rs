@@ -178,6 +178,8 @@ pub struct App {
     queue: Vec<Request>,
     blocked: Vec<String>,
     seen_pipes: HashSet<String>,
+    /// The first CLI pipe: its `zellij pipe` gave this instance its cwd (D23.1, P20).
+    launcher: Option<String>,
     interacted: bool,
     closed: bool,
     cols: usize,
@@ -219,14 +221,15 @@ fn without_switch(arg: &str) -> String {
 }
 
 /// `list` arguments and the `--format` value. `zellij pipe` sends one payload string (P19), so
-/// `--format` (or `--format=`) takes the rest of it, without one pair of surrounding quotes.
+/// `--format` (or `--format=`) takes the rest of it, without one pair of surrounding quotes. A
+/// bare `--format` at the end stays in the arguments: cobra's "flag needs an argument".
 fn split_format(args: &str) -> (&str, Option<&str>) {
     let at = args.match_indices("--format").map(|(i, _)| i).find(|&i| i == 0 || args[..i].ends_with(char::is_whitespace));
     let Some(i) = at else {
         return (args, None);
     };
     let rest = &args[i + "--format".len()..];
-    if !(rest.is_empty() || rest.starts_with(char::is_whitespace) || rest.starts_with('=')) {
+    if !(rest.starts_with(char::is_whitespace) || rest.starts_with('=')) {
         return (args, None);
     }
     let value = rest.strip_prefix('=').unwrap_or(rest).trim_start();
@@ -304,6 +307,7 @@ impl App {
             queue: Vec::new(),
             blocked: Vec::new(),
             seen_pipes: HashSet::new(),
+            launcher: None,
             interacted: false,
             closed: false,
             cols: 0,
@@ -489,6 +493,7 @@ impl App {
             if !self.seen_pipes.insert(id.clone()) {
                 return Vec::new();
             }
+            self.launcher.get_or_insert_with(|| id.clone());
         }
         let (cmd, arg) = match (name, payload.map(str::trim)) {
             // `zellij pipe --name last` without a payload sends only this message.
@@ -1049,11 +1054,22 @@ impl App {
     /// gives the plugin, the caller's (D23.1).
     fn mkdir(&mut self, arg: String, origin: Origin, command: Option<String>) -> Vec<Effect> {
         let path = paths::expand_path(&arg, &self.home, &*self.env);
+        if let Some(e) = self.foreign_cwd(&origin, &path) {
+            return self.fail(&origin, e);
+        }
         self.seq += 1;
         let seq = self.seq;
         let argv = ["mkdir", "-p", "--", &path].map(String::from).to_vec();
         self.pending = Some(Pending { seq, origin, command, step: Step::Mkdir { path } });
         vec![cmd("mkdir", argv, &[("seq", seq.to_string())])]
+    }
+
+    /// A relative path in a CLI pipe that did not launch this instance: Zellij serves pipes
+    /// that arrive while it loads with the same instance, whose cwd is the first pipe's (P20).
+    fn foreign_cwd(&self, origin: &Origin, path: &str) -> Option<String> {
+        let foreign = matches!(origin, Origin::Cli(id) if self.launcher.as_ref() != Some(id));
+        (foreign && !path.starts_with('/'))
+            .then(|| format!("relative path '{path}' would resolve in another pipe's directory: use an absolute path"))
     }
 
     fn on_mkdir(&mut self, seq: Option<u64>, exit: Option<i32>, err: &str) -> Vec<Effect> {
@@ -1212,6 +1228,7 @@ impl App {
                 "--blacklisted" => vec!['b'],
                 "--icons" => vec!['i'],
                 "--json" => vec!['j'],
+                "--format" => return self.fail(&origin, "list: flag needs an argument: --format".into()),
                 w if w.starts_with('-') && !w.starts_with("--") && w.len() > 1 => w[1..].chars().collect(),
                 w => return self.fail(&origin, format!("list: unexpected argument '{w}'")),
             };
@@ -1233,7 +1250,6 @@ impl App {
         let template = match template {
             None => None,
             Some(_) if json => return self.fail(&origin, "list: --format cannot be used with --json".into()),
-            Some("") => return self.fail(&origin, "list: flag needs an argument: --format".into()),
             Some(t) => match format::render_colors(t) {
                 Ok(t) => Some(t),
                 Err(e) => return self.fail(&origin, format!("list: {e}")),
@@ -1272,6 +1288,9 @@ impl App {
         let Some(path) = path else {
             return self.fail(&origin, format!("no known path for session {current} (use: root <path>)"));
         };
+        if let Some(e) = self.foreign_cwd(&origin, &path) {
+            return self.fail(&origin, e);
+        }
         self.seq += 1;
         let seq = self.seq;
         let argv = naming::probe_argv(&path);
@@ -2478,6 +2497,31 @@ mod tests {
     }
 
     #[test]
+    fn relative_paths_only_from_the_pipe_that_launched_the_instance() {
+        // P20: a second pipe served by this instance would resolve them in the first one's cwd.
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zesh", Some("mkdir rel"), &no_args());
+        assert_eq!(run_of(&fx, "mkdir").expect("the launching pipe").0.last().map(String::as_str), Some("rel"));
+        // Pipes that arrive while the instance loads are served in order by the same instance.
+        let mut app = new_app();
+        for (id, payload) in [("p", "list -c"), ("q", "mkdir other"), ("r", "root ."), ("s", "mkdir /srv/abs")] {
+            app.on_pipe(Origin::Cli(id.into()), "zesh", Some(payload), &no_args());
+        }
+        let fx = boot(&mut app, None, "", vec![live("main", true)]);
+        let text_of = |id: &str| {
+            fx.iter().find_map(|e| match e {
+                Effect::CliOutput { pipe_id, text } if pipe_id == id => Some(text.as_str()),
+                _ => None,
+            })
+        };
+        let refused = |p: &str| format!("zesh: relative path '{p}' would resolve in another pipe's directory: use an absolute path\n");
+        assert_eq!(text_of("q"), Some(refused("other").as_str()));
+        assert_eq!(text_of("r"), Some(refused(".").as_str()));
+        assert_eq!(run_of(&fx, "mkdir").expect("absolute paths are fine").0.last().map(String::as_str), Some("/srv/abs"));
+    }
+
+    #[test]
     fn the_switch_flag_changes_nothing() {
         for payload in ["connect -s work", "connect work --switch", "connect --switch work"] {
             let mut app = new_app();
@@ -2515,6 +2559,9 @@ mod tests {
         assert_eq!(list("list -t -i --format [{name}]"), format!("[\x1b[{}m{}\x1b[39m main]\n", g.color, g.icon));
         assert_eq!(list("list -j --format {name}"), "zesh: list: --format cannot be used with --json\n");
         assert_eq!(list("list --format"), "zesh: list: flag needs an argument: --format\n");
+        // R7-1: cobra takes an empty value (`--format=`, `--format ''`): one empty row per entry.
+        assert_eq!(list("list --format="), "\n\n\n");
+        assert_eq!(list("list --format ''"), "\n\n\n");
         assert!(list("list --format {fg:orange}x").starts_with("zesh: list: unsupported format color \"orange\""));
         assert_eq!(list("list --formats"), "zesh: list: unexpected argument '--formats'\n");
     }

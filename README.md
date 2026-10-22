@@ -273,7 +273,8 @@ Le forme lunghe sono `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`,
 ### Formato delle righe
 
 `--format` prende tutto il resto del payload, quindi va per ultimo. zesh toglie una coppia di
-virgolette esterne; vale anche la forma `--format=<fmt>`. `--format` non si usa insieme a `-j`.
+virgolette esterne; vale anche la forma `--format=<fmt>`. Un modello vuoto (`--format=`)
+stampa una riga vuota per voce, come sesh. `--format` non si usa insieme a `-j`.
 
 | Segnaposto | Valore |
 | --- | --- |
@@ -302,7 +303,10 @@ zellij pipe --plugin zesh -- "connect ${sel%%$'\t'*}"
 - per le voci di config e zoxide, `StartupCommand`, `PreviewCommand`, `WindowNames` e
   `WindowConfigs` hanno già i fallback di `[[wildcard]]` e `[default_session]`;
 - `Wildcard` è il pattern che corrisponde al path;
-- `Icon` è l'icona personalizzata, vuota se non c'è.
+- `Icon` è l'icona personalizzata, vuota se non c'è;
+- `Alias` c'è sulle sessioni e sulle voci di config, non sui layout (sesh non lo mette sui
+  progetti di tmuxinator);
+- con `[tui] show_windows = true`, `WindowNames` di una sessione viva elenca le sue tab.
 
 | Chiave | Valore in zesh |
 | --- | --- |
@@ -356,6 +360,10 @@ Non portati, con il motivo:
   la pipe sposta il client in un'altra sessione, il picker resta aperto nella sessione lasciata.
 - **Pipe verso una sessione senza client.** `zellij -s <altra> pipe …` verso una sessione
   senza client aspetta per sempre: Zellij non carica il plugin. Negli script usa `timeout`.
+- **Pipe simultanee e path relativi.** Le pipe che arrivano mentre l'istanza nascosta si
+  avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir` e `root`
+  rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella
+  cartella della prima pipe. Negli script paralleli usa path assoluti (`"mkdir $PWD/x"`).
 - **Sessioni EXITED.** Una sessione diventa EXITED solo dopo un quit (`Ctrl q`) o un crash, e
   solo se Zellij ha già salvato il suo layout (ogni 60 s di default,
   `serialization_interval`). Il kill (`ctrl+x`) la cancella per sempre, come in tmux.

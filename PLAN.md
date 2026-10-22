@@ -138,4 +138,4 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 | F8.7 | Review avversaria (2 revisori) e fix | finding verificati, fix con test |
 | F8.8 | Chiusura | memorie, RIPRESA, commit, report |
 
-- [x] F8.1 · [x] F8.2 · [x] F8.3 · [x] F8.4 · [x] F8.5 · [x] F8.6 · [ ] F8.7 · [ ] F8.8
+- [x] F8.1 · [x] F8.2 · [x] F8.3 · [x] F8.4 · [x] F8.5 · [x] F8.6 · [x] F8.7 · [x] F8.8

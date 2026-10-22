@@ -115,6 +115,15 @@ fn json_row(e: &Entry, input: &ListInput) -> String {
         })
         .collect();
     let live = live_session(e, input);
+    // sesh `attachWindowNames` (`lister/tmux.go:87-103`): with `[tui] show_windows` a live
+    // session reports its windows, here its tabs; no `[[window]]` lookup for them.
+    if let Some(l) = live.filter(|_| cfg.tui.show_windows) {
+        windows = l.tabs.clone();
+    }
+    // sesh `resolve` gives aliases to tmux and config rows (`lister/format.go:109-114`), never
+    // to tmuxinator projects; the picker still shows them on layout rows (D22.5).
+    let alias = if e.source == Source::Layout { "" } else { e.alias.as_deref().unwrap_or("") };
+    let auto_connect = e.alias_auto_connect && e.source != Source::Layout;
     let tabs: Vec<String> = live.map_or(&[][..], |l| &l.tabs[..])
         .iter()
         .enumerate()
@@ -137,8 +146,8 @@ fn json_row(e: &Entry, input: &ListInput) -> String {
         ("WindowNames", array(&windows.iter().map(|n| s(n)).collect::<Vec<_>>())),
         ("Score", score),
         ("Icon", s(e.icon.as_deref().unwrap_or(""))),
-        ("Alias", s(e.alias.as_deref().unwrap_or(""))),
-        ("AliasAutoConnect", e.alias_auto_connect.to_string()),
+        ("Alias", s(alias)),
+        ("AliasAutoConnect", auto_connect.to_string()),
         ("Tmuxp", s("")),
         ("Wildcard", s(wildcard.map_or("", |w| w.pattern.as_str()))),
         ("TmuxWindows", array(&tabs)),
@@ -395,6 +404,28 @@ mod tests {
         let lay = fx.json_of("layout:lay");
         assert!(lay.contains(r#""Src":"layout","Name":"lay","Path":"","StartupCommand":"","PreviewCommand":"""#), "{lay}");
         assert!(lay.contains(r#""Layout":"lay""#) && lay.contains(r#""WindowNames":null"#), "{lay}");
+    }
+
+    #[test]
+    fn json_live_rows_list_their_tabs_with_show_windows() {
+        // R6-1: sesh `attachWindowNames` (lister/tmux.go:87-103), TestList_ShowWindows.
+        let mut fx = Fx::new("[tui]\nshow_windows = true\n[[window]]\nname = \"editor\"\nstartup_script = \"nvim\"");
+        fx.live = vec![SessionData { name: "work".into(), tabs: vec!["editor".into(), "logs".into()], ..SessionData::default() }];
+        let work = fx.json_of("zellij:work");
+        assert!(work.contains(r#""WindowConfigs":null,"WindowNames":["editor","logs"]"#), "{work}");
+        fx.config.tui.show_windows = false;
+        assert!(fx.json_of("zellij:work").contains(r#""WindowNames":null"#));
+    }
+
+    #[test]
+    fn json_layout_rows_have_no_alias() {
+        // R6-2: sesh `resolve` gives aliases to tmux and config rows only (lister/format.go:109-114).
+        let mut fx = Fx::new("[[session]]\nname = \"dev\"\npath = \"/p\"\nalias = \"d\"\nalias_auto_connect = true");
+        fx.layouts = vec![LayoutData { name: "dev".into(), tabs: Vec::new(), builtin: false }];
+        fx.live = vec![SessionData { name: "dev".into(), ..SessionData::default() }];
+        assert!(fx.json_of("layout:dev").contains(r#""Alias":"","AliasAutoConnect":false"#), "{}", fx.json_of("layout:dev"));
+        assert!(fx.json_of("config:dev").contains(r#""Alias":"d","AliasAutoConnect":true"#));
+        assert!(fx.json_of("zellij:dev").contains(r#""Alias":"d","AliasAutoConnect":true"#));
     }
 
     #[test]

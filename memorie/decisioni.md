@@ -361,3 +361,25 @@ alternative scartate, conseguenze.
   virgolette per tutto il payload (il resto del payload basta e non ha regole di escape);
   riempire `Created` (Zellij dà un'età, servirebbero ora corrente e fuso orario); `serde_json`
   (nuova dipendenza, e non fa l'escape HTML di Go).
+
+## D24 — Esito della review della Fase 8 (F8.7)
+
+- **Contesto**: 2 revisori in sola lettura (R6 fedeltà a sesh e README; R7 robustezza e
+  macchina a stati), 3 finding di gravità bassa, tutti confermati nel sorgente; nessun finding
+  alto o medio, nessun file scritto nel repository. Una nota di R7 che senza Zellij non si
+  poteva dimostrare (pipe simultanee) è stata provata dal vivo: P20.
+- **Decisioni**:
+  1. R6-1: con `[tui] show_windows` le righe `zellij` del JSON hanno `WindowNames` = tab della
+     sessione viva (sesh `attachWindowNames`, `lister/tmux.go:87-103`), senza `WindowConfigs`.
+  2. R6-2: nel JSON `Alias` e `AliasAutoConnect` sono vuoti sulle righe `layout` (sesh
+     `resolve` li mette solo su tmux e config, `lister/format.go:109-114`); il picker li mostra
+     ancora (D22.5).
+  3. R7-1: `--format=` e `--format ''` sono un modello vuoto, con una riga vuota per voce
+     (cobra: flag `Changed` con valore vuoto); solo `--format` senza nulla dopo dà
+     `flag needs an argument: --format`. Con una sola voce la riga vuota non si vede: `reply`
+     non distingue un testo vuoto da una lista vuota.
+  4. P20: `mkdir` e `root` rifiutano un path relativo da una pipe CLI diversa dalla prima
+     dell'istanza (`App.launcher`). `connect` resta com'è (catena di sesh, prima il nome) e il
+     README lo dice.
+- **Scartato**: per `connect`, saltare la sonda dei path relativi nelle pipe successive
+  (cambierebbe la catena di sesh solo in quel caso, e il nome resta il primo controllo).

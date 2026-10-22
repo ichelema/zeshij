@@ -494,6 +494,7 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | `{active_window_name}` di una sessione senza client | finestra attiva di tmux | vuoto | senza client nessuna tab è attiva (P16) |
 | `list --format <fmt>` | un argomento della CLI | il resto del payload, una coppia di virgolette esterne tolta | il payload di `zellij pipe` è una sola stringa (P19) |
 | `--switch` | switch invece di attach | accettato senza effetto | la pipe sposta sempre il client (D23.2) |
+| Path relativo in una pipe simultanea | cwd del processo `sesh` | `mkdir` e `root` lo rifiutano se la pipe non ha avviato l'istanza | l'istanza ha la cwd della prima pipe (P20, D24.4) |
 
 ## 13. Esito della critica
 
