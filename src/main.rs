@@ -23,6 +23,7 @@ struct State {
 register_plugin!(State);
 
 fn session_data(info: SessionInfo) -> SessionData {
+    let pane = capture_pane(&info.tabs, &info.panes);
     let mut tabs = info.tabs;
     tabs.sort_by_key(|t| t.position);
     SessionData {
@@ -30,7 +31,26 @@ fn session_data(info: SessionInfo) -> SessionData {
         is_current: info.is_current_session,
         tabs: tabs.into_iter().map(|t| t.name).collect(),
         age_secs: info.creation_time.as_secs(),
+        pane,
     }
+}
+
+/// sesh previews a session with `tmux capture-pane -t <session>`, the active pane of the active
+/// window. Here: the focused terminal of the active tab (a floating one only while floating panes
+/// are shown), else its first tiled terminal. Plugins are skipped: zesh itself is often focused.
+/// A session without clients has no active tab: its first tab is used. ponytail: Zellij attaches
+/// to the last active tab, which `SessionInfo` does not expose; right for one-tab sessions.
+fn capture_pane(tabs: &[TabInfo], manifest: &PaneManifest) -> Option<u32> {
+    let tab = tabs.iter().find(|t| t.active).or_else(|| tabs.iter().min_by_key(|t| t.position))?;
+    let terminals: Vec<&PaneInfo> =
+        manifest.panes.get(&tab.position)?.iter().filter(|p| !p.is_plugin && !p.is_suppressed).collect();
+    let focused = |floating: bool| terminals.iter().find(|p| p.is_focused && p.is_floating == floating);
+    tab.are_floating_panes_visible
+        .then(|| focused(true))
+        .flatten()
+        .or_else(|| focused(false))
+        .or_else(|| terminals.iter().find(|p| !p.is_floating))
+        .map(|p| p.id)
 }
 
 impl State {
@@ -159,5 +179,47 @@ impl ZellijPlugin for State {
         if let Some(app) = self.app.as_mut() {
             print!("{}", app.render(rows, cols));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn pane(id: u32, focused: bool, floating: bool, plugin: bool) -> PaneInfo {
+        PaneInfo { id, is_focused: focused, is_floating: floating, is_plugin: plugin, is_selectable: true, ..Default::default() }
+    }
+
+    /// Tab 0 (inactive) has a focused terminal 50 that must never be picked.
+    fn pick(floating_shown: bool, panes: Vec<PaneInfo>) -> Option<u32> {
+        let tabs = [
+            TabInfo { position: 0, ..Default::default() },
+            TabInfo { position: 1, active: true, are_floating_panes_visible: floating_shown, ..Default::default() },
+        ];
+        let manifest = PaneManifest { panes: HashMap::from([(0, vec![pane(50, true, false, false)]), (1, panes)]) };
+        capture_pane(&tabs, &manifest)
+    }
+
+    #[test]
+    fn the_preview_captures_the_focused_terminal_of_the_active_tab() {
+        let zesh = pane(9, true, true, true);
+        assert_eq!(pick(true, vec![pane(1, false, false, false), pane(2, true, false, false), zesh.clone()]), Some(2));
+        assert_eq!(pick(true, vec![pane(2, true, false, false), pane(3, true, true, false)]), Some(3), "shown floating first");
+        assert_eq!(pick(false, vec![pane(2, true, false, false), pane(3, true, true, false)]), Some(2), "hidden floating");
+        let hidden = PaneInfo { is_suppressed: true, ..pane(5, true, false, false) };
+        assert_eq!(pick(false, vec![hidden, pane(4, false, false, false)]), Some(4), "else the first tiled terminal");
+        assert_eq!(pick(true, vec![zesh, pane(6, false, true, false)]), None, "no tiled terminal");
+        assert_eq!(pick(false, Vec::new()), None);
+    }
+
+    #[test]
+    fn a_session_without_clients_shows_its_first_tab() {
+        // No client = no active tab; each tab keeps its focused pane (session_info on disk).
+        let tabs = [TabInfo { position: 1, ..Default::default() }, TabInfo { position: 0, ..Default::default() }];
+        let manifest = PaneManifest {
+            panes: HashMap::from([(0, vec![pane(3, false, false, false), pane(4, true, false, false)]), (1, vec![pane(8, true, false, false)])]),
+        };
+        assert_eq!(capture_pane(&tabs, &manifest), Some(4));
     }
 }

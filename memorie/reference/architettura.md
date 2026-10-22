@@ -420,7 +420,9 @@ larga del prompt mostra la coda, con `…` e il cursore; prompt, placeholder e q
 `n`/`N`/`q`/`esc` annulla; `enter` = bottone attivo (default Yes); `←`/`→`/`tab`/`shift+tab`/
 `h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
 
-Preview: viva → tab e pannelli da `SessionInfo`; EXITED → informazioni; config con
+Preview: viva → schermo del pannello attivo (`zellij -s <s> action dump-screen --pane-id
+terminal_<id> --ansi`, pannello scelto da `capture_pane` nel guscio, D20); se la cattura
+fallisce o è vuota, nome, path e tab da `SessionInfo`; EXITED → informazioni; config con
 `preview_command` → `$SHELL -c`; config senza o zoxide → `default_session.preview_command` o
 `ls {}` (`{}` = path quotato). Debounce 60 ms, numero di sequenza contro i risultati stantii.
 Del risultato restano al massimo 500 righe di 4096 byte (`PREVIEW_MAX_LINES`,
@@ -471,6 +473,7 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zesh: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
 | Comandi zoxide di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc. | un target che comincia con `-` non diventa un'opzione (D19) |
 | Output della preview | tutto | prime 500 righe da 4096 byte | memoria del plugin (D19) |
+| Preview di una sessione staccata con più tab | pannello attivo della finestra attiva | pannello in focus della prima tab | Zellij non espone l'ultima tab usata (D20, P16) |
 
 ## 13. Esito della critica
 

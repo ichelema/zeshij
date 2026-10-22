@@ -56,3 +56,6 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-22 | esperimento F6 | `SkimMatcherV2` condiviso vs nuovo: 48 000 confronti casuali + caso `oAA-A`/`bAaAA` | INFO | casuali uguali; caso di A4 diverso (39 [1,2] vs 40 [3,4]) → matcher per candidato confermato |
 | 2026-10-22 | dal vivo F6 | `tmux paste-buffer -p` di `space dir` nel picker | PASS | query `space dir`, voce filtrata |
 | 2026-10-22 | dal vivo F6 | `cd …/alpha/src && pipe zt-f6 "connect ."` | PASS | `switching to session alpha∕src`, path assoluto |
+| 2026-10-22 | unit test F5.3 | `capture_pane` (focus, flottanti visibili e nascosti, plugin, sospesi, sessione senza client) e preview in `App` (cattura, ripiego su errore o output vuoto, sessione senza terminale, ripiego vecchio scartato) | PASS | 226 test, clippy 0 warning |
+| 2026-10-22 | dal vivo F5.3 | `zt-mark` staccata con layout che stampa `PREVIEW-MARK-42` in rosso; zesh in `zt-p3`, query `zt-mark`, `tab` | PASS | preview = schermo del pannello, SGR `1;31` conservato |
+| 2026-10-22 | dal vivo F5.3 | preview di `zt-config` (staccata, 2 tab) e di `zt-p3` (corrente) | PASS | `ZT-STARTUP-OK` della prima tab; per la corrente la shell sotto zesh |

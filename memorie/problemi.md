@@ -159,3 +159,13 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Fix**: controllato `git diff` dopo il workflow; working tree tornato pulito prima dei fix.
 - **Regola**: dopo ogni agente che ha Bash, controlla `git status` e `git diff`; per gli
   esperimenti chiedi una copia del crate fuori dal repository (come il benchmark di D19).
+
+## P16 — Sessioni senza client: nessuna tab attiva, `write-chars` non arriva (FATTO DI ZELLIJ)
+
+- **Sintomo** (F5.3): in una sessione creata con `attach --create-background` tutte le
+  `TabInfo` hanno `active false`; `zellij -s <s> action write-chars` non scrive nel pannello.
+- **Causa**: `active` = una tab guardata da almeno un client (`screen.rs:5263`); l'input
+  passa da un client. Il pannello `is_focused` di ogni tab invece resta nei metadati.
+- **Conseguenza**: `capture_pane` usa la prima tab quando nessuna è attiva (D20). Per i test
+  dal vivo il testo noto va messo con un layout (`attach --create-background <s> options
+  --default-layout <file.kdl>`) o con `action new-pane -- <cmd>`, non con `write-chars`.

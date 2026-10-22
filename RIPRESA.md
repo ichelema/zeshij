@@ -8,12 +8,12 @@
 - **Fase corrente**: Fase 5, estensioni F5.3 (preview di una sessione viva = pannello attivo,
   come `tmux capture-pane -e -p` di sesh) e F5.4 (`[[session]] layout`, analogo di `tmuxp` e
   `tmuxinator`). Le fa l'orchestratore (macchina a stati in `app.rs`).
-- **Ultimo passo completato**: Fase 6 (review avversaria, 15 finding: 14 corretti, 1 respinto;
-  D19, P15), commit "fix: review findings (F6)". 220 test PASS, clippy pulito, prove dal vivo
-  di incolla e `connect .` PASS.
-- **Prossimo passo**: F5.3, poi F5.4, ognuna con test unitari e prova dal vivo; poi una review
-  breve di F5.3–F5.4 (2 revisori al massimo, budget) e la Fase 7 (README, memorie, pulizia dei
-  worktree, report).
+- **Ultimo passo completato**: F5.3 (preview di una sessione viva = schermo del pannello
+  attivo, D20, P16), commit "feat: live session preview (F5.3)". 226 test PASS, prova dal vivo
+  PASS. Prima: Fase 6 (review, D19, P15, commit `70eca30`).
+- **Prossimo passo**: F5.4 (`[[session]] layout`, analogo di `tmuxp`/`tmuxinator`), con test
+  unitari e prova dal vivo; poi una review breve di F5.3–F5.4 (2 revisori al massimo, budget) e
+  la Fase 7 (README, memorie, pulizia dei worktree e delle sessioni di test, report).
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
   `scripts/zt.sh stop <sessioni>` le chiude. Un server tiene in cache il modulo WASM: dopo

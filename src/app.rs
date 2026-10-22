@@ -116,6 +116,8 @@ struct Preview {
     key: Option<String>,
     seq: u64,
     text: Option<String>,
+    /// Shown when the screen capture of a live session fails or is empty.
+    fallback: Option<String>,
 }
 
 /// Environment lookup owned by the app: `std::env::var` in the plugin, a map in tests.
@@ -1222,6 +1224,7 @@ impl App {
         self.preview.key = key;
         self.preview.seq += 1;
         self.preview.text = None;
+        self.preview.fallback = None;
         if self.preview.key.is_none() {
             return Vec::new();
         }
@@ -1247,8 +1250,20 @@ impl App {
                 for tab in &e.tabs {
                     t.push_str(&format!("  • {tab}\n"));
                 }
-                self.preview.text = Some(t);
-                Vec::new()
+                // sesh shows `tmux capture-pane -e -p` (`previewer/tmux.go`); `dump-screen`
+                // works on sessions without clients too.
+                match self.live.iter().find(|s| s.name == e.name).and_then(|s| s.pane) {
+                    Some(id) => {
+                        self.preview.fallback = Some(t);
+                        let pane = format!("terminal_{id}");
+                        let argv = ["zellij", "-s", &e.name, "action", "dump-screen", "--pane-id", &pane, "--ansi"];
+                        vec![cmd("preview", argv.map(String::from).to_vec(), &[("seq", self.preview.seq.to_string())])]
+                    }
+                    None => {
+                        self.preview.text = Some(t);
+                        Vec::new()
+                    }
+                }
             }
             Source::Dead => {
                 let ago = e.dead_age_secs.map(human_age).unwrap_or_default();
@@ -1278,6 +1293,10 @@ impl App {
 
     fn on_preview(&mut self, seq: Option<u64>, exit: Option<i32>, out: &str, err: &str) -> Vec<Effect> {
         if seq != Some(self.preview.seq) {
+            return Vec::new();
+        }
+        if let Some(tabs) = self.preview.fallback.take().filter(|_| exit != Some(0) || out.trim().is_empty()) {
+            self.preview.text = Some(tabs);
             return Vec::new();
         }
         self.preview.text = Some(if exit == Some(0) {
@@ -1589,7 +1608,7 @@ mod tests {
     }
 
     fn live(name: &str, current: bool) -> SessionData {
-        SessionData { name: name.into(), is_current: current, tabs: vec!["Tab #1".into()], age_secs: 10 }
+        SessionData { name: name.into(), is_current: current, tabs: vec!["Tab #1".into()], age_secs: 10, pane: None }
     }
 
     fn ctx(op: &str, extra: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -2115,6 +2134,56 @@ mod tests {
         app.on_preview(Some(7), Some(0), &huge, "");
         let t = app.preview.text.as_deref().unwrap();
         assert!(t.len() < 200_000 && t.lines().count() <= PREVIEW_MAX_LINES, "{} bytes", t.len());
+    }
+
+    /// Selects `work` (second row) with the preview open and fires the debounce timer.
+    fn preview_of_work(pane: Option<u32>) -> (App, Vec<Effect>) {
+        let mut app = new_app_with(&[("preview", "true")], &[]);
+        let work = SessionData { pane, tabs: vec!["editor".into(), "logs".into()], ..live("work", false) };
+        boot(&mut app, None, "", vec![live("main", true), work]);
+        app.render(40, 160);
+        app.on_key(&bare(BareKey::Down));
+        let fx = app.on_timer(PREVIEW_DEBOUNCE_SECS);
+        (app, fx)
+    }
+
+    #[test]
+    fn live_session_preview_captures_its_active_pane() {
+        let (mut app, fx) = preview_of_work(Some(7));
+        let (argv, c) = run_of(&fx, "preview").expect("capture");
+        let want = ["zellij", "-s", "work", "action", "dump-screen", "--pane-id", "terminal_7", "--ansi"];
+        assert_eq!(argv, &want.map(String::from).to_vec());
+        let c = c.clone();
+        app.on_command(Some(0), b"\x1b[1m$ make\x1b[0m\nok\n", b"", &c);
+        assert_eq!(app.preview.text.as_deref(), Some("\x1b[1m$ make\x1b[0m\nok"));
+    }
+
+    #[test]
+    fn a_failed_or_empty_capture_shows_the_tabs() {
+        for (exit, out) in [(Some(1), ""), (None, ""), (Some(0), "  \n\n")] {
+            let (mut app, fx) = preview_of_work(Some(7));
+            let c = run_of(&fx, "preview").expect("capture").1.clone();
+            app.on_command(exit, out.as_bytes(), b"zellij: not found", &c);
+            let t = app.preview.text.clone().unwrap_or_default();
+            assert!(t.contains("2 tabs") && t.contains("logs"), "{exit:?} {out:?}: {t:?}");
+        }
+    }
+
+    #[test]
+    fn a_live_session_without_a_terminal_shows_its_tabs() {
+        let (app, fx) = preview_of_work(None);
+        assert!(run_of(&fx, "preview").is_none(), "{fx:?}");
+        assert!(app.preview.text.as_deref().unwrap_or_default().contains("editor"));
+    }
+
+    #[test]
+    fn a_new_selection_drops_the_old_fallback() {
+        let (mut app, fx) = preview_of_work(Some(7));
+        let stale = run_of(&fx, "preview").expect("capture").1.clone();
+        app.on_key(&bare(BareKey::Up));
+        app.on_command(Some(1), b"", b"gone", &stale);
+        assert_eq!(app.preview.text, None, "a stale capture changes nothing");
+        assert_eq!(app.preview.fallback, None);
     }
 
     #[test]

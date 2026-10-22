@@ -244,3 +244,22 @@ alternative scartate, conseguenze.
 - **Respinto**: U5 (un solo `SkimMatcherV2` per tutti i candidati). Prova: dopo `oAA-A`, il
   matcher condiviso dà per `bAaAA` punteggio 40 e posizioni [3, 4], quello nuovo 39 e [1, 2]
   (fuzzy-matcher 0.3.7). Il costo per tasto resta 1,6–2,1 ms nativi su 2150 voci.
+
+## D20 — Preview di una sessione viva: lo schermo del pannello attivo (F5.3)
+
+- **Contesto**: sesh mostra `tmux capture-pane -e -p -t <sessione>` (`previewer/tmux.go`),
+  cioè il pannello attivo della finestra attiva. zesh mostrava solo nome, path e tab.
+- **Decisione**: `zellij -s <sessione> action dump-screen --pane-id terminal_<id> --ansi`
+  (stdout, funziona anche senza client). Il guscio sceglie il pannello da `SessionInfo`
+  (`capture_pane` in `main.rs`): tab attiva, altrimenti la prima tab; nella tab il terminale in
+  focus (prima quello flottante se i flottanti sono visibili), altrimenti il primo terminale
+  affiancato. I plugin sono esclusi (zesh stesso è spesso in focus). Se la cattura fallisce o è
+  vuota, la preview mostra la scheda di prima (nome, path, tab).
+- **Fatti** (P16): una tab è `active` solo se un client la guarda (`screen.rs:5263`); senza
+  client ogni tab conserva il suo pannello `is_focused`; chi si attacca arriva sull'ultima tab
+  usata (`global_last_active_tab_id`, `screen.rs:5059`), che `SessionInfo` non espone.
+- **Limite**: per una sessione staccata con più tab la preview mostra la prima tab, non
+  l'ultima usata.
+- **Scartato**: `dump-screen` senza `--pane-id` (sceglie il focus di un client, che una
+  sessione staccata non ha); aggiornare la preview ogni secondo (sesh la calcola solo quando
+  cambia la selezione).

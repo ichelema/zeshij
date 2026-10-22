@@ -107,7 +107,7 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 ### Fase 5 — Estensioni (se c'è tempo, in ordine)
 - [x] F5.1 Pipe `list` (righe compatibili con `sesh list`; flag `-c -t -z -H -d -i`)
 - [x] F5.2 Pipe `root` (`root [path]`)
-- [ ] F5.3 Preview dello schermo di una sessione viva (`zellij action dump-screen`)
+- [x] F5.3 Preview dello schermo di una sessione viva (`zellij action dump-screen`, D20)
 - [ ] F5.4 Sorgente layout (analogo di tmuxinator) e `[[session]] layout`
 
 ### Fase 6 — Review avversaria e fix

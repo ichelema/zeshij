@@ -84,7 +84,7 @@ Il plugin compilato è `target/wasm32-wasip1/release/zesh.wasm` (circa 3 MB).
 | --- | --- |
 | `ReadApplicationState` | lista delle sessioni, nome della sessione corrente, shell |
 | `ChangeApplicationState` | switch, creazione, kill e cancellazione delle sessioni; chiusura del pannello |
-| `RunCommands` | `cat` di `sesh.toml`, `zoxide`, `git` e `sh` per i nomi, comandi di preview |
+| `RunCommands` | `cat` di `sesh.toml`, `zoxide`, `git` e `sh` per i nomi, comandi di preview, `zellij action dump-screen` per la preview delle sessioni vive |
 | `ReadCliPipes` | comandi da `zellij pipe` |
 
 ## Configurazione
@@ -183,6 +183,10 @@ Note:
   (default 100, come sesh). Il pannello flottante di Zellij è largo metà schermo: se `tab`
   mostra `Preview needs a pane at least 100 columns wide`, abbassa `preview_min_width` o
   allarga il pannello.
+- La preview di una sessione viva è lo schermo del suo pannello attivo, come in sesh
+  (`zellij action dump-screen`: serve `zellij` nel `PATH`). Se la cattura non riesce, la
+  preview mostra nome, path e tab della sessione. Per una sessione senza client con più tab
+  zesh mostra la prima tab: Zellij non dice quale tab era aperta per ultima.
 - Un alias scritto per intero mostra solo la sua voce; con `alias_auto_connect = true` zesh
   connette da solo dopo `[tui] alias_auto_connect_delay` (default 150 ms).
 - `ctrl+x` sulla sessione corrente è rifiutato: in Zellij il kill della sessione corrente

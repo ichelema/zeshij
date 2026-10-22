@@ -41,6 +41,8 @@ pub struct SessionData {
     pub tabs: Vec<String>,
     /// Seconds since the session was created (`SessionInfo.creation_time`, an age).
     pub age_secs: u64,
+    /// Terminal pane the preview captures (the focused one of the active tab).
+    pub pane: Option<u32>,
 }
 
 /// An EXITED (resurrectable) Zellij session.
@@ -842,6 +844,7 @@ mod tests {
             is_current,
             tabs: vec![format!("{name}-tab")],
             age_secs,
+            pane: None,
         };
         let fx = Fx {
             live: vec![s("a", 50, false), s("b", 10, false), s("cur", 100, true), s("h1", 5, false), s("h0", 500, false), s("c", 10, false)],

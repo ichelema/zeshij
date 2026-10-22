@@ -30,3 +30,4 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F5.2 | Pipe `root` | FATTO | `/cache/paths` o `root <path>`; tolto l'ultimo `allow(dead_code)` | architettura.md §5 |
 | F6.1 | Review avversaria (3 revisori `trinity:reviewer`, workflow `zesh-review`) | FATTO | 15 finding: 3 media, 12 bassa | D19, RIPRESA.md |
 | F6.2 | Verifica e fix dei finding | FATTO | 14 corretti con test che fallivano prima, U5 respinto con prova; 220 test, prove dal vivo PASS | D19, test.md |
+| F5.3 | Preview di una sessione viva = schermo del pannello attivo | FATTO | `dump-screen --pane-id --ansi`, ripiego sulla lista delle tab; prova dal vivo PASS | D20, P16 |
