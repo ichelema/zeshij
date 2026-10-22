@@ -463,3 +463,22 @@ alternative scartate, conseguenze.
   3. `-n` senza `-i` non dà errore, come in sesh.
 - **Review** (F11.2, R8): nessun finding alto o medio; 1 finding basso confermato e corretto (il
   commento del test di `render_colors` diceva che zeshij non aveva `--no-color`).
+
+## D28 — `list --icons-exclude` (Fase 12)
+
+- **Contesto**: l'utente ha chiesto "aggiungi il supporto per --icons-exclude". In sesh
+  (`seshcli/list.go:43,102`, `formatter/formatter.go:74-81,108-114`) è uno `StringSlice` di
+  cobra: valori separati da virgola, flag ripetibile. Con `-i` le righe di una sorgente della
+  lista restano senza icona. Il confronto usa `TrimSpace` ed `EqualFold`; un nome sconosciuto
+  non fa niente. Con `--json` il formatter non gira.
+- **Decisioni**:
+  1. I nomi delle sorgenti sono quelli di `[icons]`: `zellij` o `tmux`, `dead`, `config`,
+     `zoxide`, `layout` o `tmuxinator`. Il confronto è ASCII senza maiuscole: i nomi sono ASCII,
+     quindi equivale a `EqualFold`.
+  2. `zellij` e `tmux` escludono anche le sessioni EXITED, come `-t` che le include; in sesh
+     `tmux` copre tutte le sessioni del multiplexer. `dead` esclude solo le EXITED.
+  3. Forme accettate: `--icons-exclude <v>` e `--icons-exclude=<v>`, con `<v>` separato da
+     virgola, anche ripetute. Senza valore: `list: flag needs an argument: --icons-exclude`.
+     zeshij divide solo sulle virgole, senza le virgolette CSV di cobra: i nomi non hanno spazi.
+  4. Nessun revisore: restano 2 agenti su 20, e test, 2 mutazioni, prove dal vivo e regressioni
+     coprono la modifica.

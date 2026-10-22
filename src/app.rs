@@ -234,6 +234,20 @@ fn without_flags(arg: &str, letters: &str) -> (bool, String) {
     (flags.iter().any(|w| short(w).contains('r')), rest.join(" "))
 }
 
+/// sesh `sourceIconExcluded` (`formatter/formatter.go:74-81`): trimmed, in any case. The names
+/// are those of `[icons]`: `zellij` or `tmux` (also the exited sessions, as `-t`), `dead`,
+/// `config`, `zoxide`, `layout` or `tmuxinator`; any other name matches nothing, as in sesh.
+fn icon_excluded(excludes: &[&str], src: Source) -> bool {
+    let names: &[&str] = match src {
+        Source::Zellij => &["zellij", "tmux"],
+        Source::Dead => &["zellij", "tmux", "dead"],
+        Source::Config => &["config"],
+        Source::Zoxide => &["zoxide"],
+        Source::Layout => &["layout", "tmuxinator"],
+    };
+    excludes.iter().any(|x| names.iter().any(|n| x.trim().eq_ignore_ascii_case(n)))
+}
+
 /// `list` arguments and the `--format` value. `zellij pipe` sends one payload string (P19), so
 /// `--format` (or `--format=`) takes the rest of it, without one pair of surrounding quotes. A
 /// bare `--format` at the end stays in the arguments: cobra's "flag needs an argument".
@@ -1238,7 +1252,7 @@ impl App {
                 other => self.fail(
                     &r.origin,
                     format!(
-                        "unknown command '{other}' (use: connect [-r] <target>, last, list [-ctTzHdbijn] [--format <fmt>], \
+                        "unknown command '{other}' (use: connect [-r] <target>, last, list [-ctTzHdbijn] [--icons-exclude <src,…>] [--format <fmt>], \
                          mkdir <path>, root [path])"
                     ),
                 ),
@@ -1254,13 +1268,28 @@ impl App {
     /// glyph (`icon.go:73-89`), which `connect` strips again. `-j` prints sesh's JSON and
     /// `--format` (the rest of the payload) sesh's row template (D23, `format.rs`). `-n` drops
     /// the ANSI colors of the glyph and of `--format` (sesh `AddIconNoColor`, `renderColors`).
+    /// `--icons-exclude <src,…>` (repeatable) leaves those sources without glyph (D28).
     fn list(&mut self, args: &str, origin: Origin) -> Vec<Effect> {
         let none = Sources::NONE;
         let (mut wanted, mut hide_attached, mut hide_duplicates, mut icons) = (none, false, false, false);
         let (mut blacklisted, mut json, mut no_color) = (false, false, false);
+        let mut icon_excludes = Vec::new();
         let (args, template) = split_format(args);
-        for word in args.split_whitespace() {
+        let mut words = args.split_whitespace();
+        while let Some(word) = words.next() {
             let flags: Vec<char> = match word {
+                // cobra `StringSlice`: comma-separated values, the flag can be repeated.
+                "--icons-exclude" => {
+                    let Some(value) = words.next() else {
+                        return self.fail(&origin, "list: flag needs an argument: --icons-exclude".into());
+                    };
+                    icon_excludes.extend(value.split(','));
+                    continue;
+                }
+                w if w.starts_with("--icons-exclude=") => {
+                    icon_excludes.extend(w["--icons-exclude=".len()..].split(','));
+                    continue;
+                }
                 "--config" => vec!['c'],
                 "--tmux" | "--zellij" => vec!['t'],
                 "--zoxide" => vec!['z'],
@@ -1311,7 +1340,7 @@ impl App {
                 .iter()
                 .map(|e| {
                     let g = self.glyphs.get(e.source);
-                    let name = match (icons, no_color) {
+                    let name = match (icons && !icon_excluded(&icon_excludes, e.source), no_color) {
                         (false, _) => e.name.clone(),
                         (true, true) => format!("{} {}", g.icon, e.name),
                         (true, false) => format!("\x1b[{}m{}\x1b[39m {}", g.color, g.icon, e.name),
@@ -2702,6 +2731,39 @@ mod tests {
         assert_eq!(list(r#"list -t -n --format "{fg:red}{session}{/fg}|{name}""#), "main|main\n", "sesh renderColors(…, true)");
         assert!(list("list -n --format {fg:orange}x").starts_with("zeshij: list: unsupported format color \"orange\""), "still checked");
         assert_eq!(list("list -jn"), list("list -j"), "--json ignores -n, as sesh skips the formatter");
+    }
+
+    #[test]
+    fn list_icons_exclude() {
+        // sesh `--icons-exclude` (D28): the rows of those sources lose the glyph of `-i`.
+        let cfg = "[[session]]\nname = \"cfg\"\npath = \"/c\"\n";
+        let list = |payload: &str| {
+            let mut app = new_app();
+            boot(&mut app, Some(cfg), "2 /home/u/z\n", vec![live("main", true)]);
+            let layouts = vec![LayoutData { name: "dev".into(), tabs: Vec::new(), builtin: false }];
+            app.on_sessions(vec![live("main", true)], vec![DeadSession { name: "old".into(), age_secs: 5 }], layouts);
+            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args())).to_string()
+        };
+        // Sorted sources of the rows printed without a colored glyph.
+        let glyphless = |flags: &str| {
+            let out = list(&format!("list -i {flags} --format {{source}}|{{name}}"));
+            let mut v: Vec<String> = out.lines().filter(|l| !l.contains('\x1b')).map(|l| l.split('|').next().unwrap_or("").to_string()).collect();
+            v.sort();
+            v
+        };
+        assert!(glyphless("").is_empty(), "every source has a glyph");
+        assert_eq!(glyphless("--icons-exclude zoxide"), ["zoxide"]);
+        assert_eq!(glyphless("--icons-exclude=config,zoxide"), ["config", "zoxide"]);
+        assert_eq!(glyphless("--icons-exclude config --icons-exclude zoxide"), ["config", "zoxide"], "repeatable");
+        assert_eq!(glyphless("--icons-exclude TMUX"), ["dead", "zellij"], "any case; tmux = zellij, exited ones too");
+        assert_eq!(glyphless("--icons-exclude dead"), ["dead"]);
+        assert_eq!(glyphless("--icons-exclude tmuxinator,foo"), ["layout"], "tmuxinator = layout; unknown names do nothing");
+        assert!(glyphless("--icons-exclude=").is_empty());
+        let g = Glyphs::default();
+        assert_eq!(list("list -t -in --icons-exclude dead"), format!("{} main\nold\n", g.zellij.icon), "with -n");
+        assert_eq!(list("list --icons-exclude zoxide"), list("list"), "without -i there is no glyph");
+        assert_eq!(list("list -ij --icons-exclude zoxide"), list("list -j"), "--json ignores it");
+        assert_eq!(list("list -i --icons-exclude"), "zeshij: list: flag needs an argument: --icons-exclude\n");
     }
 
     #[test]

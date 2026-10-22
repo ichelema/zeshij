@@ -115,3 +115,10 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   11 controlli dal vivo PASS, regressione della Fase 8 PASS.
 - Ultracode attivo: review con un solo revisore (R8, agente 18 su 20, workflow
   `zeshij-review-f11`): 1 finding di gravità bassa, un commento superato, corretto.
+
+## 2026-10-22 — Fase 12: `list --icons-exclude`
+
+- L'utente ha chiesto di aggiungere `--icons-exclude`. Decisioni in D28.
+- `list` legge `--icons-exclude <src,…>`, anche con `=` e ripetuto; `icon_excluded` porta
+  `sourceIconExcluded` con i nomi di `[icons]`. 257 test, 11 controlli dal vivo PASS,
+  regressioni delle Fasi 8 e 11 PASS. Nessun revisore: restano 2 agenti su 20.

@@ -155,3 +155,7 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F11.1 `list -n`/`--no-color` come sesh: unit test, mutazioni, prove dal vivo
 - [x] F11.2 Review avversaria con 1 revisore (R8) e fix
 - [x] F11.3 README, architettura, memorie, commit, push
+
+### Fase 12 — `list --icons-exclude` (D28)
+- [x] F12.1 `--icons-exclude` come sesh: unit test, mutazioni, prove dal vivo
+- [x] F12.2 README, architettura, memorie, commit, push

@@ -35,6 +35,7 @@ regole di sesh (nomi, startup command, finestre → tab, wildcard). Comandi CLI 
 | **Fase 8** (chiesta dopo il report, D23) | pipe `mkdir`; `list -b`, `list --json`, `list --format`; `-s`/`--switch` accettato senza effetto |
 | **Fase 10** (D26) | `connect -r`/`--root`: la catena di `connect` sulla root git del target (sesh `RootDir`) |
 | **Fase 11** (D27) | `list -n`/`--no-color`: glifo e colori di `--format` senza codici ANSI |
+| **Fase 12** (D28) | `list --icons-exclude <sorgenti>`: niente glifo per quelle sorgenti |
 | **Escluse** | tmux-pane, tmuxinator, psmux/`tmux_command`, `terminal`/focuser, browser, worktree, `rename --enrich`, `clone`, `window`, cache su disco, `strict_mode`, `window_name_format`, attach da fuori Zellij (da fuori si usa `zellij attach -c`); motivi nel README |
 
 ## 2. Vincoli di Zellij che condizionano il progetto
@@ -279,7 +280,8 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
 ### Protocollo della pipe
 
 - Comando: dal payload (`connect [-r] <target>`, `mkdir <path>`, `last`,
-  `list [-ctTzHdbijn] [--format <fmt>]`, `root [path]`) oppure dal `name` del messaggio
+  `list [-ctTzHdbijn] [--icons-exclude <src,…>] [--format <fmt>]`, `root [path]`) oppure dal
+  `name` del messaggio
   (`--name connect -- <target>`, solo `connect` e `last`); senza `--name` la CLI usa come nome
   l'URL del plugin (`cli_client.rs:100-106`). Il payload è un solo argomento della CLI (P19).
   `connect` e `mkdir` tolgono `-s`/`--switch` (D23.2); `connect` legge anche `-r`/`--root`,
@@ -290,10 +292,10 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
   corrente, `-d` toglie i duplicati, `-b` tiene solo le voci in blacklist, `-i` mette il glifo
   colorato della sorgente, che `connect` toglie, `-j` stampa il JSON di sesh e `--format` (il
   resto del payload) il modello di riga di sesh (`format.rs`, D23), `-n` toglie i colori ANSI
-  del glifo e di `--format` (D27). Forme lunghe `--config`, `--tmux`/`--zellij`,
+  del glifo e di `--format` (D27), `--icons-exclude <src,…>` (ripetibile) toglie il glifo alle
+  righe di quelle sorgenti (D28). Forme lunghe `--config`, `--tmux`/`--zellij`,
   `--tmuxinator`/`--layout`, `--zoxide`, `--hide-attached`, `--hide-duplicates`,
-  `--blacklisted`, `--icons`, `--json`, `--no-color`. Non portati: `-p`, `--icons-exclude`,
-  `--no-cache`.
+  `--blacklisted`, `--icons`, `--json`, `--no-color`. Non portati: `-p`, `--no-cache`.
 - `mkdir` (F8.1): `mkdir -p -- <path espanso>` (`Step::Mkdir`), poi la catena di `connect`;
   errore = prima riga dello stderr di `mkdir`.
 - `root` (F5.2): `RootName` di sesh sul path della sessione corrente (`/cache/paths`, quindi

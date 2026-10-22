@@ -5,17 +5,17 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 11 completa: `list -n`/`--no-color` (D27). Fase 10:
-  `connect -r`/`--root` (D26). Fase 9: il progetto si chiama **zeshij** (D25), licenza MIT,
-  remote privato `origin` = `https://github.com/ichelema/zeshij`; la cartella locale resta
-  `zesh`.
-- **Ultimo passo completato**: F11.3, commit "feat: list -n/--no-color (phase 11)" e push di
-  `main`. 256 test PASS, clippy pulito, `zeshij.wasm` 2 983 180 byte; dal vivo 11 controlli
-  PASS con `<scratchpad>/f11-live.mjs`, 16 con `f10-live.mjs` e 26 con `f8-live.mjs` (gli
-  script sono nella scratchpad di questa sessione).
+- **Fase corrente**: nessuna. Fase 12 completa: `list --icons-exclude` (D28). Fase 11:
+  `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
+  chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
+  `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
+- **Ultimo passo completato**: F12.2, commit "feat: list --icons-exclude (phase 12)" e push di
+  `main`. 257 test PASS, clippy pulito, `zeshij.wasm` 2 983 998 byte; dal vivo 11 controlli
+  PASS con `<scratchpad>/f12-live.mjs`, 11 con `f11-live.mjs`, 16 con `f10-live.mjs` e 26 con
+  `f8-live.mjs` (gli script sono nella scratchpad di questa sessione).
 - **Prossimo passo**: aspettare l'utente.
 - **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10):
-  `list --icons-exclude`, `preview <nome>` per la pipe, `clone`, `picker --no-alias-auto`.
+  `preview <nome>` per la pipe, `clone`, `picker --no-alias-auto`.
   Altre idee: `[default_session] layout`, refresh periodico della preview.
 - **Bloccanti**: nessuno.
 - **Ambiente di test dal vivo**: sessioni `zt-*` nel server isolato (`~/.claude/tmp/zt`);
@@ -74,6 +74,7 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
    remote Github privato per ora" (Fase 9, D25).
 8. "porta connect -r" (Fase 10, D26).
 9. "adesso porta anche list -n" (Fase 11, D27).
+10. "aggiungi il supporto per --icons-exclude" (Fase 12, D28).
 
 ## Ambiente
 

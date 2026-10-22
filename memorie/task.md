@@ -54,3 +54,5 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F11.1 | `list -n`/`--no-color` | FATTO | `render_colors(…, no_color)`, flag in `list`; 256 test, 2 mutazioni prese; 11 controlli dal vivo PASS, regressione F8 PASS | D27 |
 | F11.2 | Review avversaria (1 revisore, R8) e fix | FATTO | 1 finding bassa (commento superato in `format.rs`), corretto; nessun file scritto dal revisore | D27 |
 | F11.3 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |
+| F12.1 | `list --icons-exclude` | FATTO | `icon_excluded`, flag ripetibile con valori separati da virgola; 257 test, 2 mutazioni prese; 11 controlli dal vivo PASS, regressioni F8 e F11 PASS | D28 |
+| F12.2 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |

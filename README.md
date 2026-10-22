@@ -230,7 +230,7 @@ un comando con più parole, altrimenti Zellij risponde `unexpected argument`.
 | `connect [-r] <target>` | alias, nome di sessione, layout, voce di config, path o query zoxide, nell'ordine di sesh; con `-r` la stessa catena sulla root git del target | `sesh connect` |
 | `mkdir <path>` | crea la directory (`mkdir -p`), poi fa `connect` sul path | `sesh mkdir` |
 | `last` | torna alla sessione precedente (storico di zeshij) | `sesh last` |
-| `list [-ctTzHdbijn] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
+| `list [-ctTzHdbijn] [--icons-exclude <sorgenti>] [--format <fmt>]` | un nome per riga, nell'ordine del picker (`-T`: layout) | `sesh list` |
 | `root [path]` | nome root (repository git) della sessione corrente o del path | `sesh root` |
 
 ```sh
@@ -275,6 +275,7 @@ inizia con `zeshij:`.
 | `-i` | il glifo della sorgente davanti a ogni nome; `connect` lo toglie di nuovo |
 | `-j` | un array JSON su una riga, come `sesh list --json` |
 | `-n` | senza colori: il glifo di `-i` senza codici ANSI, e `{fg:…}` di `--format` tolti; con `-j` non cambia nulla |
+| `--icons-exclude <sorgenti>` | con `-i`, niente glifo per le righe di queste sorgenti, separate da virgola: `zellij` o `tmux` (anche le sessioni EXITED), `dead` (solo le EXITED), `config`, `zoxide`, `layout` o `tmuxinator`. Il flag si può ripetere; maiuscole e spazi non contano; un nome sconosciuto non fa niente, come in sesh |
 | `--format <fmt>` | ogni riga dal modello `<fmt>`, come `sesh list --format` |
 
 Le forme lunghe sono `--config`, `--tmux`/`--zellij`, `--tmuxinator`/`--layout`, `--zoxide`,
@@ -359,8 +360,8 @@ Non portati, con il motivo:
   `sesh.toml` valido.
 - `worktree`, browser e `rename --enrich`: dipendono da GitHub (`gh`), da macOS (`osascript`)
   o dagli hook di tmux, che Zellij non ha.
-- `clone`, tmux-pane e `list -p`, `tmux_command`, `--icons-exclude`,
-  `--no-cache`: non fatti. Al posto di `clone`:
+- `clone`, tmux-pane e `list -p`, `tmux_command`, `--no-cache`: non fatti. Al posto di
+  `clone`:
   `git clone <url> ~/code/repo && zellij pipe --plugin zeshij -- "connect ~/code/repo"`.
 
 ## Limiti noti
