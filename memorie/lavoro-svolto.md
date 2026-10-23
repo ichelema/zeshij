@@ -189,3 +189,8 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   Prima i test (rossi), poi il codice; 265 test, 4 mutazioni prese, clippy pulito.
 - Dal vivo (`f17-live.mjs`, 22 controlli): 130 colonne centrate, percentuale, valore più largo
   dello schermo, valore non valido, guard in place.
+- Installazione (F17.4): build di `f433dea` nel sorgente chezmoi, apply del solo
+  `zeshij.wasm`, commit `622a4b5` dei dotfiles con push.
+- Config dell'utente (F17.5, chiesta dall'utente): link del tour rimosso;
+  `~/.config/zeshij/zeshij.toml` con le sessioni dei progetti, la tab `git` con lazygit, la
+  preview con `eza` e `width = 130`. Provata nel server isolato.

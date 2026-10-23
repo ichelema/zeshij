@@ -191,3 +191,5 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F17.1 Unit test prima, poi `zellij_size` e `ResizePane` con le stringhe di Zellij; mutazioni
 - [x] F17.2 Prove dal vivo: `f17-live.mjs`
 - [x] F17.3 README, architettura, memorie, commit, push
+- [x] F17.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles
+- [x] F17.5 Config dell'utente: link del tour rimosso, `~/.config/zeshij/zeshij.toml` con i progetti

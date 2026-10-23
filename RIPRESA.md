@@ -5,12 +5,15 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 16 completa: `[tui] width` e `height` danno la dimensione
-  del pannello floating del picker (D32); il guard floating evita P25. F16.4: la build di
-  `2b9e68b` (sha256 `7446dd98…`) è nel sorgente chezmoi e in
-  `~/.config/zellij/plugins/zeshij.wasm`; commit `2533b0d` dei dotfiles con push; backup dei
-  `.wasm` di F15 in `~/.claude/tmp/zeshij-install-backup/*.f15.bak`. La config dell'utente
-  (`~/.config/zeshij/zeshij.toml`, link al tour) non ha ancora `width`/`height`.
+- **Fase corrente**: nessuna. Fase 17 completa: `[tui] width`/`height` in celle (`130`) o
+  percentuale (`"80%"`), come Zellij (D33). F17.4: la build di `f433dea` (sha256 `1e65b200…`)
+  è nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`; commit `622a4b5` dei
+  dotfiles con push; backup dei `.wasm` di F16 in `~/.claude/tmp/zeshij-install-backup/*.f16.bak`.
+  F17.5: il link del tour è stato rimosso; `~/.config/zeshij/zeshij.toml` è ora un file vero
+  con i progetti dell'utente (trinity, zeshij, hindsight-mod, dotfiles, claude, obsidian),
+  tab `git` con lazygit, preview con `eza`, `width = 130`. Il file **non** è in chezmoi.
+  Fase 16 completa: `[tui] width` e `height` (D32); il guard floating evita P25. F16.4: build
+  `2b9e68b` (sha256 `7446dd98…`), commit `2533b0d` dei dotfiles.
   Fase 15 completa: fix di P24 (D31), build installata nei dotfiles.
   Fase 14 completa: il file di config è `zeshij.toml`, in
   `$XDG_CONFIG_HOME/zeshij/` (senza `XDG_CONFIG_HOME`: `~/.config/zeshij/`), senza ripiego su
@@ -19,7 +22,10 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F16.3. 265 test PASS, 3 mutazioni prese, clippy pulito (nativo
+- **Ultimo passo completato**: F17.5. F17: 265 test PASS, 4 mutazioni prese, clippy pulito,
+  `zeshij.wasm` 3 014 137 byte; dal vivo `f17-live.mjs` (22 controlli) PASS; config
+  dell'utente provata nel server isolato (`list -j -c`, `preview`, picker 130 colonne,
+  `connect zeshij` con la tab `git`). F16.3: 265 test PASS, 3 mutazioni prese, clippy pulito (nativo
   e wasm), `zeshij.wasm` 2 998 627 byte; dal vivo `f16-live.mjs` (15 controlli) e regressione
   `f8-live.mjs` (26) PASS. Lo script è nella scratchpad della sessione `afe7ff06`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/afe7ff06-2a11-4997-bc7e-36e312ca0896/scratchpad`.
@@ -46,7 +52,8 @@
   `zellij kill-session alpha`). Mai pipe di prova verso sessioni dell'utente senza client. Pulizia a fine
   tour: le sessioni di test (`alpha`, `tour-*`); le 4 voci zoxide di test (`alpha`, `beta`,
   `web/frontend` e `web/backend` sotto `/mnt/data/test_zeshij/progetti`; la voce
-  `/mnt/data/test_zeshij` è dell'utente e resta); il link `~/.config/zeshij/zeshij.toml`.
+  `/mnt/data/test_zeshij` è dell'utente e resta). Il link `~/.config/zeshij/zeshij.toml` non c'è
+  più (F17.5): per il tour usa di nuovo il link, o copia le voci del tour nella config.
 - **Voci di sesh ancora fattibili** (tabella data all'utente nella Fase 10):
   `clone`, `picker --no-alias-auto` (`preview <nome>` fatto nella Fase 13).
   Altre idee: `[default_session] layout`, refresh periodico della preview.
