@@ -64,3 +64,7 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F14.3 | Prove dal vivo | FATTO | `f14-live.mjs` (nuovo): 9 controlli PASS sul default senza `config`; regressioni f8 (26), f10 (15), f11 (11), f12 (11), f13 (23) PASS | D30.8 |
 | F14.4 | Architettura, memorie, commit, push | FATTO | — | RIPRESA.md |
 | F14.5 | Installazione chiesta dall'utente | FATTO | build `ce831c0c…` nel sorgente chezmoi; `chezmoi apply` solo di `zeshij.wasm` e del README di Zellij (un apply completo avrebbe sovrascritto `~/.claude/settings.json`); commit `2794ed2` dei dotfiles con push; link del tour spostato; `tour-live.mjs` PASS | RIPRESA.md |
+| F15.1 | Fix P24: pipe appese dopo una pipe verso una sessione senza client | FATTO | causa trovata con `eprintln!` temporanei e il sorgente di Zellij; timer `Permission` di 0,25 s ed `Effect::RequestPermission`; 263 test, 5 mutazioni prese, clippy 0 warning (nativo e wasm) | P24, D31 |
+| F15.2 | Prove dal vivo | FATTO | `stuck-repro.mjs`: prima REPRODUCED, dopo PASS; regressioni `f12` (11), `f13` (23) e funzione zsh (11) PASS | test.md |
+| F15.3 | README, architettura, memorie, commit, push | FATTO | P12 corretto: Zellij carica il plugin | RIPRESA.md |
+| F15.4 | Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles | DA FARE | — | RIPRESA.md |

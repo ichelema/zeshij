@@ -153,3 +153,14 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   `~/.config/zeshij/zeshij.toml`. `tour-live.mjs` conferma che il plugin nuovo legge il tour
   dal path nuovo. Poi, su richiesta dell'utente, `rmdir ~/.config/sesh`: era vuota, chezmoi
   non la gestisce, `sesh` non è installato e solo un commento del tour la nomina.
+
+## 2026-10-23 — Fase 15: pipe appese dopo una pipe senza client (P24)
+
+- Nel tour l'utente ha trovato `zeshij last` bloccato in `alpha`. Prima erano partite verso
+  `alpha` due pipe, mentre la sessione non aveva client.
+- Riprodotto nell'ambiente isolato (`stuck-repro.mjs`). Con `eprintln!` temporanei: l'istanza
+  caricata senza client non riceve mai `PermissionRequestResult`. Nel sorgente di Zellij,
+  senza client la cache del caricamento si perde (P24). Corretta anche la causa di P12.
+- Fix (D31): una pipe che trova il permesso sconosciuto arma un timer di 0,25 s; allo scadere
+  zeshij ripete `request_permission`. 263 test, 5 mutazioni prese, regressioni dal vivo PASS.
+  Nessun agente usato.

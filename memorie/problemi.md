@@ -120,15 +120,17 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   risposta. Il caso "picker aperto + pipe" lascia il picker aperto: limite documentato nel
   README. Il punto F4 della critica ("ogni istanza riceve il messaggio") non vale per il picker.
 
-## P12 — Pipe verso una sessione senza client: la CLI aspetta per sempre (LIMITE)
+## P12 — Pipe verso una sessione senza client: la prima pipe aspetta per sempre (LIMITE)
 
 - **Sintomo** (F4): `zellij -s <sessione senza client> pipe --plugin zesh -- …` non risponde
   (`timeout` → rc 124); log: `Action CliPipe did not complete within 1s timeout`, nessun
   `Loaded plugin`.
-- **Causa**: Zellij non carica il plugin in una sessione senza client (lato Zellij, zesh non
-  parte nemmeno).
-- **Conseguenza**: la pipe si usa dalla sessione corrente (dove c'è il client). README: usare
-  `timeout` negli script che puntano ad altre sessioni.
+- **Causa** (corretta il 2026-10-23 con P24): Zellij carica il plugin, ma perde la pipe che lo
+  ha caricato, perché rigioca i messaggi in cache solo ai client connessi. La causa scritta in
+  F4 ("Zellij non carica il plugin") era sbagliata: il log di debug di P24 mostra `load`.
+- **Conseguenza**: la pipe si usa dalla sessione corrente (dove c'è il client). Dalla seconda
+  pipe zeshij risponde (D31). README: usare `timeout` negli script che puntano ad altre
+  sessioni.
 
 ## P13 — Sessioni EXITED: serve un quit dopo una serializzazione (FATTO DI ZELLIJ)
 
@@ -265,3 +267,29 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   (`zellij-server/src/lib.rs:1617-1620`). Causa precisa non trovata.
 - **Workaround**: ripetere il comando (README, "Limiti noti"). Il plugin non può evitarlo,
   perché la pipe non gli arriva.
+
+## P24 — Istanza caricata senza client: il permesso si perde e le pipe dopo restano appese (RISOLTO, D31)
+
+- **Sintomo** (tour, 2026-10-23): in `alpha`, con il client dell'utente, `zeshij last` blocca
+  il prompt. Prima erano partite due pipe `zellij -s alpha pipe …`, mentre `alpha` non aveva
+  client. Riprodotto in isolamento con `<scratchpad>/stuck-repro.mjs`: dopo una pipe verso
+  `zt-b` senza client, `list -t` e `last` verso `zt-b` restano appesi (rc 124) anche quando il
+  client arriva.
+- **Log di debug** (`eprintln!` temporanei in `main.rs`, non committati): l'istanza di `zt-b`
+  riceve `load` (`get_plugin_ids()`: `client_id: 1`) e poi le pipe, mai `PermissionRequestResult`
+  né `ModeUpdate`. La prima pipe non arriva mai; la seconda arriva subito.
+- **Causa** (sorgente di Zellij 0.45.1):
+  1. Durante il caricamento il plugin è in `cached_events_for_pending_plugins`: `update_plugins`
+     e `pipe_messages` mettono in cache eventi e pipe (`wasm_bridge.rs:882-1000`, `:1108-1218`).
+  2. Con il permesso già salvato, `request_permission` manda subito `PermissionRequestResult`
+     (`zellij_exports.rs:903-931`). Il gestore lo mette in cache e chiama `apply_cached_events`
+     (`plugins/mod.rs:774-800`).
+  3. `apply_cached_events_and_resizes_for_plugin` (`wasm_bridge.rs:1498-1530`) toglie la cache e
+     la rigioca solo ai client connessi. Senza client la cache si perde: la prima pipe e il
+     permesso.
+  4. L'istanza resta viva e fuori dalla cache: le pipe dopo le arrivano subito, ma `App` resta
+     non pronta (`perm == Unknown`) e le tiene in coda per sempre.
+- **Soluzione**: D31, una nuova `request_permission` dopo 0,25 s. Dal vivo: seconda pipe verso
+  `zt-b` senza client rc 0 in 286 ms; con il client `list -t` in 276 ms e `last` in 38 ms.
+- **Resta**: la prima pipe verso una sessione senza client si perde (P12). Un'istanza già ferma
+  in una sessione aperta usa il `.wasm` vecchio fino alla chiusura della sessione.

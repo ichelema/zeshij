@@ -173,3 +173,10 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F14.4 Architettura, memorie, commit, push
 - [x] F14.5 Installazione (chiesta dall'utente): plugin in chezmoi, apply dei soli target di
   zeshij, commit dei dotfiles, link del tour in `~/.config/zeshij/zeshij.toml`
+
+### Fase 15 — Pipe appese dopo una pipe senza client (P24, D31)
+- [x] F15.1 Causa (log temporaneo, sorgente di Zellij) e fix: timer del permesso, unit test,
+  mutazioni
+- [x] F15.2 Prove dal vivo: `stuck-repro.mjs` e regressioni f12, f13, funzione zsh
+- [x] F15.3 README, architettura, memorie, commit, push
+- [ ] F15.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles

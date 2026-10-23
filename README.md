@@ -411,8 +411,9 @@ Non portati, con il motivo:
   configurazione del plugin la cwd del pannello in focus (`caller_cwd`). La pipe quindi non
   raggiunge il picker già aperto: la gestisce un'istanza nascosta, che risponde e si chiude. Se
   la pipe sposta il client in un'altra sessione, il picker resta aperto nella sessione lasciata.
-- **Pipe verso una sessione senza client.** `zellij -s <altra> pipe …` verso una sessione
-  senza client aspetta per sempre: Zellij non carica il plugin. Negli script usa `timeout`.
+- **Pipe verso una sessione senza client.** La prima `zellij -s <altra> pipe …` verso una
+  sessione senza client aspetta per sempre: Zellij perde il messaggio. Dalla seconda pipe
+  zeshij risponde, con circa 0,25 s di ritardo. Negli script usa `timeout`.
 - **Pipe simultanee e path relativi.** Le pipe che arrivano mentre l'istanza nascosta si
   avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir`, `root`,
   `connect -r` e `preview` rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella

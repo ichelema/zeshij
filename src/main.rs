@@ -23,6 +23,13 @@ struct State {
 
 register_plugin!(State);
 
+const PERMISSIONS: &[PermissionType] = &[
+    PermissionType::ReadApplicationState,
+    PermissionType::ChangeApplicationState,
+    PermissionType::RunCommands,
+    PermissionType::ReadCliPipes,
+];
+
 fn session_data(info: SessionInfo) -> SessionData {
     let pane = capture_pane(&info.tabs, &info.panes);
     let mut tabs = info.tabs;
@@ -146,6 +153,7 @@ impl State {
                 Effect::CliOutput { pipe_id, text } => cli_pipe_output(&pipe_id, &text),
                 Effect::CliUnblock(id) => unblock_cli_pipe_input(&id),
                 Effect::RenamePane => rename_plugin_pane(get_plugin_ids().plugin_id, "zeshij"),
+                Effect::RequestPermission => request_permission(PERMISSIONS),
                 Effect::Close => close_self(),
             }
         }
@@ -164,12 +172,7 @@ impl ZellijPlugin for State {
             EventType::Visible,
             EventType::PastedText,
         ]);
-        request_permission(&[
-            PermissionType::ReadApplicationState,
-            PermissionType::ChangeApplicationState,
-            PermissionType::RunCommands,
-            PermissionType::ReadCliPipes,
-        ]);
+        request_permission(PERMISSIONS);
         // Variables are read one by one: the environment holds the server's secrets (P7).
         let env = Box::new(|k: &str| std::env::var(k).ok());
         self.app = Some(App::new(&configuration, env, history::load(), history::load_paths()));

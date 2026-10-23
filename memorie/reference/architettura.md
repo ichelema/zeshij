@@ -211,6 +211,7 @@ schermata lo compone `app.rs`.
 | `CliBlock(pipe_id)` | `block_cli_pipe_input` |
 | `CliOutput { pipe_id, text }` / `CliUnblock(pipe_id)` | `cli_pipe_output` / `unblock_cli_pipe_input` |
 | `RenamePane` | `rename_plugin_pane(own id, "zeshij")` |
+| `RequestPermission` | `request_permission(PERMISSIONS)`, la stessa lista di `load` (D31) |
 | `Close` | `close_self()` |
 
 ## 5. Flussi
@@ -227,7 +228,9 @@ concessi, config letta, zoxide letto o fallito).
    configurazione; ambiente letto per chiave (mai tutto); `/cache/history` e `/cache/paths`.
 2. `PermissionRequestResult(Granted)` → `rename_plugin_pane` (titolo `zeshij`, serve
    `ChangeApplicationState`), `RefreshSessions`, `RunCommand(cat zeshij.toml)`, timer di refresh.
-   `Denied` → messaggio nel picker; i comandi in coda rispondono con errore.
+   `Denied` → messaggio nel picker; i comandi in coda rispondono con errore. Una pipe che
+   trova il permesso ancora sconosciuto arma un timer di 0,25 s: allo scadere, se il permesso
+   manca ancora, `RequestPermission` (D31, P24).
 3. config pronta (e import letti) → `RunCommand(zoxide list)` → lista completa → la coda
    della pipe viene eseguita.
 4. Timer di refresh (uno solo armato alla volta, 1 s) con picker visibile → `RefreshSessions`;
@@ -324,8 +327,9 @@ appesa per sempre (`plugins/pipes.rs:128-136`).
   `LaunchOrFocusPlugin` aggiunge `caller_cwd` alla configurazione, quindi la pipe non raggiunge
   il picker aperto e la gestisce un'istanza nascosta tutta sua, che risponde e si chiude. Con
   il picker aperto, il picker resta nella sessione lasciata (limite documentato).
-- Pipe verso una sessione senza client: Zellij non carica il plugin e la CLI aspetta per
-  sempre (P12). La pipe si usa dalla sessione corrente.
+- Pipe verso una sessione senza client: Zellij carica il plugin, ma perde la prima pipe e il
+  risultato dei permessi (P12, P24). Dalla seconda pipe zeshij risponde (D31). La pipe si usa
+  dalla sessione corrente.
 - Pipe con più client attaccati alla sessione: il client spostato è quello che Zellij associa
   all'istanza della pipe (non verificato con più client).
 

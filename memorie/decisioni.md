@@ -571,3 +571,33 @@ alternative scartate, conseguenze.
      solo quella variabile dal processo server (`/proc/<pid>/environ`, P7) e si ferma se non è
      quella isolata.
   9. Nessun revisore: resta 1 agente su 20 e l'utente ha chiesto di lavorare da solo.
+
+## D31 — Il permesso perso si chiede di nuovo con un timer (Fase 15)
+
+- **Contesto**: P24. Un'istanza caricata in una sessione senza client non riceve mai
+  `PermissionRequestResult` e non diventa pronta.
+- **Decisioni**:
+  1. `App::on_pipe` arma un timer di `PERM_RETRY_SECS` (0,25 s) quando il permesso è ancora
+     sconosciuto e nessun timer del permesso è già armato. Allo scadere, se il permesso è ancora
+     sconosciuto, `App` emette `Effect::RequestPermission` e il guscio chiama
+     `request_permission(PERMISSIONS)`, la stessa lista di `load`.
+  2. Zellij risponde dalla cache con `PermissionRequestResult(plugin_id, Some(env.client_id))`.
+     L'istanza ora è fuori da `cached_events_for_pending_plugins`, quindi il risultato arriva.
+     Un risultato ripetuto non fa nulla (`on_permissions`).
+  3. Timer e non una richiesta subito in `on_pipe`: nel caso normale Zellij rigioca la pipe e poi
+     `PermissionRequestResult` nello stesso lotto (`wasm_bridge.rs:1498-1530`). Il timer scade
+     dopo il lotto e, con il risultato arrivato, non fa nulla. Una richiesta subito partirebbe a
+     ogni prima pipe. Dopo un rifiuto al primo uso, `request_permission` senza permesso salvato
+     manda di nuovo `RequestPluginPermissions` allo schermo (`zellij_exports.rs:918-930`; letto
+     nel codice, non provato).
+  4. 0,25 s è diverso da 0,06 s (preview), 0,15 s (alias, default) e 1 s (refresh): `App`
+     attribuisce i timer per durata (architettura.md §5). Il ritardo pesa solo sulle pipe che
+     trovano l'istanza ferma.
+  5. L'istanza guarita resta legata all'id client fittizio della CLI. `new_client`
+     (`zellij-server/src/lib.rs:655-672`) dà il primo id libero: senza client la CLI prende 1, e
+     il primo client reale prende di nuovo 1. Con un solo client lo switch sposta il client
+     giusto: dal vivo `last` in `zt-b` ha riportato il client in `zt-a`.
+- **Scartate**: un ciclo di richieste (Zellij risponde subito dalla cache, e ogni pipe nuova arma
+  di nuovo il timer); un `timeout` nella funzione zsh (la funzione parla con la sessione
+  corrente, che ha sempre un client); una correzione in Zellij (fuori dal progetto).
+- Nessun revisore: resta 1 agente su 20.

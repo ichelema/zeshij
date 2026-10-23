@@ -18,6 +18,8 @@ use zellij_tile::prelude::{BareKey, KeyModifier, KeyWithModifier};
 
 const REFRESH_SECS: f64 = 1.0;
 const PREVIEW_DEBOUNCE_SECS: f64 = 0.06;
+/// A pipe that finds no permission result yet asks again after this (P24).
+const PERM_RETRY_SECS: f64 = 0.25;
 /// The preview keeps this many lines of the command's output, each cut to
 /// `PREVIEW_MAX_LINE_BYTES`: a pane never shows more, and every render sanitizes what is kept.
 const PREVIEW_MAX_LINES: usize = 500;
@@ -50,6 +52,8 @@ pub enum Effect {
     CliOutput { pipe_id: String, text: String },
     CliUnblock(String),
     RenamePane,
+    /// `request_permission` again (P24).
+    RequestPermission,
     Close,
 }
 
@@ -89,6 +93,7 @@ enum TimerKind {
     Refresh,
     Alias(u64),
     Preview(u64),
+    Permission,
 }
 
 struct Request {
@@ -599,6 +604,10 @@ impl App {
         }
         let command = args.get("command").filter(|c| !c.trim().is_empty()).cloned();
         self.queue.push(Request { origin, cmd, arg, command });
+        // Without clients Zellij drops the result sent during `load` (P24): ask again later.
+        if self.perm == Perm::Unknown && !self.timers.iter().any(|(_, k)| *k == TimerKind::Permission) {
+            fx.push(self.arm(PERM_RETRY_SECS, TimerKind::Permission));
+        }
         fx.extend(self.drain());
         fx
     }
@@ -636,6 +645,7 @@ impl App {
             }
             TimerKind::Alias(seq) if seq == self.alias_seq && !self.closed => self.auto_connect(),
             TimerKind::Preview(seq) if seq == self.preview.seq && !self.closed => self.start_preview(),
+            TimerKind::Permission if self.perm == Perm::Unknown => vec![Effect::RequestPermission],
             _ => Vec::new(),
         };
         fx.extend(self.sync_preview());
@@ -2104,7 +2114,7 @@ mod tests {
     fn pipe_before_permissions_waits_for_readiness() {
         let mut app = new_app();
         let first = app.on_pipe(Origin::Cli("p1".into()), "zeshij", Some("connect work"), &no_args());
-        assert_eq!(first, vec![Effect::CliBlock("p1".into())]);
+        assert_eq!(first, vec![Effect::CliBlock("p1".into()), Effect::SetTimeout(PERM_RETRY_SECS)]);
         let fx = boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
         assert_effect_order(&[first, fx.clone()].concat());
         let out = position(&fx, |e| matches!(e, Effect::CliOutput { .. }));
@@ -2112,6 +2122,21 @@ mod tests {
         let history = position(&fx, |e| *e == Effect::RecordHistory { left: "main".into() });
         assert!(history < out && out < switch);
         assert_eq!(fx.last(), Some(&Effect::Close));
+        assert!(app.on_timer(PERM_RETRY_SECS).is_empty(), "the result came: no new request");
+    }
+
+    /// P24: in a session without clients Zellij drops the result sent during `load`; the
+    /// instance stays alive and gets the next pipes, which must not wait forever.
+    #[test]
+    fn a_lost_permission_result_is_asked_again() {
+        let mut app = new_app();
+        let first = app.on_pipe(Origin::Cli("p1".into()), "zeshij", Some("list"), &no_args());
+        assert_eq!(first, vec![Effect::CliBlock("p1".into()), Effect::SetTimeout(PERM_RETRY_SECS)]);
+        let second = app.on_pipe(Origin::Cli("p2".into()), "zeshij", Some("list"), &no_args());
+        assert_eq!(second, vec![Effect::CliBlock("p2".into())], "one retry timer at a time");
+        assert_eq!(app.on_timer(PERM_RETRY_SECS + 0.002), vec![Effect::RequestPermission]);
+        let fx = boot(&mut app, None, "", vec![live("main", true)]);
+        assert!(fx.contains(&Effect::CliUnblock("p1".into())) && fx.contains(&Effect::CliUnblock("p2".into())), "{fx:?}");
     }
 
     #[test]
@@ -2122,6 +2147,7 @@ mod tests {
         assert!(matches!(&fx[0], Effect::CliOutput { text, .. } if text.contains("permissions denied")));
         assert!(fx.contains(&Effect::CliUnblock("p".into())));
         assert_effect_order(&[first, fx].concat());
+        assert!(app.on_timer(PERM_RETRY_SECS).is_empty(), "a denial is not asked again");
     }
 
     #[test]
