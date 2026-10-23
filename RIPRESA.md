@@ -11,7 +11,8 @@
   dotfiles con push; backup dei `.wasm` di F16 in `~/.claude/tmp/zeshij-install-backup/*.f16.bak`.
   F17.5: il link del tour è stato rimosso; `~/.config/zeshij/zeshij.toml` è ora un file vero
   con i progetti dell'utente (trinity, zeshij, hindsight-mod, dotfiles, claude, obsidian),
-  tab `git` con lazygit, preview con `eza`, `width = 130`. Il file **non** è in chezmoi.
+  tab `git` con lazygit, preview con `eza`, `width = 130`. Il file è in chezmoi solo per il VPS (dato `vps`, `.chezmoiignore.tmpl`;
+  commit `7d70afc` dei dotfiles con push).
   Fase 16 completa: `[tui] width` e `height` (D32); il guard floating evita P25. F16.4: build
   `2b9e68b` (sha256 `7446dd98…`), commit `2533b0d` dei dotfiles.
   Fase 15 completa: fix di P24 (D31), build installata nei dotfiles.
