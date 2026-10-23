@@ -5,10 +5,11 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 18, manca F18.4 (build nei dotfiles). La preview di una sessione viva
+- **Fase corrente**: nessuna. Fase 18 completa. La preview di una sessione viva
   è la miniatura della tab attiva, come `tmux choose-tree` (D34); P26: dopo un resize
   `dump-screen` unisce le righe ridistribuite. Config dell'utente: `width = "95%"`,
-  `height = "90%"` (commit `3aa4309` dei dotfiles).
+  `height = "90%"` (commit `3aa4309` dei dotfiles). F18.4: build di `9153c23` (sha256 `3eb59d8d…`)
+  nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`; commit `427bd35` dei dotfiles.
   Fase 17 completa: `[tui] width`/`height` in celle (`130`) o
   percentuale (`"80%"`), come Zellij (D33). F17.4: la build di `f433dea` (sha256 `1e65b200…`)
   è nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`; commit `622a4b5` dei
@@ -28,7 +29,7 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F18.3. F18: 267 test PASS, 10 mutazioni prese
+- **Ultimo passo completato**: F18.4. F18: 267 test PASS, 10 mutazioni prese
   (`~/.claude/tmp/f18/mutate.sh`), clippy pulito (nativo e wasm), `zeshij.wasm` 3 021 987 byte;
   dal vivo `~/.claude/tmp/f18/f18-live.mjs` (11 controlli) PASS.
   F17.5. F17: 265 test PASS, 4 mutazioni prese, clippy pulito,
