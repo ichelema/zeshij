@@ -150,8 +150,11 @@ altre chiavi di sesh (`[[session]] tmuxinator`, `tmux_command`, cache, worktree�
 ignorate senza errore. Un TOML non valido mostra l'errore nella riga di stato del picker; la lista resta
 disponibile senza le voci di config.
 
-`[tui] width` e `height` danno la dimensione del pannello flottante del picker, in percentuale
-dello schermo (da 10 a 100). Zellij centra il pannello. Senza le due chiavi, o con 0, il pannello
+`[tui] width` e `height` danno la dimensione del pannello flottante del picker, come in Zellij:
+un intero è un numero di colonne o di righe (`width = 130`), una stringa con `%` è una
+percentuale dello schermo da 1 a 100 (`height = "80%"`). Un altro valore, per esempio `"130"`,
+rende il config non valido. Zellij centra il pannello e lo tiene dentro lo schermo: `width = 200`
+su un terminale di 160 colonne dà 160 colonne. Senza le due chiavi il pannello
 ha la dimensione di default di Zellij: metà schermo. Il keybinding `LaunchOrFocusPlugin` non
 accetta una dimensione, quindi zeshij ridimensiona il proprio pannello dopo la lettura di
 `zeshij.toml`: per un istante il pannello compare alla dimensione di default. Un pannello
@@ -182,8 +185,8 @@ pattern = "~/code/**"
 startup_command = "nvim ."
 
 [tui]
-width = 80
-height = 80
+width = 130
+height = "80%"
 ```
 
 ### Layout
@@ -390,7 +393,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zeshij |
 | `ctrl+x` sulla sessione corrente | kill | rifiutato |
 | Preview | `ctrl+o` | `tab` (e `ctrl+o`); messaggio se il pannello è stretto |
-| Dimensione del picker | nel keybinding di tmux (`display-popup -w 50% -h 90%`) | `[tui] width` e `height` in `zeshij.toml` |
+| Dimensione del picker | nel keybinding di tmux (`display-popup -w 50% -h 90%`) | `[tui] width` e `height` in `zeshij.toml` (`130` colonne o `"80%"`) |
 | `[icons]` | `tmux`, `config`, `zoxide`, `tmuxinator` | anche `zellij`, `layout` e `dead` |
 | tmuxinator | progetti di tmuxinator; `[[session]] tmuxinator` è uno startup command | layout di Zellij; `[[session]] layout` crea la sessione dal layout |
 | Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |

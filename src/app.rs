@@ -52,8 +52,9 @@ pub enum Effect {
     CliOutput { pipe_id: String, text: String },
     CliUnblock(String),
     RenamePane,
-    /// `[tui] width`/`height` in percent: resize the plugin pane while it floats (D32).
-    ResizePane { width: Option<usize>, height: Option<usize> },
+    /// `[tui] width`/`height` in Zellij's syntax (`"130"`, `"80%"`): resize the plugin pane
+    /// while it floats (D32, D33).
+    ResizePane { width: Option<String>, height: Option<String> },
     /// `request_permission` again (P24).
     RequestPermission,
     Close,
@@ -763,7 +764,8 @@ impl App {
         self.blacklist = config::compile_blacklist(&cfg.blacklist);
         self.glyphs = cfg.glyphs().unwrap_or_default();
         self.preview_on = self.opts.preview.unwrap_or(cfg.tui.preview);
-        let (width, height) = cfg.tui.pane_size_pct();
+        // `finalize` has validated the sizes.
+        let (width, height) = cfg.tui.pane_size().unwrap_or_default();
         self.config = cfg;
         self.config_load = ConfigLoad::Ready;
         let mut fx = Vec::new();
@@ -2122,8 +2124,9 @@ mod tests {
             let fx = boot(&mut new_app(), config, "", vec![live("main", true)]);
             fx.into_iter().filter(|e| matches!(e, Effect::ResizePane { .. })).collect::<Vec<_>>()
         };
-        assert_eq!(resized(Some("[tui]\nwidth = 80\n")), [Effect::ResizePane { width: Some(80), height: None }]);
-        assert_eq!(resized(Some("[tui]\nheight = 60\n")), [Effect::ResizePane { width: None, height: Some(60) }]);
+        let resize = |w: Option<&str>, h: Option<&str>| Effect::ResizePane { width: w.map(String::from), height: h.map(String::from) };
+        assert_eq!(resized(Some("[tui]\nwidth = 130\n")), [resize(Some("130"), None)]);
+        assert_eq!(resized(Some("[tui]\nheight = \"60%\"\n")), [resize(None, Some("60%"))]);
         assert_eq!(resized(Some("[tui]\nprompt = \"$ \"\n")), [], "no size: Zellij's default");
         assert_eq!(resized(None), [], "no config file");
         assert_eq!(resized(Some("[tui]\nwidth = \"wide\"\n")), [], "an invalid config falls back");

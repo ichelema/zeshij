@@ -72,3 +72,6 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F16.2 | Prove dal vivo | FATTO | `f16-live.mjs`: 15 controlli PASS; senza il guard Zellij chiude la sessione (P25); regressione `f8-live.mjs` (26) PASS | P25, test.md |
 | F16.3 | README, architettura, memorie, commit, push | FATTO | commit `2b9e68b` | RIPRESA.md |
 | F16.4 | Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles | FATTO | build `7446dd98…` di `2b9e68b` nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm` (stesso sha256); commit `2533b0d` dei dotfiles con push; backup dei `.wasm` di F15 in `~/.claude/tmp/zeshij-install-backup/` | RIPRESA.md |
+| F17.1 | `width`/`height`: intero = celle, `"N%"` = percentuale | FATTO | prima i test (4 errori di compilazione), poi `zellij_size`, `TuiConfig::pane_size` in `validate`, `ResizePane` con stringhe; 265 test, clippy 0 warning (nativo e wasm), 4 mutazioni prese | D33 |
+| F17.2 | Prove dal vivo | FATTO | `f17-live.mjs`: 22 controlli PASS | test.md |
+| F17.3 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |

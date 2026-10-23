@@ -117,9 +117,10 @@ pub struct TuiConfig {
     pub preview_min_width: i64,
     pub preview_border: String,
     pub group_separator: bool,
-    /// Size of the floating picker pane, percent of the screen; 0 = Zellij's default (D32).
-    pub width: i64,
-    pub height: i64,
+    /// Size of the floating picker pane: cells (`130`) or a percentage (`"80%"`), see
+    /// [`TuiConfig::pane_size`]; absent = Zellij's default (D32, D33).
+    pub width: Option<toml::Value>,
+    pub height: Option<toml::Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -255,6 +256,7 @@ impl Config {
                 return Err(format!("invalid alias_filter_prefix {p:?}: must not be whitespace"));
             }
         }
+        self.tui.pane_size()?;
         if let Some(s) = self
             .sessions
             .iter()
@@ -352,11 +354,10 @@ impl TuiConfig {
         if self.preview_min_width <= 0 { 100 } else { self.preview_min_width as usize }
     }
 
-    /// `(width, height)` of the floating picker pane in percent, bounded to 10..=100;
-    /// `None` (0 or less) keeps Zellij's default.
-    pub fn pane_size_pct(&self) -> (Option<usize>, Option<usize>) {
-        let pct = |v: i64| (v > 0).then(|| v.clamp(10, 100) as usize);
-        (pct(self.width), pct(self.height))
+    /// `(width, height)` of the floating picker pane in Zellij's syntax (`"130"` cells, `"80%"`);
+    /// `None` keeps Zellij's default.
+    pub fn pane_size(&self) -> Result<(Option<String>, Option<String>), String> {
+        Ok((zellij_size("width", &self.width)?, zellij_size("height", &self.height)?))
     }
 
     /// sesh `previewBorder`: `none`, `line`, `thick` or `double`; anything else is `line`.
@@ -416,6 +417,17 @@ pub fn assemble(mut main: Config, imports: Vec<(String, Result<String, String>)>
             errors.push(format!("invalid config: {e}"));
             (Config::fallback(), errors)
         }
+    }
+}
+
+/// A positive integer of cells, or `"N%"` with N in 1..=100: what `PercentOrFixed` accepts.
+fn zellij_size(key: &str, value: &Option<toml::Value>) -> Result<Option<String>, String> {
+    let percent = |s: &str| s.strip_suffix('%').and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (1..=100).contains(&n));
+    match value {
+        None => Ok(None),
+        Some(toml::Value::Integer(n)) if *n > 0 => Ok(Some(n.to_string())),
+        Some(toml::Value::String(s)) if percent(s) => Ok(Some(s.clone())),
+        Some(v) => Err(format!("invalid [tui] {key} {v}: use a number of cells or a percentage like \"80%\"")),
     }
 }
 
@@ -666,17 +678,22 @@ mod tests {
         assert_eq!(c.tui.preview_border_kind(), "line");
         assert_eq!(c.tui.alias_prefix(), Some('/'));
         assert_eq!(c.tui.auto_connect_delay_secs(), 0.15);
-        assert_eq!(c.tui.pane_size_pct(), (None, None), "Zellij's default size");
+        assert_eq!(c.tui.pane_size(), Ok((None, None)), "Zellij's default size");
     }
 
     #[test]
     fn picker_pane_size() {
-        let size = |toml: &str| from_toml(toml).unwrap().tui.pane_size_pct();
-        assert_eq!(size("[tui]\nwidth = 80\n"), (Some(80), None));
-        assert_eq!(size("[tui]\nheight = 70\n"), (None, Some(70)));
-        assert_eq!(size("[tui]\nwidth = 5\nheight = 150\n"), (Some(10), Some(100)), "bounded to 10..=100");
-        assert_eq!(size("[tui]\nwidth = 0\nheight = -1\n"), (None, None));
-        assert!(from_toml("[tui]\nwidth = \"80%\"\n").is_err(), "a number, as preview_width");
+        let size = |toml: &str| from_toml(toml).unwrap().tui.pane_size().unwrap();
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(size("[tui]\nwidth = 130\n"), (s("130"), None), "columns");
+        assert_eq!(size("[tui]\nheight = \"80%\"\n"), (None, s("80%")), "percent");
+        assert_eq!(size("[tui]\nwidth = \"100%\"\nheight = 1\n"), (s("100%"), s("1")));
+        for bad in ["0", "-5", "\"0%\"", "\"150%\"", "\"130\"", "\"wide\"", "\"80 %\"", "80.5", "true"] {
+            let e = from_toml(&format!("[tui]\nwidth = {bad}\n")).unwrap_err();
+            assert!(e.contains("invalid [tui] width"), "{bad}: {e}");
+        }
+        let e = from_toml("[tui]\nheight = \"%\"\n").unwrap_err();
+        assert!(e.contains("invalid [tui] height \"%\""), "{e}");
     }
 
     #[test]

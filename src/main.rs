@@ -158,10 +158,9 @@ impl State {
                 // Zellij centers the pane (`PaneGeom::apply_floating_pane_position`).
                 Effect::ResizePane { width, height } => {
                     let id = PaneId::Plugin(get_plugin_ids().plugin_id);
-                    let pct = |v: Option<usize>| v.map(|v| format!("{v}%"));
                     if let Some(coords) = get_pane_info(id)
                         .filter(|p| p.is_floating)
-                        .and_then(|_| FloatingPaneCoordinates::new(None, None, pct(width), pct(height), None, None))
+                        .and_then(|_| FloatingPaneCoordinates::new(None, None, width, height, None, None))
                     {
                         change_floating_panes_coordinates(vec![(id, coords)]);
                     }

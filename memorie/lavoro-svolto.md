@@ -181,3 +181,11 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Installazione (F16.4, chiesta dall'utente): build di `2b9e68b` nel sorgente chezmoi,
   `chezmoi apply` del solo `zeshij.wasm`, commit `2533b0d` dei dotfiles con push. Le sessioni
   già aperte usano il `.wasm` vecchio fino al riavvio.
+
+## 2026-10-23 — Fase 17: `width` e `height` in celle o percentuale (D33)
+
+- L'utente vuole il picker largo 130 colonne. `width`/`height` seguono ora la sintassi di
+  Zellij: intero = celle, `"N%"` = percentuale; un altro valore rende il config non valido.
+  Prima i test (rossi), poi il codice; 265 test, 4 mutazioni prese, clippy pulito.
+- Dal vivo (`f17-live.mjs`, 22 controlli): 130 colonne centrate, percentuale, valore più largo
+  dello schermo, valore non valido, guard in place.

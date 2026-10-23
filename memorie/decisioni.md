@@ -631,3 +631,22 @@ alternative scartate, conseguenze.
   config dell'utente sta in `zeshij.toml`); colonne fisse (non richieste; `preview_width` usa
   già la percentuale).
 - Nessun revisore: resta 1 agente su 20.
+
+## D33 — `width` e `height` nella sintassi di Zellij: celle o percentuale (Fase 17)
+
+- **Contesto**: l'utente vuole il picker largo 130 colonne. Con D32 `width` era una
+  percentuale limitata a 100: `width = 130` dava tutto lo schermo.
+- **Decisioni**:
+  1. Come `PercentOrFixed` di Zellij: un intero TOML positivo = celle (colonne o righe), una
+     stringa `"N%"` con N in 1..=100 = percentuale. I campi di `TuiConfig` sono
+     `Option<toml::Value>`, come `sort_order`.
+  2. Un altro valore (0, negativo, `"130"`, `"150%"`, `"0%"`, `80.5`, `true`) rende il config non
+     valido: `validate` chiama `TuiConfig::pane_size`, e il picker mostra
+     `invalid [tui] width …` con la lista senza config. Niente più limite 10..=100: Zellij tiene
+     il pannello dentro lo schermo (`width = 200` su 160 colonne → 160, provato dal vivo).
+  3. `Effect::ResizePane` porta le stringhe di Zellij (`"130"`, `"80%"`); il guscio le passa a
+     `FloatingPaneCoordinates::new` senza conversioni.
+  4. `width = 80` cambia senso (da 80% a 80 colonne). Nessuna compatibilità: D32 è di poche ore
+     prima e l'unico utente non lo usava ancora.
+- **Scartate**: intero ≤ 100 = percentuale e > 100 = colonne (ambiguo); `"130"` come stringa di
+  colonne (due forme per la stessa cosa); chiavi separate per colonne e percentuale.
