@@ -193,3 +193,9 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F17.3 README, architettura, memorie, commit, push
 - [x] F17.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles
 - [x] F17.5 Config dell'utente: link del tour rimosso, `~/.config/zeshij/zeshij.toml` con i progetti
+
+### Fase 18 — La preview di una sessione viva è la miniatura della tab (D34)
+- [x] F18.1 `ui::thumbnail`, `capture_panes`, cattura di tutti i pannelli in un comando; unit test; mutazioni
+- [x] F18.2 Prove dal vivo: `f18-live.mjs`
+- [x] F18.3 README, architettura, memorie, commit, push
+- [ ] F18.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles

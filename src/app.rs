@@ -118,8 +118,8 @@ enum Step {
     /// Probe for `connect --root`: the `connect` chain on the root directory of the path, or on
     /// `target` when there is none.
     ConnectRoot { target: String },
-    /// The command of the `preview` pipe; `fallback` as in [`Preview`].
-    Preview { fallback: Option<String> },
+    /// The command of the `preview` pipe; `fallback` and `panes` as in [`Preview`].
+    Preview { fallback: Option<String>, panes: Vec<ui::PaneBox> },
     /// Probe for the `preview` pipe of a name that is not an entry: sesh `DirectoryStrategy`,
     /// only a directory has a preview.
     PreviewDir { path: String },
@@ -144,13 +144,27 @@ struct Preview {
     text: Option<String>,
     /// Shown when the screen capture of a live session fails or is empty.
     fallback: Option<String>,
+    /// The panes a running screen capture dumps, in order.
+    panes: Vec<ui::PaneBox>,
+    /// The captured screens, drawn with [`ui::thumbnail`] at each render; replaces `text`.
+    tab: Option<Vec<(ui::PaneBox, String)>>,
 }
 
 /// The preview of an entry: a ready text, or a command whose output it is, with the text shown
-/// when a screen capture fails or is empty. Shared by the picker and the `preview` pipe.
+/// when a screen capture fails or is empty. A capture has the `panes` whose screens it prints,
+/// each followed by RS (0x1e). Shared by the picker and the `preview` pipe.
 enum PreviewJob {
     Text(String),
-    Run { argv: Vec<String>, fallback: Option<String> },
+    Run { argv: Vec<String>, fallback: Option<String>, panes: Vec<ui::PaneBox> },
+}
+
+/// The screens of a capture, one per pane, `None` when it failed or printed only blanks.
+fn screens(exit: Option<i32>, out: &str, panes: Vec<ui::PaneBox>) -> Option<Vec<(ui::PaneBox, String)>> {
+    if exit != Some(0) || out.split('\x1e').all(|s| s.trim().is_empty()) {
+        return None;
+    }
+    let tab: Vec<_> = panes.into_iter().zip(out.split('\x1e')).map(|(p, s)| (p, s.to_string())).collect();
+    (!tab.is_empty()).then_some(tab)
 }
 
 /// Environment lookup owned by the app: `std::env::var` in the plugin, a map in tests.
@@ -239,7 +253,8 @@ fn first_line(s: &str) -> &str {
 /// to `PREVIEW_MAX_LINE_BYTES`), the fallback when a screen capture fails or is empty, or the
 /// first line of the error.
 fn preview_text(exit: Option<i32>, out: &str, err: &str, fallback: Option<String>) -> Result<String, String> {
-    if let Some(card) = fallback.filter(|_| exit != Some(0) || out.trim().is_empty()) {
+    // RS ends each screen of a capture (`screens`).
+    if let Some(card) = fallback.filter(|_| exit != Some(0) || out.trim_matches(|c: char| c.is_whitespace() || c == '\x1e').is_empty()) {
         return Ok(card);
     }
     if exit != Some(0) {
@@ -1130,7 +1145,7 @@ impl App {
                     Some(probe) => {
                         let path = if path.starts_with('/') { path } else { probe.resolved };
                         let argv = self.preview_argv(None, &path);
-                        self.run_pipe_preview(PreviewJob::Run { argv, fallback: None }, p.origin)
+                        self.run_pipe_preview(PreviewJob::Run { argv, fallback: None, panes: Vec::new() }, p.origin)
                     }
                     None if exit == Some(naming::NOT_A_DIRECTORY_EXIT) => self.answer(&p.origin, Ok(String::new())),
                     None => self.fail(&p.origin, format!("preview: cannot check directory {path} (exit {exit:?})")),
@@ -1595,6 +1610,8 @@ impl App {
         self.preview.seq += 1;
         self.preview.text = None;
         self.preview.fallback = None;
+        self.preview.panes.clear();
+        self.preview.tab = None;
         if self.preview.key.is_none() {
             return Vec::new();
         }
@@ -1615,8 +1632,9 @@ impl App {
                 self.preview.text = Some(text + keys);
                 Vec::new()
             }
-            PreviewJob::Run { argv, fallback } => {
+            PreviewJob::Run { argv, fallback, panes } => {
                 self.preview.fallback = fallback;
+                self.preview.panes = panes;
                 vec![cmd("preview", argv, &[("seq", self.preview.seq.to_string())])]
             }
         }
@@ -1636,12 +1654,15 @@ impl App {
             }
             Source::Dead | Source::Zoxide => None,
         };
-        let live = live_name.and_then(|n| self.live.iter().find(|s| s.name == n));
-        if let Some((session, id, tabs)) = live.and_then(|s| s.pane.map(|id| (s.name.clone(), id, s.tabs.clone()))) {
-            let pane = format!("terminal_{id}");
-            let argv = ["zellij", "-s", &session, "action", "dump-screen", "--pane-id", &pane, "--ansi"];
-            let fallback = Some(tabs_card(&session, shown_path.as_deref(), &tabs));
-            return PreviewJob::Run { argv: argv.map(String::from).to_vec(), fallback };
+        // Every pane of the tab, as tmux `choose-tree` previews a window (D34): one command dumps
+        // them in order, each screen followed by RS; the session name is an argument, not code.
+        let live = live_name.and_then(|n| self.live.iter().find(|s| s.name == n)).filter(|s| !s.panes.is_empty());
+        if let Some(s) = live {
+            let dump = "s=$1; shift; for p; do zellij -s \"$s\" action dump-screen --pane-id \"terminal_$p\" --ansi || exit; printf '\\036'; done";
+            let mut argv = ["sh", "-c", dump, "sh", &s.name].map(String::from).to_vec();
+            argv.extend(s.panes.iter().map(|p| p.id.to_string()));
+            let fallback = Some(tabs_card(&s.name, shown_path.as_deref(), &s.tabs));
+            return PreviewJob::Run { argv, fallback, panes: s.panes.clone() };
         }
         match e.source {
             Source::Layout => {
@@ -1655,7 +1676,7 @@ impl App {
             }
             Source::Config | Source::Zoxide => match path {
                 None => PreviewJob::Text(String::new()),
-                Some(path) => PreviewJob::Run { argv: self.preview_argv(e.config_index, &path), fallback: None },
+                Some(path) => PreviewJob::Run { argv: self.preview_argv(e.config_index, &path), fallback: None, panes: Vec::new() },
             },
         }
     }
@@ -1675,8 +1696,11 @@ impl App {
         if seq != Some(self.preview.seq) {
             return Vec::new();
         }
-        let text = preview_text(exit, out, err, self.preview.fallback.take());
-        self.preview.text = Some(text.unwrap_or_else(|why| format!("Preview unavailable: {why}")));
+        self.preview.tab = screens(exit, out, std::mem::take(&mut self.preview.panes));
+        if self.preview.tab.is_none() {
+            let text = preview_text(exit, out, err, self.preview.fallback.take());
+            self.preview.text = Some(text.unwrap_or_else(|why| format!("Preview unavailable: {why}")));
+        }
         Vec::new()
     }
 
@@ -1723,10 +1747,10 @@ impl App {
     fn run_pipe_preview(&mut self, job: PreviewJob, origin: Origin) -> Vec<Effect> {
         match job {
             PreviewJob::Text(text) => self.answer(&origin, Ok(text)),
-            PreviewJob::Run { argv, fallback } => {
+            PreviewJob::Run { argv, fallback, panes } => {
                 self.seq += 1;
                 let seq = self.seq;
-                self.pending = Some(Pending { seq, origin, command: None, step: Step::Preview { fallback } });
+                self.pending = Some(Pending { seq, origin, command: None, step: Step::Preview { fallback, panes } });
                 vec![cmd("pipe-preview", argv, &[("seq", seq.to_string())])]
             }
         }
@@ -1747,10 +1771,15 @@ impl App {
         let Some(p) = self.take_pending(seq) else {
             return Vec::new();
         };
-        let Step::Preview { fallback } = p.step else {
+        let Step::Preview { fallback, panes } = p.step else {
             return Vec::new();
         };
-        let result = preview_text(exit, out, err, fallback).map_err(|why| {
+        // The pipe has no pane to fit: the tab at scale 1, without the padding of the boxes.
+        let tab = screens(exit, out, panes).map(|tab| {
+            let lines = ui::thumbnail(&tab, usize::MAX, usize::MAX);
+            lines.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n").trim_end().to_string()
+        });
+        let result = tab.map(Ok).unwrap_or_else(|| preview_text(exit, out, err, fallback)).map_err(|why| {
             let why = if why.is_empty() { format!("the preview command failed (exit {exit:?})") } else { why };
             format!("preview: {why}")
         });
@@ -1867,10 +1896,11 @@ impl App {
         if let Some((list_w, preview_w)) = split {
             let border = ui::border_char(self.config.tui.preview_border_kind());
             let text_w = preview_w.saturating_sub(border.is_some() as usize + 1);
-            let content = match &self.preview.text {
-                Some(t) if t.trim().is_empty() => vec!["\x1b[2mNo preview\x1b[22m".to_string()],
-                Some(t) => ui::clip_lines(t, list_rows, text_w),
-                None => vec!["\x1b[2mLoading preview...\x1b[22m".to_string()],
+            let content = match (&self.preview.tab, &self.preview.text) {
+                (Some(tab), _) => ui::thumbnail(tab, list_rows, text_w),
+                (None, Some(t)) if t.trim().is_empty() => vec!["\x1b[2mNo preview\x1b[22m".to_string()],
+                (None, Some(t)) => ui::clip_lines(t, list_rows, text_w),
+                (None, None) => vec!["\x1b[2mLoading preview...\x1b[22m".to_string()],
             };
             for (r, line) in lines.iter_mut().enumerate() {
                 let left = ui::pad(&ui::truncate(line, list_w), list_w);
@@ -2051,6 +2081,11 @@ mod tests {
 
     fn live(name: &str, current: bool) -> SessionData {
         SessionData { name: name.into(), is_current: current, tabs: vec!["Tab #1".into()], age_secs: 10, ..SessionData::default() }
+    }
+
+    /// Terminal `id`, 10x3, at column `x` of the tab.
+    fn pane_at(id: u32, x: usize) -> ui::PaneBox {
+        ui::PaneBox { id, x, y: 0, cols: 10, rows: 3 }
     }
 
     fn ctx(op: &str, extra: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -2348,7 +2383,7 @@ mod tests {
     fn rows_named_like_a_live_session_preview_its_screen() {
         // sesh `Preview(name)` tries the tmux strategy first, for every row (previewer.go).
         let mut app = new_app_with(&[("preview", "true")], &[]);
-        let work = SessionData { pane: Some(3), ..live("work", false) };
+        let work = SessionData { panes: vec![pane_at(3, 0)], ..live("work", false) };
         boot(&mut app, Some("[[session]]\nname = \"work\"\npath = \"/srv/work\"\n"), "", vec![live("main", true), work]);
         app.render(40, 160);
         app.on_key(&bare(BareKey::Down));
@@ -2357,8 +2392,7 @@ mod tests {
         let mut fx = app.on_timer(PREVIEW_DEBOUNCE_SECS);
         fx.extend(app.on_timer(PREVIEW_DEBOUNCE_SECS));
         let (argv, _) = run_of(&fx, "preview").expect("capture");
-        assert_eq!(argv[..3], ["zellij", "-s", "work"]);
-        assert_eq!(argv[6], "terminal_3");
+        assert_eq!(argv[3..], ["sh", "work", "3"]);
     }
 
     #[test]
@@ -3000,9 +3034,9 @@ mod tests {
     }
 
     /// Selects `work` (second row) with the preview open and fires the debounce timer.
-    fn preview_of_work(pane: Option<u32>) -> (App, Vec<Effect>) {
+    fn preview_of_work(panes: Vec<ui::PaneBox>) -> (App, Vec<Effect>) {
         let mut app = new_app_with(&[("preview", "true")], &[]);
-        let work = SessionData { pane, tabs: vec!["editor".into(), "logs".into()], ..live("work", false) };
+        let work = SessionData { panes, tabs: vec!["editor".into(), "logs".into()], ..live("work", false) };
         boot(&mut app, None, "", vec![live("main", true), work]);
         app.render(40, 160);
         app.on_key(&bare(BareKey::Down));
@@ -3011,20 +3045,24 @@ mod tests {
     }
 
     #[test]
-    fn live_session_preview_captures_its_active_pane() {
-        let (mut app, fx) = preview_of_work(Some(7));
+    fn live_session_preview_draws_its_tab() {
+        // D34: every pane of the tab, side by side as in Zellij.
+        let (mut app, fx) = preview_of_work(vec![pane_at(7, 0), pane_at(8, 10)]);
         let (argv, c) = run_of(&fx, "preview").expect("capture");
-        let want = ["zellij", "-s", "work", "action", "dump-screen", "--pane-id", "terminal_7", "--ansi"];
-        assert_eq!(argv, &want.map(String::from).to_vec());
+        assert_eq!(argv[..2], ["sh", "-c"]);
+        assert_eq!(argv[3..], ["sh", "work", "7", "8"], "the session name is an argument, not shell code");
         let c = c.clone();
-        app.on_command(Some(0), b"\x1b[1m$ make\x1b[0m\nok\n", b"", &c);
-        assert_eq!(app.preview.text.as_deref(), Some("\x1b[1m$ make\x1b[0m\nok"));
+        app.on_command(Some(0), b"\x1b[1m$ make\x1b[0m\nok\n\x1e$ top\n\x1e", b"", &c);
+        assert_eq!(app.preview.tab.as_ref().map(Vec::len), Some(2));
+        let screen = app.render(40, 160);
+        let row = screen.lines().find(|l| l.contains("$ make")).unwrap_or_default();
+        assert!(row.contains("\x1b[1m$ make\x1b[0m   \x1b[90m│\x1b[39m$ top"), "{row:?}");
     }
 
     #[test]
     fn a_failed_or_empty_capture_shows_the_tabs() {
-        for (exit, out) in [(Some(1), ""), (None, ""), (Some(0), "  \n\n")] {
-            let (mut app, fx) = preview_of_work(Some(7));
+        for (exit, out) in [(Some(1), ""), (None, ""), (Some(0), "  \n\n"), (Some(0), " \n\x1e\n\x1e")] {
+            let (mut app, fx) = preview_of_work(vec![pane_at(7, 0)]);
             let c = run_of(&fx, "preview").expect("capture").1.clone();
             app.on_command(exit, out.as_bytes(), b"zellij: not found", &c);
             let t = app.preview.text.clone().unwrap_or_default();
@@ -3034,14 +3072,14 @@ mod tests {
 
     #[test]
     fn a_live_session_without_a_terminal_shows_its_tabs() {
-        let (app, fx) = preview_of_work(None);
+        let (app, fx) = preview_of_work(Vec::new());
         assert!(run_of(&fx, "preview").is_none(), "{fx:?}");
         assert!(app.preview.text.as_deref().unwrap_or_default().contains("editor"));
     }
 
     #[test]
     fn a_new_selection_drops_the_old_fallback() {
-        let (mut app, fx) = preview_of_work(Some(7));
+        let (mut app, fx) = preview_of_work(vec![pane_at(7, 0)]);
         let stale = run_of(&fx, "preview").expect("capture").1.clone();
         app.on_key(&bare(BareKey::Up));
         app.on_command(Some(1), b"", b"gone", &stale);
@@ -3062,8 +3100,8 @@ mod tests {
         assert!(t.contains("exited 5s ago") && t.ends_with("enter: resurrect\nctrl+x: delete"), "{t:?}");
     }
 
-    /// `zellij pipe -- "preview <payload>"`: `work` is live on pane 7, `secret` (blacklisted) on
-    /// pane 9, `old` exited; `cfg` has a preview command, `dev` is a layout, `~/z` a zoxide row,
+    /// `zellij pipe -- "preview <payload>"`: `work` is live on panes 7 and 8, `secret`
+    /// (blacklisted) on pane 9, `old` exited; `cfg` has a preview command, `dev` is a layout, `~/z` a zoxide row,
     /// `~/code/*` a wildcard with `eza {}`.
     fn pipe_preview(payload: &str) -> (App, Vec<Effect>) {
         let mut app = new_app();
@@ -3071,8 +3109,8 @@ mod tests {
                    [[wildcard]]\npattern = \"~/code/*\"\npreview_command = \"eza {}\"\n";
         let sessions = vec![
             live("main", true),
-            SessionData { pane: Some(7), tabs: vec!["editor".into(), "logs".into()], ..live("work", false) },
-            SessionData { pane: Some(9), ..live("secret", false) },
+            SessionData { panes: vec![pane_at(7, 0), pane_at(8, 10)], tabs: vec!["editor".into(), "logs".into()], ..live("work", false) },
+            SessionData { panes: vec![pane_at(9, 0)], ..live("secret", false) },
         ];
         boot(&mut app, Some(cfg), "1 /home/u/z\n", sessions.clone());
         let layouts = vec![LayoutData { name: "dev".into(), tabs: vec!["build".into()], builtin: false }];
@@ -3091,20 +3129,24 @@ mod tests {
     fn preview_pipe_shows_the_screen_of_a_live_session() {
         // sesh `preview` (D29): the picker's preview; `-w`/`--interval` give one frame.
         let iconed = format!("{} work", new_app().glyphs.zellij.icon);
+        // The tab at scale 1, as the picker draws it (D34).
+        let line = "\x1b[90m│\x1b[39m";
+        let work = format!("$ make   {line}$ top\nok       {line}\n         {line}\n");
+        let work_out = "$ make\nok\n\x1e$ top\n\x1e";
         let cases = [
-            ("work", "work", "terminal_7"),
-            (iconed.as_str(), "work", "terminal_7"),
-            ("-w --interval 1s work", "work", "terminal_7"),
-            ("work --interval=2s --watch", "work", "terminal_7"),
-            ("--watch=false -w=true work", "work", "terminal_7"),
-            ("secret", "secret", "terminal_9"),
+            ("work", "work 7 8", work_out, work.as_str()),
+            (iconed.as_str(), "work 7 8", work_out, &work),
+            ("-w --interval 1s work", "work 7 8", work_out, &work),
+            ("work --interval=2s --watch", "work 7 8", work_out, &work),
+            ("--watch=false -w=true work", "work 7 8", work_out, &work),
+            ("secret", "secret 9", "$ make\nok\n\x1e", "$ make\nok\n"),
         ];
-        for (payload, session, pane) in cases {
+        for (payload, args, out, want) in cases {
             let (mut app, fx) = pipe_preview(payload);
             let argv = run_of(&fx, "pipe-preview").unwrap_or_else(|| panic!("{payload}: {fx:?}")).0;
-            assert_eq!((argv[2].as_str(), argv[4].as_str(), argv[6].as_str()), (session, "dump-screen", pane), "{payload}");
-            let last = answer_pipe_preview(&mut app, &fx, Some(0), "$ make\nok\n", "");
-            assert_eq!(cli_text(&last), "$ make\nok\n", "{payload}");
+            assert_eq!(argv[4..].join(" "), args, "{payload}");
+            let last = answer_pipe_preview(&mut app, &fx, Some(0), out, "");
+            assert_eq!(cli_text(&last), want, "{payload}");
             assert_eq!(last.last(), Some(&Effect::Close), "launched by the pipe: nothing left to show");
         }
         let (mut app, fx) = pipe_preview("work");

@@ -5,7 +5,11 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 17 completa: `[tui] width`/`height` in celle (`130`) o
+- **Fase corrente**: Fase 18, manca F18.4 (build nei dotfiles). La preview di una sessione viva
+  è la miniatura della tab attiva, come `tmux choose-tree` (D34); P26: dopo un resize
+  `dump-screen` unisce le righe ridistribuite. Config dell'utente: `width = "95%"`,
+  `height = "90%"` (commit `3aa4309` dei dotfiles).
+  Fase 17 completa: `[tui] width`/`height` in celle (`130`) o
   percentuale (`"80%"`), come Zellij (D33). F17.4: la build di `f433dea` (sha256 `1e65b200…`)
   è nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`; commit `622a4b5` dei
   dotfiles con push; backup dei `.wasm` di F16 in `~/.claude/tmp/zeshij-install-backup/*.f16.bak`.
@@ -24,7 +28,10 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F17.5. F17: 265 test PASS, 4 mutazioni prese, clippy pulito,
+- **Ultimo passo completato**: F18.3. F18: 267 test PASS, 10 mutazioni prese
+  (`~/.claude/tmp/f18/mutate.sh`), clippy pulito (nativo e wasm), `zeshij.wasm` 3 021 987 byte;
+  dal vivo `~/.claude/tmp/f18/f18-live.mjs` (11 controlli) PASS.
+  F17.5. F17: 265 test PASS, 4 mutazioni prese, clippy pulito,
   `zeshij.wasm` 3 014 137 byte; dal vivo `f17-live.mjs` (22 controlli) PASS; config
   dell'utente provata nel server isolato (`list -j -c`, `preview`, picker 130 colonne,
   `connect zeshij` con la tab `git`). F16.3: 265 test PASS, 3 mutazioni prese, clippy pulito (nativo
@@ -123,6 +130,10 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
 11. "adesso aggiungi il supporto alla preview" (Fase 13, D29).
 12. "il file di configurazione non deve più chiamarsi sesh.toml ma zeshij.toml" (Fase 14, D30).
 13. Nel tour: "quando do il comando zeshij last il prompt si blocca" (Fase 15, P24, D31).
+14. "e possibile aumentare la larghezza del pannelo che si apre con picker di zeshij" (Fase 16,
+    D32); poi "metti whidh 130" (Fase 17, D33).
+15. "ma vedo solo la preview del panel attivo non di tutta la sessione": miniatura in scala
+    scelta dall'utente (Fase 18, D34).
 
 ## Ambiente
 

@@ -240,10 +240,19 @@ Note:
   (default 100, come sesh). Il pannello flottante di Zellij è largo metà schermo: se `tab`
   mostra `Preview needs a pane at least 100 columns wide`, abbassa `preview_min_width` o
   allarga il pannello con `[tui] width`.
-- La preview di una sessione viva è lo schermo del suo pannello attivo, come in sesh
-  (`zellij action dump-screen`: serve `zellij` nel `PATH`). Se la cattura non riesce, la
-  preview mostra nome, path e tab della sessione. Per una sessione senza client con più tab
-  zeshij mostra la prima tab: Zellij non dice quale tab era aperta per ultima.
+- La preview di una sessione viva è la miniatura della sua tab attiva, come la preview di
+  `tmux choose-tree`. Ogni pannello affiancato è un riquadro in scala, con le sue ultime righe
+  tagliate a destra, e linee `│ ─` tra i riquadri. Una tab più piccola della preview resta in
+  scala 1:1. Un pannello a schermo intero (fullscreen) nasconde gli altri; i pannelli floating
+  e i plugin non compaiono. zeshij cattura ogni pannello con `zellij action dump-screen`: serve
+  `zellij` nel `PATH`. Se la cattura non riesce, la preview mostra nome, path e tab della
+  sessione. Per una sessione senza client con più tab zeshij mostra la prima tab: Zellij non
+  dice quale tab era aperta per ultima.
+- Per vedere di più nella miniatura allarga il pannello: con `width = "95%"` e
+  `height = "90%"` la preview occupa quasi tutto lo schermo.
+- Dopo il resize di un pannello `dump-screen` può unire due righe in una (P26 in
+  `memorie/problemi.md`): Zellij segna come "a capo" le righe che ha ridistribuito. La riga
+  unita resta finché il programma non ridisegna lo schermo, per esempio con `clear`.
 - Un alias scritto per intero mostra solo la sua voce; con `alias_auto_connect = true` zeshij
   connette da solo dopo `[tui] alias_auto_connect_delay` (default 150 ms).
 - `ctrl+x` sulla sessione corrente è rifiutato: in Zellij il kill della sessione corrente
@@ -287,8 +296,8 @@ il target, cioè il suo worktree. Se il target non è una directory in un reposi
 `connect -r` fa il `connect` normale.
 
 `preview <nome>` stampa la preview che il picker mostra per la voce `<nome>`, come
-`sesh preview`: lo schermo del pannello attivo di una sessione viva (le sue tab se la sessione
-non ha un pannello terminale o se la cattura fallisce), le tab di un layout, `exited …` per una
+`sesh preview`: la tab attiva di una sessione viva, con i suoi pannelli in scala 1:1 (le sue tab
+se la sessione non ha un pannello terminale o se la cattura fallisce), le tab di un layout, `exited …` per una
 sessione EXITED, l'output del `preview_command` (o di `ls`) di una voce di `zeshij.toml`.
 `<nome>` è un nome stampato da `list`, anche con il glifo di `-i`. Se `<nome>` non è una voce,
 oppure è una riga di zoxide, zeshij lo tratta come una directory, come sesh: `~` e `$VAR`
@@ -399,6 +408,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe, ognuna di al massimo 4096 byte |
+| Preview di una sessione viva | lo schermo del pannello attivo (`tmux capture-pane`) | la miniatura della tab attiva: tutti i pannelli affiancati, in scala, con le loro ultime righe |
 | `preview -w` | ristampa la preview di una sessione tmux ogni `--interval`, quando cambia | un solo frame: usa `watch -c` |
 | `preview_command` di `[[wildcard]]` | ignorato nelle preview (`sesh preview` e picker) | usato nelle preview delle voci e delle directory che la wildcard copre, prima di `[default_session]` |
 | Root di `connect -r` | cercata nel target come scritto: con l'icona di `list -i` non la trova; in un repository bare in `.bare` un path relativo dà una root sbagliata, e la cartella principale manda sesh in panic | cercata nel path risolto, dopo aver tolto l'icona; nella cartella principale del repository bare non c'è root |

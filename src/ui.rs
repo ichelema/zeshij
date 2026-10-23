@@ -185,6 +185,102 @@ pub fn clip_lines(text: &str, rows: usize, cols: usize) -> Vec<String> {
     text.lines().take(rows).map(|l| truncate(&sanitize(l), cols)).collect()
 }
 
+/// No visible character: only spaces, control characters and escape sequences.
+fn is_blank(s: &str) -> bool {
+    pieces(s).all(|p| match p {
+        Piece::Esc(_) => true,
+        Piece::Char(c) => c.is_whitespace() || c.is_control(),
+    })
+}
+
+/// A tiled terminal pane of the tab a preview draws: its id and outer geometry in the tab
+/// (`PaneInfo` `pane_x`, `pane_y`, `pane_columns`, `pane_rows`).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PaneBox {
+    pub id: u32,
+    pub x: usize,
+    pub y: usize,
+    pub cols: usize,
+    pub rows: usize,
+}
+
+/// A tab drawn as tmux `choose-tree` draws a window: the screens of its panes (`dump-screen`
+/// text) laid out in at most `rows` × `cols`, scaled down when the tab is larger, never up.
+/// A box shows the last non-blank lines of its screen, [`sanitize`]d and [`truncate`]d. A box
+/// that does not end the tab on the right or at the bottom gives that edge to a `│`/`─` line,
+/// where Zellij draws pane boundaries: at scale 1 a box is as large as its pane's content.
+pub fn thumbnail(panes: &[(PaneBox, String)], rows: usize, cols: usize) -> Vec<String> {
+    let boxes = || panes.iter().map(|(b, _)| b);
+    let (Some(ax), Some(ay)) = (boxes().map(|b| b.x).min(), boxes().map(|b| b.y).min()) else {
+        return Vec::new();
+    };
+    let aw = boxes().map(|b| b.x + b.cols).max().unwrap_or(ax) - ax;
+    let ah = boxes().map(|b| b.y + b.rows).max().unwrap_or(ay) - ay;
+    let (w, h) = (cols.min(aw), rows.min(ah));
+    if w == 0 || h == 0 {
+        return Vec::new();
+    }
+    let sx = |x: usize| (x - ax) * w / aw;
+    let sy = |y: usize| (y - ay) * h / ah;
+    let mut edge = vec![vec![false; w]; h];
+    let mut text = Vec::new(); // (x, y, width, height, lines) of every box
+    for (b, screen) in panes {
+        let (x0, x1, y0, y1) = (sx(b.x), sx(b.x + b.cols), sy(b.y), sy(b.y + b.rows));
+        let (right, bottom) = (x1 < w && x1 > x0, y1 < h && y1 > y0);
+        if right {
+            (y0..y1).for_each(|y| edge[y][x1 - 1] = true);
+        }
+        if bottom {
+            (x0..x1).for_each(|x| edge[y1 - 1][x] = true);
+        }
+        let (iw, ih) = ((x1 - right as usize).saturating_sub(x0), (y1 - bottom as usize).saturating_sub(y0));
+        let lines: Vec<&str> = screen.lines().collect();
+        let end = lines.iter().rposition(|l| !is_blank(l)).map_or(0, |i| i + 1);
+        let shown = lines[end.saturating_sub(ih)..end].iter().map(|l| pad(&truncate(&sanitize(l), iw), iw)).collect::<Vec<_>>();
+        text.push((x0, y0, iw, ih, shown));
+    }
+    let on = |x: usize, y: usize| edge.get(y).and_then(|r| r.get(x)).copied().unwrap_or(false);
+    (0..h)
+        .map(|y| {
+            let mut out = String::new();
+            let mut x = 0;
+            while x < w {
+                if on(x, y) {
+                    let up = y > 0 && on(x, y - 1);
+                    let left = x > 0 && on(x - 1, y);
+                    let glyph = match (up, on(x, y + 1), left, on(x + 1, y)) {
+                        (true, true, true, true) => '┼',
+                        (true, true, false, true) => '├',
+                        (true, true, true, false) => '┤',
+                        (false, true, true, true) => '┬',
+                        (true, false, true, true) => '┴',
+                        (false, true, false, true) => '┌',
+                        (false, true, true, false) => '┐',
+                        (true, false, false, true) => '└',
+                        (true, false, true, false) => '┘',
+                        (_, _, false, false) => '│',
+                        _ => '─',
+                    };
+                    out.push_str(&format!("\x1b[90m{glyph}\x1b[39m"));
+                    x += 1;
+                } else if let Some((_, y0, iw, _, shown)) =
+                    text.iter().find(|(x0, y0, iw, ih, _)| *x0 == x && *iw > 0 && (*y0..y0 + ih).contains(&y))
+                {
+                    match shown.get(y - y0) {
+                        Some(line) => out.push_str(line),
+                        None => out.push_str(&" ".repeat(*iw)),
+                    }
+                    x += iw;
+                } else {
+                    out.push(' ');
+                    x += 1;
+                }
+            }
+            out
+        })
+        .collect()
+}
+
 /// `name` with the characters at `positions` (character indices; out of range ignored) wrapped
 /// in `on` … `off`, contiguous runs coalesced (sesh `highlightMatches`, `tui.go:1311-1343`).
 pub fn highlight(name: &str, positions: &[usize], on: &str, off: &str) -> String {
@@ -580,6 +676,55 @@ mod tests {
                 let lines = clip_lines(&text, rows, cols);
                 assert!(lines.len() <= rows);
                 assert!(lines.iter().all(|l| display_width(l) <= cols), "{rows}x{cols}: {lines:?}");
+            }
+        }
+    }
+
+    fn pane_box(id: u32, x: usize, y: usize, cols: usize, rows: usize) -> PaneBox {
+        PaneBox { id, x, y, cols, rows }
+    }
+
+    #[test]
+    fn thumbnail_draws_the_tab_at_scale_one() {
+        // A 4x4 pane on the left, two 3x2 panes stacked on the right; the tab starts at row 1.
+        let tab = [
+            (pane_box(0, 0, 1, 4, 4), "a1\na2".to_string()),
+            (pane_box(1, 4, 1, 3, 2), "b1".to_string()),
+            (pane_box(2, 4, 3, 3, 2), "c1\nc2\nc3\n\n".to_string()),
+        ];
+        let got: Vec<String> = thumbnail(&tab, 10, 10).iter().map(|l| strip(l)).collect();
+        assert_eq!(got, ["a1 │b1 ", "a2 ├───", "   │c2 ", "   │c3 "], "the last non-blank lines");
+        assert_eq!(thumbnail(&tab[1..2], 10, 10).iter().map(|l| strip(l)).collect::<Vec<_>>(), ["b1 ", "   "], "never enlarged");
+        assert!(thumbnail(&[], 10, 10).is_empty());
+        assert!(thumbnail(&tab, 0, 10).is_empty() && thumbnail(&tab, 10, 0).is_empty());
+    }
+
+    #[test]
+    fn thumbnail_scales_a_large_tab_down() {
+        // The tab of the 2026-10-23 report: 245x52 below the tab bar, three panes.
+        let left = (0..60).map(|i| format!("L{i}")).collect::<Vec<_>>().join("\n") + "\n\n\n";
+        let tab = [
+            (pane_box(0, 0, 1, 123, 52), left),
+            (pane_box(1, 123, 1, 122, 26), "\x1b[32mecho ciao\x1b[0m\nciao".to_string()),
+            (pane_box(2, 123, 27, 122, 26), format!("ls\n{}", "x".repeat(200))),
+        ];
+        let lines = thumbnail(&tab, 40, 168);
+        assert_eq!(lines.len(), 40);
+        assert!(lines.iter().all(|l| display_width(l) == 168), "{lines:?}");
+        let row = |r: usize| strip(&lines[r]).chars().collect::<Vec<_>>();
+        let text = |r: usize, from: usize| row(r)[from..].iter().collect::<String>();
+        // 123 of 245 columns → 84 of 168: the left box is 83 wide, its edge at column 83.
+        assert!(text(0, 0).starts_with("L20 ") && text(39, 0).starts_with("L59 "), "{:?}", text(0, 0));
+        assert_eq!((row(0)[83], row(19)[83], row(19)[84], row(39)[83]), ('│', '├', '─', '│'));
+        assert!(text(0, 84).starts_with("echo ciao") && text(1, 84).starts_with("ciao"));
+        assert!(text(20, 84).starts_with("ls") && text(21, 84).ends_with("x…"), "{:?}", text(21, 84));
+        assert!(lines[0].contains("\x1b[32mecho ciao"), "colors kept: {:?}", lines[0]);
+        let screens = tab.iter().zip(SAMPLES).map(|((b, _), s)| (*b, s.repeat(9))).collect::<Vec<_>>();
+        for rows in [1, 2, 3, 27, 52, 99] {
+            for cols in [1, 2, 3, 84, 85, 245, 500] {
+                let lines = thumbnail(&screens, rows, cols);
+                assert_eq!(lines.len(), rows.min(52), "{rows}x{cols}");
+                assert!(lines.iter().all(|l| display_width(l) == cols.min(245)), "{rows}x{cols}: {lines:?}");
             }
         }
     }

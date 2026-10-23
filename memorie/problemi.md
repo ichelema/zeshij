@@ -308,3 +308,15 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   poi `wasm main thread exits`.
 - **Soluzione**: D32.3. `ResizePane` agisce solo se `get_pane_info` dice floating. Dal vivo:
   in place il pannello resta tiled 160x43 e la sessione resta viva.
+
+## P26 — `dump-screen` unisce le righe ridistribuite dopo un resize (FATTO DI ZELLIJ, documentato)
+
+- **Sintomo**: nella preview due righe del pannello compaiono su una riga sola, per esempio due
+  righe del prompt di p10k. Dopo lo split di un pannello largo 160 colonne, `dump-screen` del
+  pannello di sinistra (80 colonne) dà una riga di 214 caratteri.
+- **Causa**: Zellij ridistribuisce le righe lunghe quando il pannello si stringe e le segna come
+  "a capo". `dump-screen` unisce ogni riga "a capo" alla precedente e non salva le celle vuote in
+  fondo alla riga: dal testo non si può ritrovare il punto di separazione.
+- **Soluzione**: nessuna nel plugin. La riga unita sparisce quando il programma riscrive quelle
+  righe: dopo `clear` la stessa riga è di 78 caratteri (provato nel server isolato). README,
+  sezione del picker.

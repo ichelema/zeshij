@@ -131,7 +131,7 @@ completo; qui c'è la mappa.
 ### `sources.rs` (agente)
 
 - `Source { Zellij, Dead, Config, Zoxide, Layout }` + `tag()`; `SessionData { name, is_current,
-  tabs: Vec<String>, age_secs, pane: Option<u32> }` (`pane` = terminale da catturare, D20) (`age_secs` = `SessionInfo.creation_time`, un'età);
+  tabs: Vec<String>, age_secs, panes: Vec<ui::PaneBox> }` (`panes` = terminali affiancati della tab da catturare, D20, D34) (`age_secs` = `SessionInfo.creation_time`, un'età);
   `DeadSession { name, age_secs }`; `ZoxideItem { score, path }`; `LayoutData { name, tabs,
   builtin }` (D21).
 - `Entry { source, name, path: Option<String>, score, alias, alias_auto_connect, icon,
@@ -182,7 +182,7 @@ completo; qui c'è la mappa.
 
 Helper puri di formattazione, consapevoli delle sequenze ANSI: `display_width`, `truncate`,
 `pad`, `visible` (controlli → `?`, uno a uno: per nomi, path, tab e messaggi), `sanitize` (tiene
-solo le SGR: per l'output della preview), `clip_lines`, `highlight`, `windows_text` (elisione
+solo le SGR: per l'output della preview), `clip_lines`, `PaneBox` e `thumbnail` (miniatura di una tab, D34), `highlight`, `windows_text` (elisione
 `+N`), `icon_width`, `icon_cell`, `alias_chip`, `preview_split`, `border_char`, `confirm_box`
 (altezza variabile: `app.rs` la scrive solo sulle righe del pannello). Il layout complessivo della
 schermata lo compone `app.rs`.
@@ -458,9 +458,10 @@ larga del prompt mostra la coda, con `…` e il cursore; prompt, placeholder e q
 `h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
 
 Preview: viva, e ogni riga config o layout con il nome di una sessione viva (sesh
-`Preview(name)`, D22) → schermo del pannello attivo (`zellij -s <s> action dump-screen
---pane-id terminal_<id> --ansi`, pannello scelto da `capture_pane` nel guscio, D20); se la
-cattura fallisce o è vuota, nome, path e tab da `SessionInfo`; layout → nome e tab dai metadati di
+`Preview(name)`, D22) → miniatura della tab attiva (D34): un comando `sh` esegue `zellij -s <s> action dump-screen
+--pane-id terminal_<id> --ansi` per ogni pannello scelto da `capture_panes` nel guscio (D20) e
+chiude ogni schermo con RS; il picker tiene gli schermi in `Preview.tab` e li compone con
+`ui::thumbnail` a ogni render, la pipe in scala 1:1; se la cattura fallisce o è vuota, nome, path e tab da `SessionInfo`; layout → nome e tab dai metadati di
 Zellij; EXITED → informazioni; config con
 `preview_command` → `$SHELL -c`; config senza o zoxide → `default_session.preview_command` o
 `ls {}` (`{}` = path quotato). Debounce 60 ms, numero di sequenza contro i risultati stantii.
@@ -515,7 +516,8 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | Comandi zoxide di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc. | un target che comincia con `-` non diventa un'opzione (D19) |
 | Output della preview | tutto | prime 500 righe da 4096 byte | memoria del plugin (D19) |
 | tmuxinator | sorgente `tmuxinator` e chiave `[[session]] tmuxinator` (uno startup command) | sorgente `layout` (layout dell'utente) e chiave `[[session]] layout` (la sessione nasce dal layout) | in Zellij il progetto di tmuxinator è un layout (D21) |
-| Preview di una sessione staccata con più tab | pannello attivo della finestra attiva | pannello in focus della prima tab | Zellij non espone l'ultima tab usata (D20, P16) |
+| Preview di una sessione staccata con più tab | pannello attivo della finestra attiva | miniatura della prima tab | Zellij non espone l'ultima tab usata (D20, P16) |
+| Preview di una sessione viva | schermo del pannello attivo (`tmux capture-pane`) | miniatura della tab attiva: tutti i pannelli affiancati in scala, con le loro ultime righe | l'utente vuole vedere tutta la sessione (D34) |
 | `list --json` | chiavi di `model.SeshSession`, `Src` = `tmux`… | stesse chiavi nello stesso ordine; `Src` di zeshij; `Layout` in più; `Created`, `LastAttached`, `Activity` sempre `null` | sorgenti e dati di Zellij (D23.4) |
 | `{active_window_name}` di una sessione senza client | finestra attiva di tmux | vuoto | senza client nessuna tab è attiva (P16) |
 | `list --format <fmt>` | un argomento della CLI | il resto del payload, una coppia di virgolette esterne tolta | il payload di `zellij pipe` è una sola stringa (P19) |

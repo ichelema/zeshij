@@ -194,3 +194,13 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Config dell'utente (F17.5, chiesta dall'utente): link del tour rimosso;
   `~/.config/zeshij/zeshij.toml` con le sessioni dei progetti, la tab `git` con lazygit, la
   preview con `eza` e `width = 130`. Provata nel server isolato.
+
+## 2026-10-23 — Fase 18: la preview di una sessione viva è la miniatura della tab (D34)
+
+- L'utente vede la preview tagliata: prima allarga il picker (`width = "95%"`, `height = "90%"`,
+  commit `3aa4309` dei dotfiles), poi chiede tutta la sessione e non solo il pannello attivo.
+- Fra miniatura in scala e dimensione reale ritagliata l'utente sceglie la miniatura. zeshij
+  cattura tutti i pannelli affiancati della tab attiva in un comando e li compone come
+  `tmux choose-tree`; la pipe `preview` stampa la tab in scala 1:1.
+- 267 test, 10 mutazioni prese, clippy pulito; dal vivo `f18-live.mjs` (11 controlli) PASS.
+- Trovato P26: dopo un resize `dump-screen` unisce le righe ridistribuite; `clear` le separa.

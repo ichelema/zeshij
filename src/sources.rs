@@ -54,8 +54,8 @@ pub struct SessionData {
     pub tabs: Vec<String>,
     /// Seconds since the session was created (`SessionInfo.creation_time`, an age).
     pub age_secs: u64,
-    /// Terminal pane the preview captures (the focused one of the active tab).
-    pub pane: Option<u32>,
+    /// Tiled terminal panes of the tab the preview draws (the active one).
+    pub panes: Vec<crate::ui::PaneBox>,
     /// `SessionInfo.connected_clients` (sesh `Attached` in `list --json`).
     pub clients: usize,
     /// Index in `tabs` of the active tab; `None` without clients (P16).

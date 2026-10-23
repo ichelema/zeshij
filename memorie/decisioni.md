@@ -650,3 +650,28 @@ alternative scartate, conseguenze.
      prima e l'unico utente non lo usava ancora.
 - **Scartate**: intero ≤ 100 = percentuale e > 100 = colonne (ambiguo); `"130"` come stringa di
   colonne (due forme per la stessa cosa); chiavi separate per colonne e percentuale.
+
+## D34 — La preview di una sessione viva è la miniatura della tab (Fase 18)
+
+- **Contesto**: l'utente vede nella preview solo il pannello attivo (sesh: `tmux capture-pane`
+  del pannello attivo) e chiede la sessione intera. Zellij 0.45.1 non ha una cattura della tab:
+  `dump-screen` lavora su un pannello alla volta.
+- **Decisioni** (l'utente ha scelto la miniatura in scala fra due proposte):
+  1. Come la preview di `tmux choose-tree`: `ui::thumbnail` dispone i pannelli affiancati della
+     tab attiva (`PaneInfo` `pane_x`, `pane_y`, `pane_columns`, `pane_rows`) nella preview,
+     rimpiccioliti se la tab è più grande, mai ingranditi. Ogni riquadro mostra le ultime righe
+     non vuote del suo schermo (il prompt e l'output recente), tagliate a destra.
+  2. Linee `│ ─` (con giunzioni `├ ┤ ┬ ┴ ┼`) sul bordo destro e inferiore dei riquadri, dove
+     Zellij disegna i bordi: in scala 1:1 un riquadro è grande quanto il contenuto del pannello.
+  3. Un solo comando: `sh -c 's=$1; shift; for p; do zellij -s "$s" action dump-screen
+     --pane-id "terminal_$p" --ansi || exit; printf '\036'; done' sh <sessione> <id>…`. Il nome
+     della sessione è un argomento, non testo di shell; RS (0x1e) chiude ogni schermo.
+  4. `capture_panes` (guscio) sostituisce `capture_pane`: terminali non floating, non
+     soppressi, non plugin della tab attiva (senza client: la prima, D20); se un pannello è
+     fullscreen, solo quello. `SessionData.pane: Option<u32>` diventa `panes: Vec<PaneBox>`.
+  5. Il picker tiene gli schermi (`Preview.tab`) e compone la miniatura a ogni render, alla
+     dimensione della preview. La pipe `preview` compone in scala 1:1, senza gli spazi finali.
+  6. Una cattura fallita o vuota (solo spazi e RS) mostra la scheda con nome, path e tab, come prima.
+- **Scartate**: dimensione reale ritagliata (i pannelli a destra escono dalla preview); un
+  tasto zoom o le righe a capo (proposte prima, l'utente ha scelto solo la config più larga);
+  i pannelli floating sopra la miniatura (`ponytail:` in `capture_panes`).
