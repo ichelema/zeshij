@@ -140,7 +140,7 @@ zeshij legge le stesse chiavi di sesh, con gli stessi nomi:
   `windows`, `icon`;
 - `[tui]`: `show_icons`, `show_windows`, `prompt`, `placeholder`, `alias_auto_connect_delay`,
   `alias_filter_prefix`, `preview`, `preview_width`, `preview_min_width`, `preview_border`,
-  `group_separator`;
+  `group_separator`, `width` e `height` (solo zeshij, vedi sotto);
 - `[icons]`: `tmux` (o `zellij`), `config`, `zoxide`, `tmuxinator` (o `layout`), `dead`
   (`zellij`, `layout` e `dead` esistono solo in zeshij: non usarle in un file condiviso con sesh);
 - `[frecency]`: `list_command`, `query_command`, `add_command`, `remove_command`.
@@ -149,6 +149,13 @@ In `sort_order` la sorgente dei layout si chiama `tmuxinator` (come in sesh) o `
 altre chiavi di sesh (`[[session]] tmuxinator`, `tmux_command`, cache, worktree…) sono
 ignorate senza errore. Un TOML non valido mostra l'errore nella riga di stato del picker; la lista resta
 disponibile senza le voci di config.
+
+`[tui] width` e `height` danno la dimensione del pannello flottante del picker, in percentuale
+dello schermo (da 10 a 100). Zellij centra il pannello. Senza le due chiavi, o con 0, il pannello
+ha la dimensione di default di Zellij: metà schermo. Il keybinding `LaunchOrFocusPlugin` non
+accetta una dimensione, quindi zeshij ridimensiona il proprio pannello dopo la lettura di
+`zeshij.toml`: per un istante il pannello compare alla dimensione di default. Un pannello
+tiled, per esempio aperto con `--in-place`, non cambia.
 
 Esempio:
 
@@ -173,6 +180,10 @@ startup_script = "lazygit"
 [[wildcard]]
 pattern = "~/code/**"
 startup_command = "nvim ."
+
+[tui]
+width = 80
+height = 80
 ```
 
 ### Layout
@@ -225,7 +236,7 @@ Note:
 - La preview compare solo se il pannello è largo almeno `[tui] preview_min_width` colonne
   (default 100, come sesh). Il pannello flottante di Zellij è largo metà schermo: se `tab`
   mostra `Preview needs a pane at least 100 columns wide`, abbassa `preview_min_width` o
-  allarga il pannello.
+  allarga il pannello con `[tui] width`.
 - La preview di una sessione viva è lo schermo del suo pannello attivo, come in sesh
   (`zellij action dump-screen`: serve `zellij` nel `PATH`). Se la cattura non riesce, la
   preview mostra nome, path e tab della sessione. Per una sessione senza client con più tab
@@ -379,6 +390,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zeshij |
 | `ctrl+x` sulla sessione corrente | kill | rifiutato |
 | Preview | `ctrl+o` | `tab` (e `ctrl+o`); messaggio se il pannello è stretto |
+| Dimensione del picker | nel keybinding di tmux (`display-popup -w 50% -h 90%`) | `[tui] width` e `height` in `zeshij.toml` |
 | `[icons]` | `tmux`, `config`, `zoxide`, `tmuxinator` | anche `zellij`, `layout` e `dead` |
 | tmuxinator | progetti di tmuxinator; `[[session]] tmuxinator` è uno startup command | layout di Zellij; `[[session]] layout` crea la sessione dal layout |
 | Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |

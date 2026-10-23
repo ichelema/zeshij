@@ -167,3 +167,14 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Installazione (F15.4): build di `c54c132` nel sorgente chezmoi, `chezmoi apply` del solo
   `zeshij.wasm`, commit `10e86b7` dei dotfiles con push. Le sessioni già aperte usano il
   `.wasm` vecchio fino al riavvio.
+
+## 2026-10-23 — Fase 16: dimensione del pannello del picker (D32)
+
+- L'utente vuole un pannello del picker più largo. Nel sorgente di Zellij 0.45.1 il keybinding
+  `LaunchOrFocusPlugin` non legge coordinate: serve codice nel plugin.
+- `[tui] width` e `height` in percentuale. Dopo la lettura del config zeshij ridimensiona il
+  proprio pannello, solo se è floating; Zellij lo centra. Prima i test (rossi), poi il codice;
+  265 test, 3 mutazioni prese, clippy pulito.
+- Dal vivo (`f16-live.mjs`, 15 controlli): 80x21 di default, 144x34 centrato con 90/80. La
+  mutazione senza il guard floating ha mostrato P25: Zellij chiude la sessione se il picker
+  aperto in place riceve coordinate. Regressione `f8-live.mjs` PASS. Nessun agente usato.

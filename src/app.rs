@@ -52,6 +52,8 @@ pub enum Effect {
     CliOutput { pipe_id: String, text: String },
     CliUnblock(String),
     RenamePane,
+    /// `[tui] width`/`height` in percent: resize the plugin pane while it floats (D32).
+    ResizePane { width: Option<usize>, height: Option<usize> },
     /// `request_permission` again (P24).
     RequestPermission,
     Close,
@@ -761,9 +763,13 @@ impl App {
         self.blacklist = config::compile_blacklist(&cfg.blacklist);
         self.glyphs = cfg.glyphs().unwrap_or_default();
         self.preview_on = self.opts.preview.unwrap_or(cfg.tui.preview);
+        let (width, height) = cfg.tui.pane_size_pct();
         self.config = cfg;
         self.config_load = ConfigLoad::Ready;
         let mut fx = Vec::new();
+        if width.is_some() || height.is_some() {
+            fx.push(Effect::ResizePane { width, height });
+        }
         if self.opts.sources.zoxide {
             self.zoxide_load = ZoxideLoad::Running;
             let argv = self.frecency(|f| &f.list_command, "zoxide query --list --score", "");
@@ -2108,6 +2114,19 @@ mod tests {
         assert_eq!(run_of(&fx, "config").unwrap().0[4], "/home/u/.config/zeshij/zeshij.toml");
         assert!(fx.contains(&Effect::SetTimeout(REFRESH_SECS)));
         assert!(app.on_permissions(true).is_empty(), "a repeated result is ignored");
+    }
+
+    #[test]
+    fn the_config_sizes_the_picker_pane() {
+        let resized = |config: Option<&str>| {
+            let fx = boot(&mut new_app(), config, "", vec![live("main", true)]);
+            fx.into_iter().filter(|e| matches!(e, Effect::ResizePane { .. })).collect::<Vec<_>>()
+        };
+        assert_eq!(resized(Some("[tui]\nwidth = 80\n")), [Effect::ResizePane { width: Some(80), height: None }]);
+        assert_eq!(resized(Some("[tui]\nheight = 60\n")), [Effect::ResizePane { width: None, height: Some(60) }]);
+        assert_eq!(resized(Some("[tui]\nprompt = \"$ \"\n")), [], "no size: Zellij's default");
+        assert_eq!(resized(None), [], "no config file");
+        assert_eq!(resized(Some("[tui]\nwidth = \"wide\"\n")), [], "an invalid config falls back");
     }
 
     #[test]

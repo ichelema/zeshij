@@ -601,3 +601,33 @@ alternative scartate, conseguenze.
   di nuovo il timer); un `timeout` nella funzione zsh (la funzione parla con la sessione
   corrente, che ha sempre un client); una correzione in Zellij (fuori dal progetto).
 - Nessun revisore: resta 1 agente su 20.
+
+## D32 — Dimensione del pannello del picker in `[tui]` (Fase 16)
+
+- **Contesto**: l'utente vuole un pannello del picker più largo. In Zellij 0.45.1 il keybinding
+  `LaunchOrFocusPlugin` legge solo `floating`, `move_to_focused_tab`, `in_place`,
+  `close_replaced_pane` e `skip_plugin_cache` (`zellij-utils/src/kdl/mod.rs`, ramo
+  `"LaunchOrFocusPlugin"`). Il picker chiama `close_self()`, quindi un ridimensionamento a mano
+  si perde al lancio successivo.
+- **Decisioni**:
+  1. `[tui] width` e `height`: interi in percentuale dello schermo, come `preview_width`.
+     `TuiConfig::pane_size_pct` li limita a 10..=100; 0 o meno = dimensione di default di
+     Zellij (metà schermo). Una stringa come `"80%"` rende il config non valido.
+  2. `App::config_ready` emette `Effect::ResizePane { width, height }` quando almeno una delle
+     due chiavi c'è. Il config arriva dopo il permesso, quindi il pannello compare per un
+     istante alla dimensione di default.
+  3. Il guscio chiama `change_floating_panes_coordinates` sul proprio pannello
+     (`PaneId::Plugin(get_plugin_ids().plugin_id)`) solo se `get_pane_info` dice floating.
+     Senza il guard Zellij chiude la sessione quando il picker è l'ultimo pannello tiled del
+     tab (P25).
+  4. Nessuna `x`/`y`: con `width` o `height` e senza coordinate Zellij centra il pannello
+     (`PaneGeom::apply_floating_pane_position`, `zellij-utils/src/pane_size.rs`).
+  5. `FloatingPaneCoordinates::new` con stringhe `"80%"`: `PercentOrFixed` non è nel `prelude`
+     di `zellij-tile`, e `zellij-utils` resta una dev-dependency.
+  6. Nessun permesso nuovo: `ChangeApplicationState` (resize) e `ReadApplicationState`
+     (`get_pane_info`) sono già nella lista.
+- **Scartate**: chiavi nel blocco del keybinding (Zellij non le legge; altre chiavi
+  cambierebbero l'identità del plugin, URL più configurazione); opzioni KDL del plugin (la
+  config dell'utente sta in `zeshij.toml`); colonne fisse (non richieste; `preview_width` usa
+  già la percentuale).
+- Nessun revisore: resta 1 agente su 20.

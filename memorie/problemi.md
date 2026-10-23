@@ -293,3 +293,18 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   `zt-b` senza client rc 0 in 286 ms; con il client `list -t` in 276 ms e `last` in 38 ms.
 - **Resta**: la prima pipe verso una sessione senza client si perde (P12). Un'istanza già ferma
   in una sessione aperta usa il `.wasm` vecchio fino alla chiusura della sessione.
+
+## P25 — `change_floating_panes_coordinates` sull'ultimo pannello tiled chiude la sessione (FATTO DI ZELLIJ, evitato con D32)
+
+- **Sintomo**: con un mutante senza il guard floating, `zellij action launch-or-focus-plugin
+  --in-place zeshij` e `[tui] width = 90` chiudono la sessione di test. La CLI risponde poi
+  `There is no active session!`, e il server tmux di `zt.sh` esce con Zellij.
+- **Causa** (sorgente di Zellij v0.45.1, `zellij-server/src/tab/mod.rs`,
+  `Tab::change_floating_pane_coordinates`): se il pannello non è floating, Zellij lo estrae
+  dalla tiling quando `get_selectable_tiled_panes().count() <= 1`. Il commento dice il
+  contrario: non estrarre l'ultimo pannello tiled, perché il tab si chiuderebbe. Con il picker
+  aperto in place, il picker è l'unico pannello tiled selezionabile: il tab si chiude e la
+  sessione, con un solo tab, esce. Nel log: `screen.rs:7243: a non-fatal error occurred`,
+  poi `wasm main thread exits`.
+- **Soluzione**: D32.3. `ResizePane` agisce solo se `get_pane_info` dice floating. Dal vivo:
+  in place il pannello resta tiled 160x43 e la sessione resta viva.

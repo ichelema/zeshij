@@ -117,6 +117,9 @@ pub struct TuiConfig {
     pub preview_min_width: i64,
     pub preview_border: String,
     pub group_separator: bool,
+    /// Size of the floating picker pane, percent of the screen; 0 = Zellij's default (D32).
+    pub width: i64,
+    pub height: i64,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -347,6 +350,13 @@ impl TuiConfig {
     /// sesh `previewMinWidth`: narrowest pane that still gets a preview, default 100.
     pub fn preview_min_cols(&self) -> usize {
         if self.preview_min_width <= 0 { 100 } else { self.preview_min_width as usize }
+    }
+
+    /// `(width, height)` of the floating picker pane in percent, bounded to 10..=100;
+    /// `None` (0 or less) keeps Zellij's default.
+    pub fn pane_size_pct(&self) -> (Option<usize>, Option<usize>) {
+        let pct = |v: i64| (v > 0).then(|| v.clamp(10, 100) as usize);
+        (pct(self.width), pct(self.height))
     }
 
     /// sesh `previewBorder`: `none`, `line`, `thick` or `double`; anything else is `line`.
@@ -656,6 +666,17 @@ mod tests {
         assert_eq!(c.tui.preview_border_kind(), "line");
         assert_eq!(c.tui.alias_prefix(), Some('/'));
         assert_eq!(c.tui.auto_connect_delay_secs(), 0.15);
+        assert_eq!(c.tui.pane_size_pct(), (None, None), "Zellij's default size");
+    }
+
+    #[test]
+    fn picker_pane_size() {
+        let size = |toml: &str| from_toml(toml).unwrap().tui.pane_size_pct();
+        assert_eq!(size("[tui]\nwidth = 80\n"), (Some(80), None));
+        assert_eq!(size("[tui]\nheight = 70\n"), (None, Some(70)));
+        assert_eq!(size("[tui]\nwidth = 5\nheight = 150\n"), (Some(10), Some(100)), "bounded to 10..=100");
+        assert_eq!(size("[tui]\nwidth = 0\nheight = -1\n"), (None, None));
+        assert!(from_toml("[tui]\nwidth = \"80%\"\n").is_err(), "a number, as preview_width");
     }
 
     #[test]

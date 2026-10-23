@@ -5,7 +5,11 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 15 completa: fix di P24 (D31), build installata nei dotfiles.
+- **Fase corrente**: nessuna. Fase 16 completa: `[tui] width` e `height` danno la dimensione
+  del pannello floating del picker (D32); il guard floating evita P25. La build della Fase 16
+  **non** è installata nei dotfiles (l'utente non l'ha chiesto): `~/.config/zellij/plugins/`
+  ha ancora la build `ccf6ac6a…` di F15.4.
+  Fase 15 completa: fix di P24 (D31), build installata nei dotfiles.
   Fase 14 completa: il file di config è `zeshij.toml`, in
   `$XDG_CONFIG_HOME/zeshij/` (senza `XDG_CONFIG_HOME`: `~/.config/zeshij/`), senza ripiego su
   `sesh.toml` (D30). Fase 13: comando `preview <nome>` della pipe (D29, P22,
@@ -13,7 +17,11 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F15.4. La build di `c54c132` (sha256 `ccf6ac6a…`) è nel
+- **Ultimo passo completato**: F16.3. 265 test PASS, 3 mutazioni prese, clippy pulito (nativo
+  e wasm), `zeshij.wasm` 2 998 627 byte; dal vivo `f16-live.mjs` (15 controlli) e regressione
+  `f8-live.mjs` (26) PASS. Lo script è nella scratchpad della sessione `afe7ff06`:
+  `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/afe7ff06-2a11-4997-bc7e-36e312ca0896/scratchpad`.
+  F15.4: la build di `c54c132` (sha256 `ccf6ac6a…`) è nel
   sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`; commit `10e86b7` dei dotfiles
   con push. F15.3: commit del fix di P24 (D31) e push di `main`. 263 test
   PASS, 5 mutazioni prese, clippy pulito (nativo e wasm); dal vivo `stuck-repro.mjs` PASS e

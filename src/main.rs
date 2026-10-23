@@ -153,6 +153,19 @@ impl State {
                 Effect::CliOutput { pipe_id, text } => cli_pipe_output(&pipe_id, &text),
                 Effect::CliUnblock(id) => unblock_cli_pipe_input(&id),
                 Effect::RenamePane => rename_plugin_pane(get_plugin_ids().plugin_id, "zeshij"),
+                // Floating only: Zellij 0.45.1 pulls the last tiled pane of a tab out of the tiling
+                // to float it, which closes the tab, and the session with it (D32). Without x and y
+                // Zellij centers the pane (`PaneGeom::apply_floating_pane_position`).
+                Effect::ResizePane { width, height } => {
+                    let id = PaneId::Plugin(get_plugin_ids().plugin_id);
+                    let pct = |v: Option<usize>| v.map(|v| format!("{v}%"));
+                    if let Some(coords) = get_pane_info(id)
+                        .filter(|p| p.is_floating)
+                        .and_then(|_| FloatingPaneCoordinates::new(None, None, pct(width), pct(height), None, None))
+                    {
+                        change_floating_panes_coordinates(vec![(id, coords)]);
+                    }
+                }
                 Effect::RequestPermission => request_permission(PERMISSIONS),
                 Effect::Close => close_self(),
             }

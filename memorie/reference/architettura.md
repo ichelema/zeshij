@@ -211,6 +211,7 @@ schermata lo compone `app.rs`.
 | `CliBlock(pipe_id)` | `block_cli_pipe_input` |
 | `CliOutput { pipe_id, text }` / `CliUnblock(pipe_id)` | `cli_pipe_output` / `unblock_cli_pipe_input` |
 | `RenamePane` | `rename_plugin_pane(own id, "zeshij")` |
+| `ResizePane { width, height }` | se `get_pane_info(own id)` dice floating: `change_floating_panes_coordinates` con `width`/`height` in percentuale, senza `x`/`y` (Zellij centra); un pannello tiled resta com'è (D32) |
 | `RequestPermission` | `request_permission(PERMISSIONS)`, la stessa lista di `load` (D31) |
 | `Close` | `close_self()` |
 
@@ -231,8 +232,8 @@ concessi, config letta, zoxide letto o fallito).
    `Denied` → messaggio nel picker; i comandi in coda rispondono con errore. Una pipe che
    trova il permesso ancora sconosciuto arma un timer di 0,25 s: allo scadere, se il permesso
    manca ancora, `RequestPermission` (D31, P24).
-3. config pronta (e import letti) → `RunCommand(zoxide list)` → lista completa → la coda
-   della pipe viene eseguita.
+3. config pronta (e import letti) → `ResizePane` se `[tui] width` o `height` (D32),
+   `RunCommand(zoxide list)` → lista completa → la coda della pipe viene eseguita.
 4. Timer di refresh (uno solo armato alla volta, 1 s) con picker visibile → `RefreshSessions`;
    la lista si ricostruisce solo se i dati cambiano; la selezione resta sulla stessa chiave.
    `Visible(false)` ferma il refresh; `Visible(true)` o un tasto lo riavviano.
@@ -358,7 +359,8 @@ Chiavi supportate (nomi TOML identici a sesh, `model/config.go`): `import`, `bla
 `[[window]]` (`name`, `startup_script`, `path`), `[[wildcard]]` (`pattern`, `startup_command`,
 `disable_startup_command`, `preview_command`, `windows`, `icon`), `[tui]` (`show_icons`,
 `show_windows`, `prompt`, `placeholder`, `alias_auto_connect_delay`, `alias_filter_prefix`,
-`preview`, `preview_width`, `preview_min_width`, `preview_border`, `group_separator`), `[icons]`
+`preview`, `preview_width`, `preview_min_width`, `preview_border`, `group_separator`, `width` e
+`height` (solo zeshij, D32)), `[icons]`
 (`tmux`/`zellij`, `config`, `zoxide`, `dead`, `tmuxinator`/`layout`), `[frecency]` (`list_command`, `query_command`,
 `add_command`, `remove_command`). Le altre chiavi di sesh sono ignorate senza errore.
 
@@ -507,6 +509,7 @@ Permessi (una sola richiesta al `load`): `ReadApplicationState`, `ChangeApplicat
 | `[icons]` `zellij` e `dead` | chiavi sconosciute = errore | accettate | un `sesh.toml` condiviso con sesh non deve usarle (critica F12) |
 | Pipe con più client | `ResolveClient` sceglie un client | la pipe la gestisce un'istanza nascosta, che sposta il client associato da Zellij | identità con `caller_cwd` (P11); non verificato con più client |
 | Tasto della preview | `ctrl+o` | `tab` (e `ctrl+o`) | il preset di default di Zellij intercetta `Ctrl o` (P10, D18) |
+| Dimensione del picker | `display-popup -w … -h …` nel keybinding di tmux | `[tui] width` e `height` in percentuale; il plugin ridimensiona il proprio pannello floating | `LaunchOrFocusPlugin` non accetta coordinate in Zellij 0.45.1 (D32) |
 | Preview in un pannello stretto | nascosta in silenzio | messaggio con la larghezza minima | il pannello flottante è largo metà schermo (D18) |
 | Codice di uscita della pipe | `sesh connect` esce con ≠ 0 sugli errori | sempre 0, l'errore è nel testo (`zeshij: …`) | un plugin non imposta il codice di uscita di `zellij pipe` |
 | Comandi zoxide di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc. | un target che comincia con `-` non diventa un'opzione (D19) |
