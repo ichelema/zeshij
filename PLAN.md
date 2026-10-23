@@ -179,4 +179,4 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
   mutazioni
 - [x] F15.2 Prove dal vivo: `stuck-repro.mjs` e regressioni f12, f13, funzione zsh
 - [x] F15.3 README, architettura, memorie, commit, push
-- [ ] F15.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles
+- [x] F15.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles

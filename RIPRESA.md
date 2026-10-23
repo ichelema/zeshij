@@ -5,7 +5,7 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 15, fix di P24 (D31): resta F15.4, la build nel sorgente chezmoi.
+- **Fase corrente**: nessuna. Fase 15 completa: fix di P24 (D31), build installata nei dotfiles.
   Fase 14 completa: il file di config è `zeshij.toml`, in
   `$XDG_CONFIG_HOME/zeshij/` (senza `XDG_CONFIG_HOME`: `~/.config/zeshij/`), senza ripiego su
   `sesh.toml` (D30). Fase 13: comando `preview <nome>` della pipe (D29, P22,
@@ -13,13 +13,15 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F15.3, commit del fix di P24 (D31) e push di `main`. 263 test
+- **Ultimo passo completato**: F15.4. La build di `c54c132` (sha256 `ccf6ac6a…`) è nel
+  sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm`; commit `10e86b7` dei dotfiles
+  con push. F15.3: commit del fix di P24 (D31) e push di `main`. 263 test
   PASS, 5 mutazioni prese, clippy pulito (nativo e wasm); dal vivo `stuck-repro.mjs` PASS e
   regressioni `f12-live.mjs` (11), `f13-live.mjs` (23) e `fn-live.mjs` (11) PASS. Gli script
   della Fase 15 sono nella scratchpad della sessione `e4aea111`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/e4aea111-5120-4200-bb89-a239c0581373/scratchpad`.
-  F14.5: la build di `ff4bfd1` (sha256 `ce831c0c…`) è nel sorgente chezmoi e in
-  `~/.config/zellij/plugins/zeshij.wasm`; commit `2794ed2` dei dotfiles con push; link del tour
+  F14.5: build di `ff4bfd1` (sha256 `ce831c0c…`, sostituita in F15.4); commit `2794ed2` dei
+  dotfiles con push; link del tour
   in `~/.config/zeshij/zeshij.toml` (→ `/mnt/data/test_zeshij/zeshij.toml`); `tour-live.mjs`
   PASS. F14.4: commit "feat!: config file zeshij.toml instead of sesh.toml (phase 14)" e push di
   `main`. 262 test PASS, clippy pulito, `zeshij.wasm` 2 992 284 byte; dal vivo 9 controlli PASS
@@ -27,12 +29,11 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: F15.4. Copiare `target/wasm32-wasip1/release/zeshij.wasm` in
-  `~/.local/share/chezmoi/dot_config/zellij/plugins/zeshij.wasm`, fare `chezmoi apply` del solo
-  `~/.config/zellij/plugins/zeshij.wasm`, poi commit e push dei dotfiles. Dopo, riprendere il
-  tour guidato (cartella `/mnt/data/test_zeshij`) dallo step 2: una sessione da una cartella
-  zoxide, poi `zeshij last`. La sessione `alpha` dell'utente ha un'istanza ferma con il
-  `.wasm` vecchio: va chiusa (`ctrl+x` nel picker o `zellij kill-session alpha`). Pulizia a fine
+- **Prossimo passo**: riprendere il tour guidato (cartella `/mnt/data/test_zeshij`) dallo
+  step 2: una sessione da una cartella zoxide, poi `zeshij last`. Le sessioni già aperte tengono
+  in memoria il `.wasm` vecchio: il fix vale nelle sessioni nuove. La sessione `alpha`
+  dell'utente ha un'istanza ferma con il `.wasm` vecchio: va chiusa (`ctrl+x` nel picker o
+  `zellij kill-session alpha`). Mai pipe di prova verso sessioni dell'utente senza client. Pulizia a fine
   tour: le sessioni di test (`alpha`, `tour-*`); le 4 voci zoxide di test (`alpha`, `beta`,
   `web/frontend` e `web/backend` sotto `/mnt/data/test_zeshij/progetti`; la voce
   `/mnt/data/test_zeshij` è dell'utente e resta); il link `~/.config/zeshij/zeshij.toml`.

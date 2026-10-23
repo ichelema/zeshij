@@ -164,3 +164,6 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Fix (D31): una pipe che trova il permesso sconosciuto arma un timer di 0,25 s; allo scadere
   zeshij ripete `request_permission`. 263 test, 5 mutazioni prese, regressioni dal vivo PASS.
   Nessun agente usato.
+- Installazione (F15.4): build di `c54c132` nel sorgente chezmoi, `chezmoi apply` del solo
+  `zeshij.wasm`, commit `10e86b7` dei dotfiles con push. Le sessioni già aperte usano il
+  `.wasm` vecchio fino al riavvio.

@@ -67,4 +67,4 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F15.1 | Fix P24: pipe appese dopo una pipe verso una sessione senza client | FATTO | causa trovata con `eprintln!` temporanei e il sorgente di Zellij; timer `Permission` di 0,25 s ed `Effect::RequestPermission`; 263 test, 5 mutazioni prese, clippy 0 warning (nativo e wasm) | P24, D31 |
 | F15.2 | Prove dal vivo | FATTO | `stuck-repro.mjs`: prima REPRODUCED, dopo PASS; regressioni `f12` (11), `f13` (23) e funzione zsh (11) PASS | test.md |
 | F15.3 | README, architettura, memorie, commit, push | FATTO | P12 corretto: Zellij carica il plugin | RIPRESA.md |
-| F15.4 | Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles | DA FARE | — | RIPRESA.md |
+| F15.4 | Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles | FATTO | build `ccf6ac6a…` di `c54c132` nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm` (stesso sha256); `chezmoi apply` del solo `zeshij.wasm`; commit `10e86b7` dei dotfiles con push; backup dei `.wasm` di F14 in `~/.claude/tmp/zeshij-install-backup/` | RIPRESA.md |
