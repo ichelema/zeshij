@@ -6,9 +6,11 @@
 ## Stato attuale
 
 - **Fase corrente**: nessuna. Fase 16 completa: `[tui] width` e `height` danno la dimensione
-  del pannello floating del picker (D32); il guard floating evita P25. La build della Fase 16
-  **non** è installata nei dotfiles (l'utente non l'ha chiesto): `~/.config/zellij/plugins/`
-  ha ancora la build `ccf6ac6a…` di F15.4.
+  del pannello floating del picker (D32); il guard floating evita P25. F16.4: la build di
+  `2b9e68b` (sha256 `7446dd98…`) è nel sorgente chezmoi e in
+  `~/.config/zellij/plugins/zeshij.wasm`; commit `2533b0d` dei dotfiles con push; backup dei
+  `.wasm` di F15 in `~/.claude/tmp/zeshij-install-backup/*.f15.bak`. La config dell'utente
+  (`~/.config/zeshij/zeshij.toml`, link al tour) non ha ancora `width`/`height`.
   Fase 15 completa: fix di P24 (D31), build installata nei dotfiles.
   Fase 14 completa: il file di config è `zeshij.toml`, in
   `$XDG_CONFIG_HOME/zeshij/` (senza `XDG_CONFIG_HOME`: `~/.config/zeshij/`), senza ripiego su

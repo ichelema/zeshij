@@ -110,3 +110,4 @@ d'errore utili e il link al problema in [problemi.md](problemi.md).
 | 2026-10-23 | dal vivo F16 | `bun <scratchpad>/f16-live.mjs` | PASS | 15 controlli: default 80x21 in x=40; con `width = 90` e `height = 80` 144x34 in x=8 (centrato); in place con `--in-place` il pannello resta tiled 160x43 e la sessione resta viva |
 | 2026-10-23 | mutazione dal vivo F16 | `main.rs` senza `.filter(\|p\| p.is_floating)`, `cargo wasm`, `f16-live.mjs` | PASS (mutazione presa) | il controllo in place fallisce: Zellij chiude la sessione (P25); `main.rs` ripristinato e `.wasm` ricostruito |
 | 2026-10-23 | dal vivo F16 | regressione `f8-live.mjs` | PASS | 26 controlli |
+| 2026-10-23 | installazione F16.4 | `sha256sum` di build, sorgente chezmoi e `~/.config/zellij/plugins/zeshij.wasm`; `chezmoi status` del target | PASS | stesso sha256 `7446dd98…`; `chezmoi status` vuoto dopo l'apply |

@@ -178,3 +178,6 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Dal vivo (`f16-live.mjs`, 15 controlli): 80x21 di default, 144x34 centrato con 90/80. La
   mutazione senza il guard floating ha mostrato P25: Zellij chiude la sessione se il picker
   aperto in place riceve coordinate. Regressione `f8-live.mjs` PASS. Nessun agente usato.
+- Installazione (F16.4, chiesta dall'utente): build di `2b9e68b` nel sorgente chezmoi,
+  `chezmoi apply` del solo `zeshij.wasm`, commit `2533b0d` dei dotfiles con push. Le sessioni
+  già aperte usano il `.wasm` vecchio fino al riavvio.

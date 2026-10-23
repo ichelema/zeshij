@@ -185,3 +185,4 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F16.1 `[tui] width` e `height`: unit test prima, poi `ResizePane`; mutazioni
 - [x] F16.2 Prove dal vivo: `f16-live.mjs`, mutazione del guard floating, regressione f8
 - [x] F16.3 README, architettura, memorie, commit, push
+- [x] F16.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles
