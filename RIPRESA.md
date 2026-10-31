@@ -6,11 +6,12 @@
 ## Stato attuale
 
 - **Fase corrente**: Fase 19 in corso (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
-  completamento, client sottile del plugin dentro e fuori Zellij. Fatti F19.0–F19.7: workspace
-  con `cli/` (pacchetto `zeshij-cli`, binario `zeshij`), albero `clap`, payload, strada "dentro
-  Zellij", bridge e client fantasma (`cli/src/bridge.rs`), picker fuori, filtro dei bridge nel
-  plugin (P28), `scripts/zt.sh cli`. Prossimo: F19.8 (prove dal vivo C1–C15 con
-  `f19-live.mjs` nella scratchpad), poi review avversaria, poi F19.9.
+  completamento, client sottile del plugin dentro e fuori Zellij. Fatti F19.0–F19.8. F19.8:
+  `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri completi PASS); fix trovati dal vivo: attesa dei
+  layout nel plugin (D36.18), PTY `FD_CLOEXEC` (P30), risposta "not found" di Zellij (P31);
+  aperto P32 (a volte il terminale resta vuoto 15 s nei giri completi). Prossimo: review
+  avversaria chiesta dall'utente ("fai fare una revisione del codice quando hai finito"), fix,
+  poi F19.9. F19.10 e F19.11 solo dopo conferma dell'utente.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
   nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file
   (`zt.sh cli` compila il CLI da solo).

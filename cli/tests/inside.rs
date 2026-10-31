@@ -93,6 +93,19 @@ fn a_zellij_error_keeps_its_exit_code_and_message() {
 }
 
 #[test]
+fn a_session_that_is_not_live_is_an_error() {
+    let fake = Fake::new("not-found");
+    let env = [
+        ("FAKE_STDERR", "Session 'zeshij-bridge-1-2' not found. The following sessions are active:\n"),
+        ("FAKE_STDOUT", "beta [Created 0s ago]\nalpha [Created 1s ago]\n"),
+    ];
+    let out = fake.run(true, &["list"], &env);
+    assert_eq!(out.status.code(), Some(1), "Zellij exits 0 here");
+    assert_eq!(text(&out.stdout), "", "the list of live sessions is no answer");
+    assert!(text(&out.stderr).contains("not found"), "{}", text(&out.stderr));
+}
+
+#[test]
 fn no_active_session_is_tried_twice_more() {
     let fake = Fake::new("p23-ok");
     let out = fake.run(true, &["list", "-c"], &[("FAKE_NO_SESSION", "2"), ("FAKE_STDOUT", "cfg\n")]);

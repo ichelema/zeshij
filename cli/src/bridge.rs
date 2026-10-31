@@ -14,9 +14,9 @@
 use crate::commands::BRIDGE_PREFIX;
 use crate::{PERMISSION_HINT, Pipe, deliver, fail, zellij};
 use nix::errno::Errno;
-use nix::fcntl::OFlag;
+use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
-use nix::pty::{Winsize, openpty};
+use nix::pty::{OpenptyResult, Winsize, openpty};
 use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, kill, sigaction};
 use nix::unistd::{Pid, setsid};
 use std::fs::File;
@@ -189,10 +189,20 @@ fn caller_size() -> Winsize {
     Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 }
 }
 
+/// openpty(3) leaves both ends inheritable: the ghost would keep its own master open, and would
+/// get no SIGHUP when this process dies (C10).
+fn open_pty(size: &Winsize) -> io::Result<OpenptyResult> {
+    let pty = openpty(Some(size), None)?;
+    for fd in [&pty.master, &pty.slave] {
+        fcntl(fd, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC))?;
+    }
+    Ok(pty)
+}
+
 /// `zellij attach --create <name>` on the slave of a new PTY, in its own session with that PTY
 /// as controlling terminal; a thread reads the master so the client never blocks on output.
 fn spawn_ghost(name: &str) -> io::Result<Child> {
-    let pty = openpty(Some(&caller_size()), None)?;
+    let pty = open_pty(&caller_size())?;
     let mut cmd = Command::new("zellij");
     cmd.args(["attach", "--create", name])
         .stdin(pty.slave.try_clone()?)
@@ -238,10 +248,14 @@ pub fn run(pipe: &Pipe) -> ExitCode {
         Err(e) => return fail(&format!("zellij: {e}")),
     };
     set_active(Some(Bridge { name: name.clone(), ghost: Some(Pid::from_raw(ghost.id() as i32)) }));
-    let mut ghost_gone = || matches!(ghost.try_wait(), Ok(Some(_)));
-    if !wait_until(CLIENT_WAIT, || clients(&name).unwrap_or(0) > 0 || ghost_gone()) || ghost_gone() {
+    let started = wait_until(CLIENT_WAIT, || clients(&name).unwrap_or(0) > 0 || matches!(ghost.try_wait(), Ok(Some(_))));
+    if let Ok(Some(status)) = ghost.try_wait() {
         cleanup();
-        return fail(&format!("the bridge session {name} didn't start (zellij attach --create {name})"));
+        return fail(&format!("zellij attach --create {name} ended ({status})"));
+    }
+    if !started {
+        cleanup();
+        return fail(&format!("the bridge session {name} has no client after {} s", CLIENT_WAIT.as_secs()));
     }
     let mut argv = args(&["--session", &name]);
     argv.extend(pipe.argv());
@@ -381,6 +395,19 @@ mod tests {
         assert!(!arrived(Some(1), Some(1)), "still in the bridge");
         assert!(!arrived(Some(0), None), "the new session doesn't exist yet");
         assert!(!arrived(Some(0), Some(0)), "exited or without clients");
+    }
+
+    #[test]
+    fn the_pty_ends_are_not_inherited() {
+        let pty = open_pty(&Winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 }).unwrap();
+        for fd in [&pty.master, &pty.slave] {
+            let flags = FdFlag::from_bits_truncate(fcntl(fd, FcntlArg::F_GETFD).unwrap());
+            assert!(flags.contains(FdFlag::FD_CLOEXEC));
+        }
+        let mut ws = Winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
+        // SAFETY: TIOCGWINSZ writes one Winsize.
+        unsafe { tiocgwinsz(pty.slave.as_raw_fd(), &mut ws) }.unwrap();
+        assert_eq!((ws.ws_row, ws.ws_col), (40, 120), "the caller's size");
     }
 
     #[test]

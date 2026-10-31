@@ -21,6 +21,11 @@ const REFRESH_SECS: f64 = 1.0;
 const PREVIEW_DEBOUNCE_SECS: f64 = 0.06;
 /// A pipe that finds no permission result yet asks again after this (P24).
 const PERM_RETRY_SECS: f64 = 0.25;
+/// P18: Zellij lists a new session, with its layouts, about 1 s after it starts, and the
+/// binary's bridge is always new. Requests that use the layouts re-read the sessions this
+/// often, and after `LISTING_MAX_SECS` answer with what they have.
+const LISTING_POLL_SECS: f64 = 0.2;
+const LISTING_MAX_SECS: f64 = 2.0;
 /// The preview keeps this many lines of the command's output, each cut to
 /// `PREVIEW_MAX_LINE_BYTES`: a pane never shows more, and every render sanitizes what is kept.
 const PREVIEW_MAX_LINES: usize = 500;
@@ -98,6 +103,7 @@ enum TimerKind {
     Alias(u64),
     Preview(u64),
     Permission,
+    Listing,
 }
 
 struct Request {
@@ -195,6 +201,9 @@ pub struct App {
     /// `available_layouts` of the current session (D21).
     layouts: Vec<LayoutData>,
     sessions_loaded: bool,
+    /// `get_session_list` had the current session once (P18).
+    listed: bool,
+    listing_polls: u32,
     history: Vec<String>,
     paths: HashMap<String, String>,
 
@@ -392,6 +401,8 @@ impl App {
             dead: Vec::new(),
             layouts: Vec::new(),
             sessions_loaded: false,
+            listed: false,
+            listing_polls: 0,
             history,
             paths,
             entries: Vec::new(),
@@ -458,6 +469,7 @@ impl App {
     pub fn on_sessions(&mut self, mut live: Vec<SessionData>, mut dead: Vec<DeadSession>, layouts: Vec<LayoutData>) -> Vec<Effect> {
         if let Some(cur) = live.iter().find(|s| s.is_current) {
             self.current = Some(cur.name.clone());
+            self.listed = true;
         }
         // The binary's bridges live for one command (P28): never in the list, the picker or `last`.
         live.retain(|s| !is_bridge(&s.name));
@@ -672,6 +684,12 @@ impl App {
             TimerKind::Alias(seq) if seq == self.alias_seq && !self.closed => self.auto_connect(),
             TimerKind::Preview(seq) if seq == self.preview.seq && !self.closed => self.start_preview(),
             TimerKind::Permission if self.perm == Perm::Unknown => vec![Effect::RequestPermission],
+            TimerKind::Listing if !self.listed && !self.closed => {
+                self.listing_polls += 1;
+                let mut fx = vec![Effect::RefreshSessions];
+                fx.extend(self.drain());
+                fx
+            }
             _ => Vec::new(),
         };
         fx.extend(self.sync_preview());
@@ -1342,6 +1360,12 @@ impl App {
     fn drain(&mut self) -> Vec<Effect> {
         let mut fx = Vec::new();
         while self.pending.is_none() && !self.closed && self.ready() && !self.queue.is_empty() {
+            if self.waits_for_listing(&self.queue[0]) {
+                if !self.timers.iter().any(|(_, k)| *k == TimerKind::Listing) {
+                    fx.push(self.arm(LISTING_POLL_SECS, TimerKind::Listing));
+                }
+                break;
+            }
             let r = self.queue.remove(0);
             let (root, arg) = match r.cmd.as_str() {
                 "connect" => without_flags(&r.arg, "rs"),
@@ -1368,6 +1392,45 @@ impl App {
             });
         }
         fx
+    }
+
+    /// Whether `r` must wait until `get_session_list` has the current session (P18): `connect`
+    /// and `preview` may name a layout, `list` may show them. At most `LISTING_MAX_SECS`.
+    fn waits_for_listing(&self, r: &Request) -> bool {
+        if self.listed || f64::from(self.listing_polls) * LISTING_POLL_SECS >= LISTING_MAX_SECS - 1e-9 {
+            return false;
+        }
+        match r.cmd.as_str() {
+            "connect" | "preview" => true,
+            "list" => self.list_shows_layouts(&r.arg),
+            _ => false,
+        }
+    }
+
+    /// The source flags of `list` (see [`App::list`]): `-T` (`--tmuxinator`, `--layout`), or no
+    /// source flag and layouts among the plugin's `sources`.
+    fn list_shows_layouts(&self, args: &str) -> bool {
+        let mut picked = Sources::NONE;
+        for word in split_format(args).0.split_whitespace() {
+            let letters: Vec<char> = match word {
+                "--config" => vec!['c'],
+                "--tmux" | "--zellij" => vec!['t'],
+                "--zoxide" => vec!['z'],
+                "--tmuxinator" | "--layout" => vec!['T'],
+                w if w.starts_with('-') && !w.starts_with("--") => w[1..].chars().collect(),
+                _ => Vec::new(),
+            };
+            for c in letters {
+                match c {
+                    'c' => picked.config = true,
+                    't' => picked.zellij = true,
+                    'z' => picked.zoxide = true,
+                    'T' => picked.layout = true,
+                    _ => {}
+                }
+            }
+        }
+        if picked == Sources::NONE { self.opts.sources.layout } else { picked.layout }
     }
 
     /// sesh `list` (`seshcli/list.go:18-103`): one name per line, in list order. `-c` `-t` `-T`
@@ -2531,6 +2594,60 @@ mod tests {
         assert!(fx.iter().any(|e| matches!(e, Effect::Create { name, .. } if name == BRIDGE)), "{fx:?}");
         assert!(!fx.iter().any(|e| matches!(e, Effect::RecordPath { .. })), "{fx:?}");
         assert!(fx.contains(&Effect::RecordHistory { left: "main".into() }));
+    }
+
+    /// An instance in a session that `get_session_list` doesn't list yet (P18, the bridge).
+    fn fresh_bridge_app() -> App {
+        let mut app = new_app();
+        app.on_mode(Some(BRIDGE.into()), None);
+        boot(&mut app, None, "", vec![live("work", false)]);
+        app
+    }
+
+    fn waits(fx: &[Effect]) -> bool {
+        fx == [Effect::CliBlock("p".into()), Effect::SetTimeout(LISTING_POLL_SECS)]
+    }
+
+    /// P18: the layouts of a new session come with its info, about 1 s after it starts.
+    #[test]
+    fn a_new_session_waits_for_its_layouts() {
+        let mut app = fresh_bridge_app();
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("list -T"), &no_args());
+        assert!(waits(&first), "{first:?}");
+        assert_eq!(app.on_timer(LISTING_POLL_SECS), [Effect::RefreshSessions, Effect::SetTimeout(LISTING_POLL_SECS)]);
+        let layouts = vec![LayoutData { name: "dev".into(), ..LayoutData::default() }];
+        let fx = app.on_sessions(vec![live(BRIDGE, true), live("work", false)], Vec::new(), layouts);
+        assert_eq!(cli_text(&fx), "dev\n");
+    }
+
+    #[test]
+    fn the_wait_for_the_layouts_is_limited() {
+        let mut app = fresh_bridge_app();
+        assert!(waits(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("list -T"), &no_args())));
+        let polls = (LISTING_MAX_SECS / LISTING_POLL_SECS).round() as usize;
+        for _ in 1..polls {
+            let fx = app.on_timer(LISTING_POLL_SECS);
+            assert!(!fx.iter().any(|e| matches!(e, Effect::CliOutput { .. })), "{fx:?}");
+        }
+        let last = app.on_timer(LISTING_POLL_SECS);
+        assert_eq!(cli_text(&last), "", "after the limit: what there is, no layout");
+    }
+
+    #[test]
+    fn only_requests_that_use_the_layouts_wait() {
+        for payload in ["list", "list -T", "list --layout", "list -cT", "list -T --format {name}", "connect dev", "preview dev"] {
+            let mut app = fresh_bridge_app();
+            assert!(waits(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args())), "{payload}");
+        }
+        for payload in ["list -c", "list -t -z", "list --config --format -T", "last", "root /x", "mkdir /x"] {
+            let mut app = fresh_bridge_app();
+            let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args());
+            assert!(fx.len() >= 2 && !fx.contains(&Effect::SetTimeout(LISTING_POLL_SECS)), "{payload}: {fx:?}");
+        }
+        let mut app = fresh_bridge_app();
+        app.on_sessions(vec![live(BRIDGE, true)], Vec::new(), Vec::new());
+        let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("list -T"), &no_args());
+        assert!(!waits(&fx), "listed: no wait");
     }
 
     /// The binary forwards `crate::commands::COMMANDS` (its own test checks its subcommands).

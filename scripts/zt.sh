@@ -143,6 +143,8 @@ cli)
   mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR" "$_ZO_DATA_DIR"
   write_config
   [ -n "${ZT_CLI:-}" ] || cargo build -q -p zeshij-cli --manifest-path "$ROOT/Cargo.toml"
+  # Killing the server's last session makes tmux exit while the next new-session connects.
+  "${TM[@]}" has-session -t keep 2>/dev/null || "${TM[@]}" new-session -d -s keep sleep 100000
   "${TM[@]}" kill-session -t c 2>/dev/null || true
   : >"$ZT/cli.raw"
   # An idle pane first, so pipe-pane records the binary's very first byte.

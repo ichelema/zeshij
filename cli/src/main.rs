@@ -9,7 +9,8 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use nix::sys::signal::{SigHandler, Signal, kill, signal};
 use nix::unistd::Pid;
 use std::io::{self, Write};
-use std::process::{Command, ExitCode, Output, Stdio};
+use std::os::unix::process::ExitStatusExt;
+use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -18,6 +19,9 @@ use std::time::Duration;
 /// is safe.
 const NO_SESSION: &str = "There is no active session!";
 const NO_SESSION_RETRIES: usize = 2;
+/// Zellij answers a request for a session that isn't live with this, the list of the live ones
+/// on stdout, and exit code 0 (`list_sessions` exits 0).
+const NOT_FOUND: &str = "not found. The following sessions are active:";
 /// Any zellij call; a plugin without permissions never answers (the prompt shows only in the picker).
 const TIMEOUT: Duration = Duration::from_secs(10);
 const PERMISSION_HINT: &str = "no answer from the zeshij plugin: run `zeshij` (the picker) once to grant its permissions";
@@ -329,7 +333,14 @@ fn zellij_once(argv: &[String]) -> io::Result<Option<Output>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || tx.send(child.wait_with_output()));
     match rx.recv_timeout(TIMEOUT) {
-        Ok(out) => out.map(Some),
+        Ok(Ok(mut out)) => {
+            if out.status.success() && String::from_utf8_lossy(&out.stderr).contains(NOT_FOUND) {
+                out.status = ExitStatus::from_raw(1 << 8);
+                out.stdout.clear();
+            }
+            Ok(Some(out))
+        }
+        Ok(Err(e)) => Err(e),
         Err(_) => {
             let _ = kill(pid, Signal::SIGKILL);
             let _ = rx.recv(); // the reaping thread ends too

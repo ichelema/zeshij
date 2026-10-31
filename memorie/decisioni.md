@@ -788,3 +788,12 @@ alternative scartate, conseguenze.
       `respawn-pane` con il binario (nessun byte perso); `env -u ZELLIJ…`; `ZT_TARGET=c` per
       `screen`, `keys`, `wait`, `grant`. Senza `ZT_CLI` lo script compila prima il CLI: `cargo
       build` nella radice scrive il plugin nativo nello stesso `target/debug/zeshij`.
+  18. Plugin (C7, P18): `connect`, `preview` e `list` con la sorgente dei layout aspettano che
+      `get_session_list` abbia la sessione corrente (i suoi layout): `RefreshSessions` ogni 0,2 s,
+      al massimo 2 s, poi rispondono con quello che c'è. Zellij scrive `session-metadata.kdl`
+      ogni 1000 ms (`SESSION_METADATA_WRITE_INTERVAL_MS`) e il bridge è sempre nuovo. `list -c`,
+      `last`, `mkdir` e `root` non aspettano: `list -c` resta sotto 1 s (C3). Scartata l'attesa
+      per tutte le richieste: ogni comando fuori da Zellij costerebbe circa 1 s.
+  19. `zellij()` tratta come errore (exit 1, stdout vuoto) la risposta di Zellij per una sessione
+      non viva quando altre sono vive (P31). Il PTY del fantasma è `FD_CLOEXEC` (P30). Se il
+      fantasma non parte, il messaggio distingue "uscito (stato)" da "nessun client dopo 5 s".

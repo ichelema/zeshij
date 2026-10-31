@@ -357,3 +357,42 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Conseguenza**: il binario non blocca i segnali per gestirli con `sigwait`: il client
   fantasma, il client visibile e lo `zellij attach` finale non sentirebbero SIGHUP. Usa un
   handler con self-pipe (D36.10).
+
+## P30 — Il fantasma sopravviveva alla morte del binario (RISOLTO)
+
+- **Sintomo** (C10, 2026-10-31): dopo `kill -9` del binario il client fantasma resta vivo,
+  anche dopo la rimozione del bridge.
+- **Causa**: `openpty(3)` crea master e slave senza `O_CLOEXEC`. Il fantasma ereditava anche il
+  master del suo PTY: il master non si chiudeva mai e il fantasma non riceveva SIGHUP.
+- **Fix**: `open_pty` mette `FD_CLOEXEC` su entrambi (unit test `the_pty_ends_are_not_inherited`).
+  Dal vivo: il fantasma muore con il binario e il comando dopo rimuove il bridge orfano.
+- **Nota**: un client di Zellij il cui server non c'è più ignora SIGTERM (provato sul fantasma
+  rimasto): per questo `stop_ghost` manda SIGKILL dopo 1 s.
+
+## P31 — `zellij --session X action …` con X non viva esce con 0 (FATTO DI ZELLIJ, aggirato)
+
+- **Sintomo** (C5): fuori da Zellij `zeshij last` stampa
+  `Session 'zeshij-bridge-…' not found. The following sessions are active:` ed esce con 0.
+- **Causa** (`src/commands.rs` di Zellij, `send_action_to_session`, ramo `ActiveSession::Many`;
+  `zellij-utils/src/sessions.rs:367-401`): se la sessione chiesta non è viva e altre lo sono,
+  Zellij stampa il messaggio su stderr, poi l'elenco delle sessioni su stdout con
+  `list_sessions`, che esce con 0. Il binario contava le righe dell'elenco come client del
+  bridge non ancora pronto, e mandava la pipe troppo presto. Senza sessioni vive Zellij risponde
+  invece `There is no active session!` con 1 (per questo C3 passava).
+- **Fix**: D36.19, in `zellij_once`; test `a_session_that_is_not_live_is_an_error`, mutazione presa.
+
+## P32 — Prove dal vivo: a volte il binario non scrive nulla per più di 15 s (APERTO)
+
+- **Sintomo** (F19.8, 2026-10-31): in 3 giri completi su circa 8, uno scenario ha trovato il
+  terminale vuoto dopo 15 s: C9 (entrambi i comandi `the bridge session … didn't start`), C12
+  (due volte: la sessione `sub2` nasce dopo più di 15 s) e C6 (picker assente). Da soli gli
+  scenari passano (C9 5 su 5, C6 8 su 8, C12 3 su 3); gli ultimi 2 giri completi: 59 PASS su 59.
+- **Misure**: con le stampe temporanee dei tempi, le fasi del binario durano 271 ms in tutto
+  (sweep 2 ms, client nel bridge 82 ms, risposta 136 ms, arrivo 214 ms): il ritardo è prima o
+  fuori dal binario. `list-sessions` subito dopo un `kill-session` risponde in 3 ms.
+- **Ipotesi non verificate**: una chiamata alla CLI di Zellij appesa su un server che sta
+  chiudendo (il bridge appena rimosso); prima del fix di `zt.sh`, la chiusura dell'ultima
+  sessione tmux faceva uscire il server tmux mentre `new-session` si collegava (corretto con la
+  sessione `keep`).
+- **Diagnosi pronta**: `f19-live.mjs` stampa a ogni FAIL la coda dei byte grezzi e l'albero dei
+  processi del pannello `c` con `wchan`.
