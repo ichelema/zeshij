@@ -233,3 +233,8 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   2 giri completi 59 PASS su 59, `on_force_close "quit"` provato.
 - F19.9: README (sezione "CLI `zeshij`"), `architettura.md` §14, esempi provati.
 - In attesa della conferma dell'utente: F19.10 (dotfiles) e F19.11 (release).
+- Secondo giro di review (R12–R14, D36.21) e causa di P32: panic di Zellij su `RemoveClient`
+  prima del primo client; fix D36.22 (bridge in background, nessuna sonda su server giovani),
+  3 giri completi PASS con 0 panic. Compatibilità con il `.wasm` vecchio (D36.23).
+- F19.10: installazione nei dotfiles (binario, man, completamento; funzione zsh tolta), commit
+  `cd28bb3` dei dotfiles. F19.11: `scripts/release.sh` e release `v0.1.0` in bozza.

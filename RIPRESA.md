@@ -6,11 +6,13 @@
 ## Stato attuale
 
 - **Fase corrente**: Fase 19 (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
-  completamento, client sottile del plugin dentro e fuori Zellij. **Fatti F19.0–F19.9** e la
-  review avversaria (R10, R11, D36.20). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
-  completi PASS dopo i fix del primo e del secondo giro di review); esempi del README: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/readme-check.sh`. Aperto P32 (blocchi
-  intermittenti nei giri completi, mitigati). **Prossimo passo**: F19.10 (dotfiles) e F19.11
-  (release) **solo dopo una conferma esplicita dell'utente**.
+  completamento, client sottile del plugin dentro e fuori Zellij. **Fase 19 completa**
+  (F19.0–F19.11), due giri di review (D36.20, D36.21), P32 risolto (D36.22). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
+  completi PASS dopo i fix del primo e del secondo giro di review); esempi del README: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/readme-check.sh`. F19.10: binario, man
+  page, completamento e plugin nei dotfiles (commit `cd28bb3`, funzione zsh tolta, backup in
+  `~/.claude/tmp/zeshij-install-backup/`). F19.11: `scripts/release.sh`, release `v0.1.0` in
+  bozza su GitHub. **Prossimo passo**: nessuno pianificato; la bozza va pubblicata dall'utente.
+  Le sessioni Zellij aperte prima dell'installazione usano il `.wasm` vecchio fino alla chiusura.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
   nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file
   (`zt.sh cli` compila il CLI da solo).
@@ -68,8 +70,7 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: F19.10 (dotfiles) e F19.11 (release) solo dopo una conferma esplicita
-  dell'utente. Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
+- **Prossimo passo**: nessuno pianificato (Fase 19 completa). Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
   server Zellij reale (P28).
 - **Risposte dell'utente alle domande della Fase 19** (2026-10-31):
   1. Il limite di 20 agenti non vale più: subagenti quando servono, compresa una review

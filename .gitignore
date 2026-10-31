@@ -1,3 +1,4 @@
 /upstream/
 /target/
 *.bak
+/dist/

@@ -62,6 +62,32 @@ lui un `target/<profilo>/zeshij`, che non è il CLI.
 
 ## Installazione
 
+### Da una release
+
+L'archivio `zeshij-<versione>-linux-x86_64.tar.gz` di una release contiene il plugin
+(`zeshij.wasm`), il CLI (`zeshij`, Linux x86_64, glibc 2.39 o più recente), la man page e i
+completamenti per bash, zsh e fish. Il file `SHA256SUMS` della release ha i checksum.
+
+```sh
+gh release download v0.1.0 -R ichelema/zeshij -p 'zeshij-*-linux-x86_64.tar.gz' -p SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+tar -xzf zeshij-0.1.0-linux-x86_64.tar.gz
+cd zeshij-0.1.0-linux-x86_64
+install -Dm644 zeshij.wasm ~/.config/zellij/plugins/zeshij.wasm
+install -Dm755 zeshij ~/.local/bin/zeshij
+install -Dm644 zeshij.1 ~/.local/share/man/man1/zeshij.1
+# completamento: le righe della tua shell
+install -Dm644 completions/_zeshij ~/.local/share/zsh/site-functions/_zeshij
+install -Dm644 completions/zeshij.bash ~/.local/share/bash-completion/completions/zeshij
+install -Dm644 completions/zeshij.fish ~/.config/fish/completions/zeshij.fish
+```
+
+Poi segui i passi 2–4 qui sotto (alias in `config.kdl`, controllo, permessi). Per zsh la
+cartella del completamento deve stare nel `fpath` prima di `compinit` (vedi
+[Installazione del CLI](#installazione-del-cli)).
+
+### Dal sorgente
+
 1. Copia il plugin nella cartella dei plugin di Zellij:
 
    ```sh
