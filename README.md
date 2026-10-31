@@ -3,7 +3,8 @@
 zeshij porta [sesh](https://github.com/joshmedeski/sesh) dentro [Zellij](https://zellij.dev).
 sesh è un session manager per tmux; zeshij è un plugin Zellij che fa lo stesso lavoro con le
 sessioni Zellij: un picker in un pannello flottante e dei comandi da riga di comando via
-`zellij pipe`.
+`zellij pipe`. L'eseguibile `zeshij` dà gli stessi comandi di sesh, con help, man page e
+completamento, dentro e fuori Zellij (vedi [CLI `zeshij`](#cli-zeshij)).
 
 Il picker mostra in una sola lista:
 
@@ -24,6 +25,7 @@ come `zeshij.toml` (vedi [zeshij.toml](#zeshijtoml)).
 - [Installazione](#installazione)
 - [Configurazione](#configurazione)
 - [Uso del picker](#uso-del-picker)
+- [CLI `zeshij`](#cli-zeshij)
 - [Comandi via pipe](#comandi-via-pipe)
 - [Differenze da sesh](#differenze-da-sesh)
 - [Limiti noti](#limiti-noti)
@@ -37,7 +39,8 @@ come `zeshij.toml` (vedi [zeshij.toml](#zeshijtoml)).
 - `sh` e `cat` (zeshij legge `zeshij.toml` e controlla le directory con comandi di shell).
 - Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `zellij` nel `PATH`
   (preview delle sessioni vive), `git` (nomi di sessione dal repository).
-- Per la build: Rust con il target `wasm32-wasip1`.
+- Per la build: Rust con il target `wasm32-wasip1` (il plugin) e il target nativo (il CLI).
+- Il CLI `zeshij` gira su Linux; macOS non è provato.
 
 ## Build
 
@@ -47,6 +50,15 @@ cargo wasm                        # alias di .cargo/config.toml: build --release
 ```
 
 Il plugin compilato è `target/wasm32-wasip1/release/zeshij.wasm` (circa 3 MB).
+
+Il CLI è il pacchetto `zeshij-cli` del workspace:
+
+```sh
+cargo build --release -p zeshij-cli   # target/release/zeshij
+```
+
+`cargo build` senza `-p` nella radice compila il plugin per la macchina locale: produce anche
+lui un `target/<profilo>/zeshij`, che non è il CLI.
 
 ## Installazione
 
@@ -258,6 +270,91 @@ Note:
 - `ctrl+x` sulla sessione corrente è rifiutato: in Zellij il kill della sessione corrente
   farebbe uscire tutti i suoi client.
 
+## CLI `zeshij`
+
+`zeshij` è un eseguibile che dà i comandi di sesh con i loro alias, l'help, la man page e il
+completamento della shell. Non contiene la logica del plugin: inoltra ogni comando al plugin
+`zeshij`, che deve essere installato con l'alias `zeshij` (vedi [Installazione](#installazione)).
+Funziona dentro Zellij, fuori da Zellij e anche quando nessuna sessione ha un client.
+
+### Installazione del CLI
+
+```sh
+cargo build --release -p zeshij-cli
+install -Dm755 target/release/zeshij ~/.local/bin/zeshij
+mkdir -p ~/.local/share/man/man1
+zeshij man > ~/.local/share/man/man1/zeshij.1
+# completamento: scegli la riga della tua shell
+zeshij completion zsh  > ~/.local/share/zsh/site-functions/_zeshij   # una cartella del tuo fpath
+zeshij completion bash > ~/.local/share/bash-completion/completions/zeshij
+zeshij completion fish > ~/.config/fish/completions/zeshij.fish
+```
+
+Se hai una funzione di shell `zeshij` (per esempio quella che chiamava `zellij pipe`), toglila:
+una funzione nasconde l'eseguibile con lo stesso nome.
+
+### Comandi
+
+| Comando | Alias | Effetto |
+| --- | --- | --- |
+| `zeshij` o `zeshij picker` | `pick`, `pk` | il picker |
+| `zeshij connect [-r] [-s] [-c <cmd>] <target>` | `cn` | connect, come la pipe `connect`; `-c` sostituisce lo startup command di una sessione nuova |
+| `zeshij last` | `L` | la sessione precedente |
+| `zeshij list [-ctTzHdbijn] [--icons-exclude <sorgenti>] [--format <fmt>]` | `l` | la lista (flag di [`list`](#flag-di-list)) |
+| `zeshij mkdir [-s] [-c <cmd>] <path>` | `md` | crea la directory, poi connect |
+| `zeshij preview <nome> [-w] [--interval <durata>]` | `p` | la preview di una voce o di una directory |
+| `zeshij root [path]` | `r` | il nome root; fuori da Zellij serve il path |
+| `zeshij completion <shell>` | | lo script di completamento (`bash`, `zsh`, `fish`, `elvish`, `powershell`) |
+| `zeshij man` | | la man page (comando nascosto) |
+
+```sh
+zeshij --help
+zeshij connect --help
+zeshij list -i | fzf --ansi --preview 'zeshij preview {}' | xargs -I{} zeshij connect {}
+zeshij connect -c 'nvim .' ~/code/progetto
+cd ~/code && zeshij mkdir nuovo         # ~/code/nuovo
+```
+
+Con il CLI il payload non va tra virgolette e in fzf `zeshij preview {}` funziona così com'è:
+il CLI costruisce il payload della pipe per te, con `--` prima del target, così un target come
+`-x` o `note -r vecchie` arriva intatto (`zeshij connect -- -x`). `-s`, `-w` e `--interval`
+sono accettati come in sesh e non cambiano nulla (vedi [Comandi via pipe](#comandi-via-pipe));
+`--interval` vuole una durata di Go, come in sesh (`500ms`, `1.5s`). Il comando di `-c` non può
+contenere virgole: Zellij divide gli argomenti della pipe sulle virgole.
+
+I comandi e i flag di sesh che zeshij non porta (`clone`, `rename`, `window`, `worktree`,
+`cache`, `connect -T`, `list -p`, `list --no-cache`, i flag di `picker`) danno un errore di
+sintassi con exit 2 (vedi [Differenze da sesh](#differenze-da-sesh)).
+
+Codici di uscita: 0 se il comando riesce; 1 se il plugin risponde con un errore (`zeshij: …` su
+stderr) o se Zellij non risponde; 2 per un errore di sintassi del comando. Un errore della CLI
+di Zellij passa con il suo codice.
+
+### Dentro e fuori Zellij
+
+- **Dentro Zellij** (variabile `ZELLIJ` presente): `zeshij` chiama `zellij pipe --plugin zeshij`
+  come faresti a mano, e il picker con `zellij action launch-or-focus-plugin`. Si sposta il
+  client del pannello da cui lanci il comando.
+- **Fuori da Zellij**: una pipe arriva al plugin solo in una sessione con un client collegato
+  (vedi [Limiti noti](#limiti-noti)). Per ogni comando `zeshij` crea una sessione ponte
+  `zeshij-bridge-<pid>-<numero>` con il tuo layout di default e vi collega un client invisibile,
+  in un terminale virtuale che nessuno mostra. Il tuo terminale non mostra mai Zellij:
+  - `list`, `preview` e `root <path>` stampano solo la risposta;
+  - `connect`, `last` e `mkdir` creano o raggiungono la sessione con il client invisibile, così
+    la sessione nasce con tutte le regole del plugin; poi il tuo terminale si collega a quella
+    sessione con `zellij attach`;
+  - il picker è interattivo: il tuo terminale entra nella sessione ponte, con il picker
+    flottante; dopo la scelta resta nella sessione scelta, con `Esc` torna alla shell.
+
+  La sessione ponte sparisce alla fine del comando, anche con `Ctrl c`, `kill` o la chiusura
+  del terminale. Se il processo muore con `kill -9`, il comando successivo la rimuove. Il
+  plugin non mette mai le sessioni ponte nella lista, nel picker, nello storico di `last` o in
+  `/cache/paths`.
+
+Al primo uso fuori da Zellij il plugin non ha ancora i permessi, e la richiesta può comparire
+solo nel picker: lancia `zeshij` e rispondi `y`. Senza permessi un comando finisce dopo 10 s con
+il messaggio ``no answer from the zeshij plugin: run `zeshij` (the picker) once to grant its permissions``.
+
 ## Comandi via pipe
 
 I comandi arrivano al plugin con `zellij pipe --plugin zeshij -- "<comando>"`. Lanciali da un
@@ -315,7 +412,9 @@ watch -c -n 0.5 'zellij pipe --plugin zeshij -- "preview <nome>"'
 ```
 
 `connect` e `mkdir` accettano `-s`/`--switch` di sesh, che non cambia nulla: la pipe sposta
-sempre il client della sessione. Un path relativo (`connect .`, `mkdir nuovo`) vale per la
+sempre il client della sessione. Come in sesh, `--` chiude i flag: `"connect -- -x"` cerca il
+target `-x`. I flag scritti dopo il target valgono ancora, ma allora gli spazi doppi del target
+diventano singoli. Un path relativo (`connect .`, `mkdir nuovo`) vale per la
 cartella da cui lanci `zellij pipe`. Al posto del comando nel payload puoi usare il nome del
 messaggio: `zellij pipe --plugin zeshij --name connect -- <target>` e
 `zellij pipe --plugin zeshij --name last`.
@@ -405,7 +504,8 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | Dimensione del picker | nel keybinding di tmux (`display-popup -w 50% -h 90%`) | `[tui] width` e `height` in `zeshij.toml` (`130` colonne o `"80%"`) |
 | `[icons]` | `tmux`, `config`, `zoxide`, `tmuxinator` | anche `zellij`, `layout` e `dead` |
 | tmuxinator | progetti di tmuxinator; `[[session]] tmuxinator` è uno startup command | layout di Zellij; `[[session]] layout` crea la sessione dal layout |
-| Errori della CLI | codice di uscita ≠ 0 | testo `zeshij: …`, codice sempre 0 |
+| Errori della CLI | codice di uscita ≠ 0 | CLI `zeshij`: `zeshij: …` su stderr, codice 1; `zellij pipe`: testo `zeshij: …`, codice sempre 0 |
+| `picker` con flag (`-c`, `-q`, `--preview`…) | opzioni del picker | non supportati: il picker usa le opzioni del plugin |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe, ognuna di al massimo 4096 byte |
 | Preview di una sessione viva | lo schermo del pannello attivo (`tmux capture-pane`) | la miniatura della tab attiva: tutti i pannelli affiancati, in scala, con le loro ultime righe |
@@ -418,15 +518,15 @@ Non portati, con il motivo:
 - `window`: in Zellij le finestre sono tab, e la CLI di Zellij le gestisce già
   (`zellij action query-tab-names`, `go-to-tab-name --create <nome>`,
   `new-tab --name <nome> --cwd <dir> -- <cmd>`).
-- `connect` da fuori Zellij senza `--switch`, cioè la sessione aperta nel terminale corrente:
-  un plugin non può farlo. Usa `zellij attach -c <nome>`.
+- `connect` da fuori Zellij con `zellij pipe`: un plugin non può aprire la sessione nel
+  terminale corrente. Usa il CLI `zeshij connect`, che lo fa (vedi [CLI `zeshij`](#cli-zeshij)).
 - Cache su disco: zeshij legge le sessioni dalla memoria di Zellij e aggiorna la lista quando
   arrivano config e zoxide.
 - `strict_mode`: zeshij ignora le chiavi di sesh che non usa; con `strict_mode` rifiuterebbe un
   `sesh.toml` valido.
 - `worktree`, browser e `rename --enrich`: dipendono da GitHub (`gh`), da macOS (`osascript`)
   o dagli hook di tmux, che Zellij non ha.
-- `clone`, tmux-pane e `list -p`, `tmux_command`, `--no-cache`: non fatti. Al posto di
+- `clone`, tmux-pane e `list -p`, `tmux_command`, `--no-cache`, `connect -T`: non fatti. Al posto di
   `clone`:
   `git clone <url> ~/code/repo && zellij pipe --plugin zeshij -- "connect ~/code/repo"`.
 
@@ -438,7 +538,8 @@ Non portati, con il motivo:
   la pipe sposta il client in un'altra sessione, il picker resta aperto nella sessione lasciata.
 - **Pipe verso una sessione senza client.** La prima `zellij -s <altra> pipe …` verso una
   sessione senza client aspetta per sempre: Zellij perde il messaggio. Dalla seconda pipe
-  zeshij risponde, con circa 0,25 s di ritardo. Negli script usa `timeout`.
+  zeshij risponde, con circa 0,25 s di ritardo. Negli script usa `timeout`, oppure il CLI
+  `zeshij` da fuori Zellij: con la sua sessione ponte la pipe ha sempre un client.
 - **Pipe simultanee e path relativi.** Le pipe che arrivano mentre l'istanza nascosta si
   avvia vanno tutte a quell'istanza, che ha la cartella della prima pipe. `mkdir`, `root`,
   `connect -r` e `preview` rifiutano allora un path relativo delle pipe successive; `connect .` lo risolverebbe nella
@@ -457,10 +558,17 @@ Non portati, con il motivo:
   il suo layout di default, senza errore.
 - **CLI di Zellij in sequenza rapida.** Ogni tanto (2 volte su 340 chiamate nelle prove) la
   CLI di Zellij risponde `There is no active session!` e non manda la pipe. La chiamata
-  successiva funziona: negli script ripeti il comando.
+  successiva funziona: negli script ripeti il comando. Il CLI `zeshij` lo ripete da solo, fino
+  a 2 volte.
 - **Primo secondo di una sessione.** Zellij scrive i dati della sessione corrente circa un
-  secondo dopo l'avvio: in quel momento `list` e `list -T` possono non mostrare la sessione
-  corrente e i tuoi layout.
+  secondo dopo l'avvio. `connect`, `preview` e `list` con i layout aspettano quei dati, al
+  massimo 2 s, perché servono i tuoi layout; gli altri comandi rispondono subito, e in quel
+  momento la lista può non avere la sessione corrente. Per il CLI fuori da Zellij la sessione
+  ponte è sempre nuova: questi comandi costano circa 1 s, gli altri circa 0,15 s.
+- **CLI fuori da Zellij.** Ogni comando apre e chiude una sessione ponte: le shell del tuo
+  `default_layout` partono e si chiudono, e un plugin che mostra le sessioni (per esempio una
+  barra delle sessioni) può vederla per un attimo. `root` senza path non funziona fuori da
+  Zellij, perché non c'è una sessione corrente.
 
 ## Sviluppo e test
 
@@ -468,6 +576,8 @@ Non portati, con il motivo:
 cargo test                       # test nativi di tutti i moduli (le API di Zellij sono stub)
 cargo clippy --all-targets
 cargo wasm                       # build del plugin
+cargo test -p zeshij-cli         # test del CLI, anche con un `zellij` finto nel PATH
+cargo clippy --workspace --all-targets
 ```
 
 Struttura: `src/app.rs` è una macchina a stati pura (input → lista di `Effect`), testata in
@@ -486,6 +596,8 @@ scripts/zt.sh keys M-s           # tasti con la sintassi di tmux send-keys
 scripts/zt.sh grant              # accetta i permessi
 scripts/zt.sh screen             # schermo attuale
 scripts/zt.sh pipe zt-a "list -tH"
+scripts/zt.sh cli list -c        # il CLI fuori da Zellij, nella sessione tmux `c`
+ZT_TARGET=c scripts/zt.sh screen # schermo del CLI; i byte grezzi sono in ~/.claude/tmp/zt/cli.raw
 scripts/zt.sh stop zt-a          # chiude le sessioni e il server tmux
 ```
 

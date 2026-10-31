@@ -123,6 +123,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 18 | F11.2 | R8 fedeltà di `list -n` a sesh (`trinity:reviewer`, workflow `zeshij-review-f11`, run `wf_771a803b-bde`; ultracode attivo) | Review della Fase 11 in sola lettura | fatto: 1 finding bassa (commento superato in `format.rs`) → corretto; nessun file scritto |
 | 19 | F13.2 | R9 pipe `preview` (`trinity:reviewer`, workflow `zeshij-review-f13`, run `wf_bff1e4c5-c7a`; ultracode attivo) | Review della Fase 13 in sola lettura | fatto: 4 finding bassa, tutti corretti (D29.7); nota sulle istanze chiuse non riprodotta (P23); nessun file scritto |
 | 20 | F19.0 | parere esterno (`gpt-bridge:deep-reasoner`, modello GPT, chiesto dall'utente) | Architettura del binario: tre contesti, opzioni A/B/C, rischi | fatto: relay come primo pannello (scartato, P27), storico e liste da proteggere (D35.6), test con `zellij` finto |
+| 21–22 | F19.8 bis | R10 binario (processi, segnali, PTY, pulizia), R11 contratto binario↔plugin e modifiche al plugin (`trinity:reviewer`, chiesti dall'utente: "fai fare una revisione del codice quando hai finito") | Review avversaria in sola lettura | fatto: 13 finding (5 media, 8 bassa), 11 corretti, 1 lasciato, 1 documentato (D36.20); nessun file scritto |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è

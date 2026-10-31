@@ -2,6 +2,8 @@
 //! sources, names, layouts and history stay in the plugin; the binary picks a route and forwards.
 
 mod bridge;
+// The payload parsers in it belong to the plugin: the binary runs them only in its round-trip test.
+#[allow(dead_code)]
 #[path = "../../src/commands.rs"]
 mod commands;
 
@@ -24,6 +26,9 @@ const NO_SESSION_RETRIES: usize = 2;
 const NOT_FOUND: &str = "not found. The following sessions are active:";
 /// Any zellij call; a plugin without permissions never answers (the prompt shows only in the picker).
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// A probe answers in milliseconds; one stuck on a server that is shutting down (P32) must not
+/// hold the polling loops for long.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 const PERMISSION_HINT: &str = "no answer from the zeshij plugin: run `zeshij` (the picker) once to grant its permissions";
 
 #[derive(Parser, Debug)]
@@ -85,7 +90,7 @@ enum Cmd {
         #[arg(short, long)]
         watch: bool,
         /// Refresh interval when watching
-        #[arg(long, value_name = "DURATION", default_value = "500ms")]
+        #[arg(long, value_name = "DURATION", default_value = "500ms", value_parser = go_duration)]
         interval: String,
         /// A name printed by `zeshij list` (also with the glyph of `-i`) or a directory
         name: String,
@@ -151,6 +156,29 @@ struct ListArgs {
     format: Option<String>,
 }
 
+/// sesh's `--interval` is a cobra `Duration`, Go's `time.ParseDuration`: `500ms`, `1.5s`, `1h2m`.
+/// The plugin ignores the value, but a space or an empty value would eat the name (one payload).
+fn go_duration(s: &str) -> Result<String, String> {
+    let bad = || Err(format!("time: invalid duration {s:?}"));
+    let mut rest = s.strip_prefix(['-', '+']).unwrap_or(s);
+    if rest == "0" {
+        return Ok(s.to_string());
+    }
+    if rest.is_empty() {
+        return bad();
+    }
+    while !rest.is_empty() {
+        let (number, after) = rest.split_at(rest.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(rest.len()));
+        let (unit, next) = after.split_at(after.find(|c: char| c.is_ascii_digit() || c == '.').unwrap_or(after.len()));
+        let digits = number.chars().any(|c| c.is_ascii_digit()) && number.matches('.').count() <= 1;
+        if !digits || !["ns", "us", "µs", "μs", "ms", "s", "m", "h"].contains(&unit) {
+            return bad();
+        }
+        rest = next;
+    }
+    Ok(s.to_string())
+}
+
 /// Zellij splits `--args` on commas (`PluginUserConfiguration::from_str`); `=` is kept.
 fn no_comma(cmd: &str) -> Result<String, String> {
     if cmd.contains(',') {
@@ -182,19 +210,22 @@ impl Pipe {
     }
 }
 
-/// The payload as the plugin parses it (`app.rs`): `<command> <args>` in one string (P19), the
-/// flags first and `--format` last, since it takes the rest of the payload in quotes.
+/// The payload as the plugin parses it (`src/commands.rs`): `<command> <args>` in one string
+/// (P19), the flags first, then `--` and the target, or `--format` last, since it takes the rest
+/// of the payload in quotes.
 fn pipe_of(cmd: Cmd) -> Pipe {
     let flag = |on: bool, f: &str| on.then(|| f.to_string());
+    // The plugin reads flags from the payload too: `--` keeps a target like `-x` or `a -r b`.
+    let end = || Some("--".to_string());
     let (words, command): (Vec<Option<String>>, _) = match cmd {
         Cmd::Connect { switch, command, root, target } => {
-            (vec![Some("connect".into()), flag(switch, "-s"), flag(root, "-r"), Some(target.join(" "))], command)
+            (vec![Some("connect".into()), flag(switch, "-s"), flag(root, "-r"), end(), Some(target.join(" "))], command)
         }
-        Cmd::Mkdir { switch, command, path } => (vec![Some("mkdir".into()), flag(switch, "-s"), Some(path)], command),
+        Cmd::Mkdir { switch, command, path } => (vec![Some("mkdir".into()), flag(switch, "-s"), end(), Some(path)], command),
         Cmd::Last => (vec![Some("last".into())], None),
         Cmd::Preview { watch, interval, name } => {
             let interval = watch.then(|| format!("--interval {interval}"));
-            (vec![Some("preview".into()), flag(watch, "-w"), interval, Some(name)], None)
+            (vec![Some("preview".into()), flag(watch, "-w"), interval, end(), Some(name)], None)
         }
         Cmd::Root { path } => (vec![Some("root".into()), path], None),
         Cmd::List(a) => {
@@ -314,15 +345,20 @@ pub fn fail(message: &str) -> ExitCode {
 /// answer), tried again on P23. `None`: no answer within [`TIMEOUT`], the process is killed.
 pub fn zellij(argv: &[String]) -> io::Result<Option<Output>> {
     for _ in 0..NO_SESSION_RETRIES {
-        match zellij_once(argv)? {
+        match zellij_once(argv, TIMEOUT)? {
             Some(out) if !out.status.success() && String::from_utf8_lossy(&out.stderr).contains(NO_SESSION) => continue,
             other => return Ok(other),
         }
     }
-    zellij_once(argv)
+    zellij_once(argv, TIMEOUT)
 }
 
-fn zellij_once(argv: &[String]) -> io::Result<Option<Output>> {
+/// One try within [`PROBE_TIMEOUT`], for the state checks that a loop repeats anyway.
+pub fn probe(argv: &[String]) -> Option<Output> {
+    zellij_once(argv, PROBE_TIMEOUT).ok().flatten()
+}
+
+fn zellij_once(argv: &[String], timeout: Duration) -> io::Result<Option<Output>> {
     let child = Command::new("zellij")
         .args(argv)
         .stdin(Stdio::null())
@@ -332,7 +368,7 @@ fn zellij_once(argv: &[String]) -> io::Result<Option<Output>> {
     let pid = Pid::from_raw(child.id() as i32);
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || tx.send(child.wait_with_output()));
-    match rx.recv_timeout(TIMEOUT) {
+    match rx.recv_timeout(timeout) {
         Ok(Ok(mut out)) => {
             if out.status.success() && String::from_utf8_lossy(&out.stderr).contains(NOT_FOUND) {
                 out.status = ExitStatus::from_raw(1 << 8);
@@ -357,14 +393,16 @@ fn exit_code(out: &Output) -> ExitCode {
     }
 }
 
-/// The plugin's answer. Its exit code is always 0 (a plugin can't set it): an answer that starts
-/// with `zeshij: ` is an error, printed on stderr with exit 1. Zellij's own errors pass as they are.
+/// The plugin's answer. Its exit code is always 0 (a plugin can't set it): an error is one line
+/// `zeshij: …` (`App::reply`), printed on stderr with exit 1; a longer answer that starts the same
+/// way is output (a preview, a `--format`). Zellij's own errors pass as they are.
 pub fn deliver(out: &Output) -> ExitCode {
     let _ = io::stderr().write_all(&out.stderr);
     if !out.status.success() {
         return exit_code(out);
     }
-    if out.stdout.starts_with(b"zeshij: ") {
+    let one_line = out.stdout.iter().position(|b| *b == b'\n').is_none_or(|i| i + 1 == out.stdout.len());
+    if out.stdout.starts_with(b"zeshij: ") && one_line {
         let _ = io::stderr().write_all(&out.stdout);
         return ExitCode::FAILURE;
     }
@@ -405,14 +443,14 @@ mod tests {
     #[test]
     fn payloads_are_what_the_plugin_parses() {
         let cases: &[(&[&str], &str)] = &[
-            (&["connect", "proj"], "connect proj"),
-            (&["cn", "proj"], "connect proj"),
-            (&["connect", "~/code/space dir"], "connect ~/code/space dir"),
-            (&["connect", "two", "words"], "connect two words"),
-            (&["connect", "-r", "."], "connect -r ."),
-            (&["connect", "--root", "-s", "x"], "connect -s -r x"),
-            (&["connect", "-rs", "x"], "connect -s -r x"),
-            (&["connect", "--switch", "x"], "connect -s x"),
+            (&["connect", "proj"], "connect -- proj"),
+            (&["cn", "proj"], "connect -- proj"),
+            (&["connect", "~/code/space dir"], "connect -- ~/code/space dir"),
+            (&["connect", "two", "words"], "connect -- two words"),
+            (&["connect", "-r", "."], "connect -r -- ."),
+            (&["connect", "--root", "-s", "x"], "connect -s -r -- x"),
+            (&["connect", "-rs", "x"], "connect -s -r -- x"),
+            (&["connect", "--switch", "x"], "connect -s -- x"),
             (&["last"], "last"),
             (&["L"], "last"),
             (&["list"], "list"),
@@ -428,13 +466,13 @@ mod tests {
             (&["list", "--format", ""], "list --format ''"),
             (&["list", "--format", "'q'"], "list --format ''q''"),
             (&["list", "--format", "{name}", "-c"], "list -c --format '{name}'"),
-            (&["mkdir", "new"], "mkdir new"),
-            (&["md", "-s", "a b"], "mkdir -s a b"),
-            (&["preview", "proj"], "preview proj"),
-            (&["p", "space dir"], "preview space dir"),
-            (&["preview", "-w", "proj"], "preview -w --interval 500ms proj"),
-            (&["preview", "--watch", "--interval", "1s", "proj"], "preview -w --interval 1s proj"),
-            (&["preview", "--interval", "1s", "proj"], "preview proj"),
+            (&["mkdir", "new"], "mkdir -- new"),
+            (&["md", "-s", "a b"], "mkdir -s -- a b"),
+            (&["preview", "proj"], "preview -- proj"),
+            (&["p", "space dir"], "preview -- space dir"),
+            (&["preview", "-w", "proj"], "preview -w --interval 500ms -- proj"),
+            (&["preview", "--watch", "--interval", "1s", "proj"], "preview -w --interval 1s -- proj"),
+            (&["preview", "--interval", "1s", "proj"], "preview -- proj"),
             (&["root"], "root"),
             (&["r", "/srv/x y"], "root /srv/x y"),
         ];
@@ -443,15 +481,60 @@ mod tests {
         }
     }
 
+    /// The plugin's own parsers (`src/commands.rs`) read back what the user typed.
+    #[test]
+    fn the_plugin_reads_back_what_was_typed() {
+        // `on_pipe`: the payload trimmed, then `<command> <arg>`.
+        let arg = |args: &[&str], cmd: &str| {
+            let p = payload(args);
+            let (c, a) = p.trim().split_once(char::is_whitespace).unwrap_or((p.trim(), ""));
+            assert_eq!(c, cmd, "{args:?}");
+            a.trim().to_string()
+        };
+        let connect: &[(&[&str], bool, &str)] = &[
+            (&["connect", "-r", "/srv/a  b"], true, "/srv/a  b"),
+            (&["connect", "-s", "x"], false, "x"),
+            (&["cn", "-rs", "two", "words"], true, "two words"),
+            (&["connect", "-sr", "a  b"], true, "a  b"),
+            (&["connect", "~/code/space dir"], false, "~/code/space dir"),
+            (&["connect", "notes -r  old"], false, "notes -r  old"),
+            (&["connect", "-r", "--", "-weird"], true, "-weird"),
+        ];
+        for (args, root, target) in connect {
+            assert_eq!(commands::without_flags(&arg(args, "connect"), "rs"), (*root, target.to_string()), "{args:?}");
+        }
+        assert_eq!(commands::without_flags(&arg(&["md", "-s", "new  dir"], "mkdir"), "s"), (false, "new  dir".into()));
+        for args in [&["preview", "-w", "--interval", "1h2.5s", "x  y"][..], &["p", "x  y"], &["preview", "--interval", "1s", "x  y"]] {
+            assert_eq!(commands::without_preview_flags(&arg(args, "preview")), Ok("x  y".to_string()), "{args:?}");
+        }
+        assert_eq!(commands::without_preview_flags(&arg(&["p", "-w", "--", "-w x"], "preview")), Ok("-w x".to_string()));
+        for format in ["{name} | {path}", "", "'q'", "\"q\"", "it's", "  lead", "{session}\t{path} "] {
+            let a = arg(&["list", "-c", "--format", format], "list");
+            assert_eq!(commands::split_format(&a), ("-c ", Some(format)), "{format:?}");
+        }
+    }
+
+    #[test]
+    fn intervals_are_go_durations() {
+        for ok in ["500ms", "1s", "1.5s", "1h2m3s", "0", "-1s", ".5s", "1.s", "2µs", "3us"] {
+            assert_eq!(go_duration(ok), Ok(ok.to_string()), "{ok}");
+        }
+        for bad in ["", "1", "1 s", "s", "abc", "1x", "1..2s", " 1s", "1s ", "."] {
+            assert!(go_duration(bad).is_err(), "{bad:?}");
+        }
+        let err = Cli::try_parse_from(["zeshij", "preview", "-w", "--interval", "1 s", "proj"]).unwrap_err().to_string();
+        assert!(err.contains("invalid duration"), "{err}");
+    }
+
     #[test]
     fn the_command_flag_becomes_a_pipe_argument() {
         let argv = |args: &[&str]| pipe(args).argv();
-        assert_eq!(argv(&["connect", "proj"]), ["pipe", "--plugin", "zeshij", "--", "connect proj"]);
-        let with = ["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect proj"];
+        assert_eq!(argv(&["connect", "proj"]), ["pipe", "--plugin", "zeshij", "--", "connect -- proj"]);
+        let with = ["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect -- proj"];
         assert_eq!(argv(&["connect", "-c", "nvim .", "proj"]), with);
         assert_eq!(argv(&["connect", "--command=nvim .", "proj"]), with);
         assert_eq!(argv(&["connect", "--command", "a=b", "proj"])[4], "command=a=b", "Zellij keeps '=' in values");
-        assert_eq!(argv(&["mkdir", "-c", "echo Y", "/t/n"])[3..], ["--args", "command=echo Y", "--", "mkdir /t/n"]);
+        assert_eq!(argv(&["mkdir", "-c", "echo Y", "/t/n"])[3..], ["--args", "command=echo Y", "--", "mkdir -- /t/n"]);
         let err = Cli::try_parse_from(["zeshij", "connect", "-c", "a,b", "x"]).unwrap_err().to_string();
         assert!(err.contains("can't contain ','"), "{err}");
     }

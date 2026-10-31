@@ -2,7 +2,7 @@
 //! a method that returns the [`Effect`]s for `main.rs` to run; nothing here calls the Zellij
 //! host, so the whole flow is tested natively.
 
-use crate::commands::BRIDGE_PREFIX;
+use crate::commands::{BRIDGE_PREFIX, split_format, without_flags, without_preview_flags};
 use crate::config::{self, Config, FrecencyConfig, Glyphs, PluginOptions, Sources};
 use crate::format;
 use crate::history;
@@ -296,26 +296,6 @@ fn preview_text(exit: Option<i32>, out: &str, err: &str, fallback: Option<String
         .join("\n"))
 }
 
-/// The boolean flags of sesh `connect` (`letters` = "rs") and `mkdir` ("s") in the payload,
-/// also combined as cobra allows (`-rs`); the other words are the target. `-s`/`--switch` is
-/// dropped: the pipe always moves the client. The bool tells whether `-r`/`--root` was there.
-fn without_flags(arg: &str, letters: &str) -> (bool, String) {
-    fn short(w: &str) -> &str {
-        match w {
-            "--switch" => "s",
-            "--root" => "r",
-            w if w.len() > 1 && w.starts_with('-') && !w.starts_with("--") => &w[1..],
-            _ => "",
-        }
-    }
-    let is_flag = |w: &&str| !short(w).is_empty() && short(w).chars().all(|c| letters.contains(c));
-    if !arg.split_whitespace().any(|w| is_flag(&w)) {
-        return (false, arg.to_string());
-    }
-    let (flags, rest): (Vec<&str>, Vec<&str>) = arg.split_whitespace().partition(is_flag);
-    (flags.iter().any(|w| short(w).contains('r')), rest.join(" "))
-}
-
 /// sesh `sourceIconExcluded` (`formatter/formatter.go:74-81`): trimmed, in any case. The names
 /// are those of `[icons]`: `zellij` or `tmux` (also the exited sessions, as `-t`), `dead`,
 /// `config`, `zoxide`, `layout` or `tmuxinator`; any other name matches nothing, as in sesh.
@@ -328,23 +308,6 @@ fn icon_excluded(excludes: &[&str], src: Source) -> bool {
         Source::Layout => &["layout", "tmuxinator"],
     };
     excludes.iter().any(|x| names.iter().any(|n| x.trim().eq_ignore_ascii_case(n)))
-}
-
-/// `list` arguments and the `--format` value. `zellij pipe` sends one payload string (P19), so
-/// `--format` (or `--format=`) takes the rest of it, without one pair of surrounding quotes. A
-/// bare `--format` at the end stays in the arguments: cobra's "flag needs an argument".
-fn split_format(args: &str) -> (&str, Option<&str>) {
-    let at = args.match_indices("--format").map(|(i, _)| i).find(|&i| i == 0 || args[..i].ends_with(char::is_whitespace));
-    let Some(i) = at else {
-        return (args, None);
-    };
-    let rest = &args[i + "--format".len()..];
-    if !(rest.starts_with(char::is_whitespace) || rest.starts_with('=')) {
-        return (args, None);
-    }
-    let value = rest.strip_prefix('=').unwrap_or(rest).trim_start();
-    let unquoted = ['"', '\''].into_iter().find_map(|q| value.strip_prefix(q)?.strip_suffix(q));
-    (&args[..i], Some(unquoted.unwrap_or(value)))
 }
 
 fn is_bridge(session: &str) -> bool {
@@ -1782,22 +1745,10 @@ impl App {
     /// nothing, as in sesh. `-w`/`--watch` and `--interval` give one frame: Zellij does not tell
     /// a plugin that `zellij pipe` exited, so a watch would never stop (D29, P22).
     fn preview_pipe(&mut self, arg: String, origin: Origin) -> Vec<Effect> {
-        let mut words = arg.split_whitespace();
-        let (mut rest, mut flagged) = (Vec::new(), false);
-        while let Some(w) = words.next() {
-            match w {
-                "-w" | "--watch" => flagged = true,
-                "--interval" => {
-                    if words.next().is_none() {
-                        return self.fail(&origin, "preview: flag needs an argument: --interval".into());
-                    }
-                    flagged = true;
-                }
-                w if ["--interval=", "--watch=", "-w="].iter().any(|f| w.starts_with(f)) => flagged = true,
-                w => rest.push(w),
-            }
-        }
-        let name = if flagged { rest.join(" ") } else { arg.clone() };
+        let name = match without_preview_flags(&arg) {
+            Ok(name) => name,
+            Err(e) => return self.fail(&origin, e),
+        };
         if name.is_empty() {
             return self.fail(&origin, "preview needs a session name or a directory".into());
         }

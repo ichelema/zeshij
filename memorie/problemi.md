@@ -394,5 +394,13 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   chiudendo (il bridge appena rimosso); prima del fix di `zt.sh`, la chiusura dell'ultima
   sessione tmux faceva uscire il server tmux mentre `new-session` si collegava (corretto con la
   sessione `keep`).
-- **Diagnosi pronta**: `f19-live.mjs` stampa a ogni FAIL la coda dei byte grezzi e l'albero dei
-  processi del pannello `c` con `wchan`.
+- **Diagnosi pronta**: `f19-live.mjs` stampa a ogni FAIL la coda dei byte grezzi, l'albero dei
+  processi del pannello `c` con `wchan` e i server `zellij --server` vivi.
+- **Ipotesi del revisore R10** (meccanismo nel sorgente di Zellij 0.45.1, non provato dal vivo):
+  dopo `KillSession` il server esce dal ciclo principale ma il thread `server_listener` accetta
+  ancora connessioni; il socket sparisce solo dopo i `join` dei thread (il thread dei plugin
+  aspetta fino a 3 s, `EXIT_TIMEOUT`). Ogni comando `zellij` (anche `attach --create`) sonda
+  tutti i socket con `ConnStatus` senza timeout: finché quel server non esce, ogni chiamata
+  aspetta. Con due binari in parallelo (C9) ognuno può bloccarsi sul bridge dell'altro.
+- **Mitigazioni** (review, D36.20): sonde da 2 s con un tentativo, attesa del fantasma 15 s,
+  picker che aspetta finché il client visibile vive. Dopo i fix: 2 giri completi 59 PASS su 59.

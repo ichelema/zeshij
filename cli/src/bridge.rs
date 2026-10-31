@@ -12,7 +12,7 @@
 //!   the bridge after the switch or the cancel (D35.5).
 
 use crate::commands::BRIDGE_PREFIX;
-use crate::{PERMISSION_HINT, Pipe, deliver, fail, zellij};
+use crate::{PERMISSION_HINT, Pipe, deliver, fail, probe, zellij};
 use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
@@ -25,12 +25,13 @@ use std::os::fd::{AsRawFd, IntoRawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitCode};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-/// The ghost (or the visible client) shows up in the bridge within this.
-const CLIENT_WAIT: Duration = Duration::from_secs(5);
+/// The ghost shows up in the bridge within this. Usually 0.1 s, but every zellij call waits while
+/// a server shuts down (P32), the one that `zellij attach --create` makes too.
+const CLIENT_WAIT: Duration = Duration::from_secs(15);
 /// After the answer, the ghost reaches the session it switched to within this.
 const SWITCH_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(50);
@@ -43,6 +44,8 @@ struct Bridge {
 
 static ACTIVE: Mutex<Option<Bridge>> = Mutex::new(None);
 static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
+/// The picker's visible client ended: its helper thread has nothing left to wait for.
+static VISIBLE_DONE: AtomicBool = AtomicBool::new(false);
 
 fn set_active(bridge: Option<Bridge>) {
     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = bridge;
@@ -60,9 +63,17 @@ fn cleanup() {
     remove(&b.name);
 }
 
+/// `delete-session` probes the session first, so it returns once the killed server is gone;
+/// `--force` kills it again if the probe got there before the kill (`assert_dead_session`).
 fn remove(name: &str) {
-    for verb in ["kill-session", "delete-session"] {
-        let _ = zellij(&args(&[verb, name]));
+    let _ = zellij(&args(&["kill-session", name]));
+    let _ = zellij(&args(&["delete-session", "--force", name]));
+}
+
+/// The ghost is about to be reaped: its pid may belong to another process afterwards.
+fn forget_ghost() {
+    if let Some(b) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        b.ghost = None;
     }
 }
 
@@ -121,7 +132,7 @@ fn orphans(sessions: &str, alive: impl Fn(i32) -> bool) -> Vec<&str> {
 }
 
 fn sweep() {
-    let Ok(Some(out)) = zellij(&args(&["list-sessions", "--short", "--no-formatting"])) else {
+    let Some(out) = probe(&args(&["list-sessions", "--short", "--no-formatting"])) else {
         return;
     };
     let alive = |pid: i32| kill(Pid::from_raw(pid), None) != Err(Errno::ESRCH);
@@ -135,9 +146,9 @@ fn count_clients(list_clients: &str) -> usize {
     list_clients.lines().skip(1).filter(|l| !l.trim().is_empty()).count()
 }
 
-/// Clients of `session`; `None` when it is not a live session.
+/// Clients of `session`; `None` when it is not a live session, or when the probe failed.
 fn clients(session: &str) -> Option<usize> {
-    let out = zellij(&args(&["--session", session, "action", "list-clients"])).ok()??;
+    let out = probe(&args(&["--session", session, "action", "list-clients"]))?;
     out.status.success().then(|| count_clients(&String::from_utf8_lossy(&out.stdout)))
 }
 
@@ -225,16 +236,12 @@ fn spawn_ghost(name: &str) -> io::Result<Child> {
     Ok(child)
 }
 
-/// SIGTERM first: the zellij client then tells its server that it leaves.
+/// SIGKILL, never SIGTERM: on SIGTERM a zellij client sends its server the user's
+/// `on_force_close`, and `"quit"` would end the session the ghost just created
+/// (`zellij-client/src/lib.rs:1311`). A closed socket is a plain detach (`route.rs:2941`).
 fn stop_ghost(ghost: &mut Child) {
-    if let Some(b) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        b.ghost = None; // reaped below: its pid may belong to another process afterwards
-    }
-    let group = Pid::from_raw(-(ghost.id() as i32));
-    let _ = kill(group, Signal::SIGTERM);
-    if !wait_until(Duration::from_secs(1), || matches!(ghost.try_wait(), Ok(Some(_)))) {
-        let _ = kill(group, Signal::SIGKILL);
-    }
+    forget_ghost();
+    let _ = kill(Pid::from_raw(-(ghost.id() as i32)), Signal::SIGKILL);
     let _ = ghost.wait();
 }
 
@@ -250,6 +257,7 @@ pub fn run(pipe: &Pipe) -> ExitCode {
     set_active(Some(Bridge { name: name.clone(), ghost: Some(Pid::from_raw(ghost.id() as i32)) }));
     let started = wait_until(CLIENT_WAIT, || clients(&name).unwrap_or(0) > 0 || matches!(ghost.try_wait(), Ok(Some(_))));
     if let Ok(Some(status)) = ghost.try_wait() {
+        forget_ghost();
         cleanup();
         return fail(&format!("zellij attach --create {name} ended ({status})"));
     }
@@ -300,26 +308,35 @@ fn has_plugin_pane(list_panes_json: &str, id: u64) -> bool {
     panes.iter().any(|p| p["is_plugin"] == true && p["id"] == id)
 }
 
-fn picker_open(bridge: &str, id: u64) -> bool {
-    match zellij(&args(&["--session", bridge, "action", "list-panes", "-j"])) {
-        Ok(Some(out)) if out.status.success() => has_plugin_pane(&String::from_utf8_lossy(&out.stdout), id),
-        _ => false,
-    }
+/// Whether the picker pane is still there; `None` when the probe failed.
+fn picker_open(bridge: &str, id: u64) -> Option<bool> {
+    let out = probe(&args(&["--session", bridge, "action", "list-panes", "-j"])).filter(|o| o.status.success())?;
+    Some(has_plugin_pane(&String::from_utf8_lossy(&out.stdout), id))
 }
 
 /// The picker in the bridge; the bridge goes once the client switched (no client left) or the
-/// picker closed without a switch (then the visible client exits with the bridge).
+/// picker closed without a switch (then the visible client exits with the bridge). A failed
+/// probe proves nothing: only answers count, so a slow Zellij doesn't end the picker.
 fn open_picker(bridge: &str) {
-    let left = || clients(bridge).unwrap_or(0) == 0;
-    if wait_until(CLIENT_WAIT, || !left()) {
-        let launch = ["--session", bridge, "action", "launch-or-focus-plugin", "zeshij", "--floating", "--move-to-focused-tab"];
-        let id = zellij(&args(&launch)).ok().flatten().and_then(|o| plugin_id(&String::from_utf8_lossy(&o.stdout)));
-        if let Some(id) = id {
-            while !left() && picker_open(bridge, id) {
-                thread::sleep(POLL * 4);
+    let ended = || VISIBLE_DONE.load(Ordering::Relaxed);
+    let left = || clients(bridge) == Some(0);
+    // As long as the visible client runs, it may still be on its way (P32).
+    while clients(bridge).unwrap_or(0) == 0 {
+        if ended() {
+            return;
+        }
+        thread::sleep(POLL);
+    }
+    let launch = ["--session", bridge, "action", "launch-or-focus-plugin", "zeshij", "--floating", "--move-to-focused-tab"];
+    let id = zellij(&args(&launch)).ok().flatten().and_then(|o| plugin_id(&String::from_utf8_lossy(&o.stdout)));
+    if let Some(id) = id {
+        while !ended() && !left() {
+            if picker_open(bridge, id) == Some(false) {
+                // The plugin closes itself right after the switch: give the client a moment to leave.
+                wait_until(Duration::from_millis(500), left);
+                break;
             }
-            // The plugin closes itself right after the switch: give the client a moment to leave.
-            wait_until(Duration::from_millis(500), left);
+            thread::sleep(POLL * 4);
         }
     }
     cleanup();
@@ -336,6 +353,7 @@ pub fn picker() -> ExitCode {
     // Ends when the user leaves the session the client is in: the bridge or, after a switch,
     // the chosen one.
     let status = Command::new("zellij").args(["attach", "--create", &name]).status();
+    VISIBLE_DONE.store(true, Ordering::Relaxed);
     cleanup();
     match status {
         Ok(s) if s.success() => ExitCode::SUCCESS,

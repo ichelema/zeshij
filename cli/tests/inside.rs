@@ -61,7 +61,7 @@ fn text(bytes: &[u8]) -> &str {
 fn a_command_is_one_pipe_and_its_answer_goes_to_stdout() {
     let fake = Fake::new("answer");
     let out = fake.run(true, &["connect", "~/code/space dir"], &[("FAKE_STDOUT", "creating session space_dir\n")]);
-    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--", "connect ~/code/space dir"]]);
+    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--", "connect -- ~/code/space dir"]]);
     assert_eq!((out.status.code(), text(&out.stdout), text(&out.stderr)), (Some(0), "creating session space_dir\n", ""));
 }
 
@@ -69,7 +69,7 @@ fn a_command_is_one_pipe_and_its_answer_goes_to_stdout() {
 fn the_command_flag_is_a_pipe_argument() {
     let fake = Fake::new("command");
     let out = fake.run(true, &["cn", "-c", "nvim .", "proj"], &[]);
-    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect proj"]]);
+    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect -- proj"]]);
     assert_eq!(out.status.code(), Some(0));
     let out = fake.run(true, &["connect", "-c", "a,b", "proj"], &[]);
     assert_eq!(out.status.code(), Some(2), "clap's usage error");
@@ -83,6 +83,14 @@ fn a_plugin_error_goes_to_stderr_with_exit_1() {
     let out = fake.run(true, &["connect", "nope"], &[("FAKE_STDOUT", "zeshij: no connection found for 'nope'\n")]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!((text(&out.stdout), text(&out.stderr)), ("", "zeshij: no connection found for 'nope'\n"));
+}
+
+#[test]
+fn a_longer_answer_that_starts_like_an_error_is_output() {
+    let fake = Fake::new("not-an-error");
+    let answer = "zeshij: one\nzeshij: two\n";
+    let out = fake.run(true, &["list", "--format", "zeshij: {name}"], &[("FAKE_STDOUT", answer)]);
+    assert_eq!((out.status.code(), text(&out.stdout), text(&out.stderr)), (Some(0), answer, ""));
 }
 
 #[test]

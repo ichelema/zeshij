@@ -744,8 +744,9 @@ alternative scartate, conseguenze.
      quindi il modello arriva identico anche quando contiene apici.
   3. `-c`/`--command` → `--args command=<cmd>`; una virgola è un errore di `clap` (exit 2),
      perché Zellij divide `--args` sulle virgole (`PluginUserConfiguration::from_str`); `=` resta.
-  4. Una risposta che inizia con `zeshij: ` è un errore: va tutta su stderr, exit 1. Il controllo
-     è sulla risposta intera, non per riga: il plugin risponde con un testo solo.
+  4. Una risposta di **una riga** che inizia con `zeshij: ` è un errore: va su stderr, exit 1
+     (gli errori del plugin sono una riga, `App::reply`). Una risposta più lunga che inizia allo
+     stesso modo è output (una preview, un `--format 'zeshij: …'`): review R10.6.
   5. Ogni chiamata a `zellij`: stdin da `/dev/null` (P6), timeout di 10 s anche dentro Zellij
      (un plugin senza permessi non risponde mai: il messaggio suggerisce `zeshij`, il picker),
      fino a 2 ripetizioni su `There is no active session!` (P23).
@@ -767,8 +768,11 @@ alternative scartate, conseguenze.
       essere già arrivato: l'attesa sarebbe finita in timeout. Una sessione nuova è viva solo
       dopo l'arrivo del fantasma; con una sessione già aperta da un altro client (C14) il
       fantasma può essere ancora in viaggio, senza danni.
-  12. Stop del fantasma dopo l'arrivo: SIGTERM al suo gruppo (il client di Zellij si stacca in
-      modo pulito), SIGKILL dopo 1 s. Il PID esce dallo stato condiviso prima della raccolta,
+  12. Stop del fantasma dopo l'arrivo: SIGKILL al suo gruppo, mai SIGTERM (review R10.1): su
+      SIGTERM un client di Zellij manda al server `on_force_close` dell'utente
+      (`zellij-client/src/lib.rs:1311`), e `"quit"` chiuderebbe la sessione appena creata; un
+      socket chiuso è uno stacco (`route.rs:2941`). Provato dal vivo con `on_force_close "quit"`.
+      Il PID esce dallo stato condiviso prima della raccolta (anche nel ramo "fantasma uscito"),
       così un segnale tardivo non colpisce un processo nuovo con lo stesso PID.
   13. Il bridge sparisce prima di stampare la risposta: uno stdout chiuso (SIGPIPE) non lascia
       bridge. Fuori da Zellij `connect` stampa la risposta del plugin (`creating session X`)
@@ -797,3 +801,22 @@ alternative scartate, conseguenze.
   19. `zellij()` tratta come errore (exit 1, stdout vuoto) la risposta di Zellij per una sessione
       non viva quando altre sono vive (P31). Il PTY del fantasma è `FD_CLOEXEC` (P30). Se il
       fantasma non parte, il messaggio distingue "uscito (stato)" da "nessun client dopo 5 s".
+  20. Review avversaria (R10 binario, R11 contratto e plugin, 2026-10-31): nessun finding alto.
+      | Finding | Gravità | Esito |
+      | --- | --- | --- |
+      | R11.1 `zt.sh cli` con cwd mancante gira nella HOME reale (tmux ripiega su `$HOME`) | media | corretto: errore se la cartella manca |
+      | R10.1 SIGTERM al fantasma esegue `on_force_close` | media | corretto: SIGKILL (D36.12) |
+      | R10.2 una sonda fallita chiudeva il picker | media | corretto: contano solo le risposte (`clients == Some(0)`, `picker_open` → `Option`) |
+      | R10.3 il picker si arrendeva dopo 5 s | media | corretto: attesa finché il client visibile vive; fantasma: 15 s |
+      | R10.4 gara `kill-session`/`delete-session` | bassa | corretto: `delete-session --force` (sonda comunque l'uscita del server) |
+      | R10.5 PID riusabile nel ramo "fantasma uscito" | bassa | corretto: `forget_ghost` |
+      | R10.6 risposta che inizia con `zeshij: ` = errore | bassa | corretto: errore solo su una riga (D36.4) |
+      | R10.7, R11.3 flag nel target, spazi doppi | bassa | corretto: il binario manda `--` prima del target; il plugin capisce `--` e toglie i flag in testa senza toccare il resto |
+      | R10.8 sonde con 3 tentativi da 10 s | bassa | corretto: `probe()`, un tentativo da 2 s |
+      | R11.2 `--interval` non validato | bassa | corretto: durata di Go come cobra |
+      | R11.4 test del payload senza andata e ritorno | bassa | corretto: parser del plugin in `src/commands.rs`, test `the_plugin_reads_back_what_was_typed` |
+      | R11.5 test di parità quasi vacuo | bassa | lasciato: serve solo alla parità dei nomi |
+      | R11.6 flag di sesh rifiutati da clap | bassa | documentato nel README |
+      | R11 sospetto: `disable_session_metadata` → ogni richiesta con i layout aspetta 2 s | — | non corretto: con i metadati spenti il plugin non vede già le sessioni (`get_session_list` legge da disco) |
+      | R11 sospetto: pipe parallele dentro Zellij → `zeshij: closed` | — | comportamento D15 di prima, non cambiato |
+      | R10 da verificare: nomi di sessione che iniziano con `-` (`zellij attach -x`) | — | non corretto: raro (cartella che inizia con `-`) |

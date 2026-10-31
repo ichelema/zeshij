@@ -90,3 +90,4 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F19.6 | Plugin: i bridge fuori da storico, `paths`, `list`, picker | FATTO | 3 test falliti prima del fix; 271 test, clippy pulito (nativo e wasm), 4 mutazioni prese, `cargo wasm` senza warning (3 214 308 byte) | D36.16, P28 |
 | F19.7 | `scripts/zt.sh cli` | FATTO | sessione tmux `c`, `pipe-pane` in `$ZT/cli.raw`, `ZT-CLI-RC=`, `ZT_TARGET`, `ZT_CWD`; ambiente isolato controllato con `ZT_CLI=sh` | D36.17 |
 | F19.8 | Prove dal vivo C1–C15 | FATTO | `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs`: 59 PASS su 59 in 2 giri completi; trovati e corretti C7 (D36.18), P30, P31; aperto P32 (blocco intermittente) | test.md, P30–P32 |
+| F19.8 bis | Review avversaria (R10, R11) e fix | FATTO | 13 finding, 11 corretti con test e prove dal vivo | D36.20 |

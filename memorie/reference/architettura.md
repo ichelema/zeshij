@@ -18,6 +18,8 @@ motivazione sono in `memorie/decisioni.md` (D7–D14).
 10. [Permessi ed eventi](#10-permessi-ed-eventi)
 11. [Strategia di test](#11-strategia-di-test)
 12. [Deviazioni volute da sesh](#12-deviazioni-volute-da-sesh)
+13. [Esito della critica](#13-esito-della-critica)
+14. [Eseguibile `zeshij`](#14-eseguibile-zeshij)
 
 ---
 
@@ -550,3 +552,63 @@ media sono stati controllati nel sorgente Zellij dall'orchestratore prima di ado
 | F15 `rename_plugin_pane` | bassa | adottato dopo `Granted` (§5) |
 | F16 scrittura concorrente di `/cache` | bassa | già fatto: file temporaneo + `rename` |
 | Alternativa: niente `SessionUpdate` | — | adottata (§10) |
+
+## 14. Eseguibile `zeshij`
+
+Fase 19 (D35, D36). Un binario nativo, client sottile del plugin: config, sorgenti, nomi,
+layout e storico restano nel plugin.
+
+### Struttura
+
+| File | Contenuto |
+| --- | --- |
+| `Cargo.toml` | workspace: radice = plugin (`default-members`, quindi `cargo test` e `cargo wasm` restano del plugin), membro `cli/` |
+| `src/commands.rs` | condiviso con `#[path]`, senza dipendenze: `COMMANDS` (solo test di parità), `BRIDGE_PREFIX`, i parser del payload del plugin (`without_flags`, `split_format`, `without_preview_flags`), che il CLI usa nel test di andata e ritorno |
+| `cli/src/main.rs` | albero `clap` (alias di sesh, help in inglese), `completion`, `man` (pagina unica), `pipe_of` (payload con `--` prima del target), `zellij()` (stdin nullo, timeout 10 s, 2 ripetizioni su P23, "not found" = errore, P31), `probe()` (un tentativo, 2 s), `deliver()` (errore = una riga `zeshij: …`), strada "dentro Zellij" |
+| `cli/src/bridge.rs` | strada "fuori": bridge, client fantasma nel PTY, segnali, sweep, picker |
+| `cli/tests/inside.rs` | test d'integrazione con un `zellij` finto nel `PATH` |
+
+### Strade
+
+```
+zeshij <comando>
+├─ help · man · completion ──────► locale, nessuna chiamata a zellij
+├─ $ZELLIJ ─► zellij pipe --plugin zeshij [--args command=<c>] -- "<payload>"   (picker: launch-or-focus-plugin)
+└─ fuori ─► sweep dei bridge orfani ─► bridge zeshij-bridge-<pid>-<nonce> (layout di default, P27)
+     ├─ comandi: fantasma = zellij attach --create <bridge> sullo slave di un PTY (setsid, TIOCSCTTY,
+     │           FD_CLOEXEC, master letto da un thread) ─► client nel bridge ─► pipe --session <bridge>
+     │    ├─ list · preview · root <path>: rimozione del bridge, poi la risposta su stdout
+     │    └─ connect · last · mkdir: destinazione dalla risposta ─► arrivo (bridge senza client,
+     │         destinazione viva con un client) ─► SIGKILL al fantasma ─► rimozione del bridge
+     │         ─► risposta su stdout ─► exec zellij attach <destinazione>
+     └─ picker: client visibile nel bridge + thread: launch-or-focus-plugin, poi attesa dello switch
+          (nessun client) o della chiusura del pannello (list-panes -j) ─► rimozione del bridge
+```
+
+### Pulizia
+
+- Un solo stato condiviso (`ACTIVE`: nome del bridge, PID del fantasma) e una sola `cleanup()`
+  che lo prende: chi arriva primo (thread principale, thread del picker, segnale) rimuove il
+  bridge (`kill-session`, poi `delete-session --force`, che aspetta l'uscita del server).
+- Il fantasma riceve solo SIGKILL: su SIGTERM un client di Zellij esegue `on_force_close`
+  dell'utente, e `"quit"` chiuderebbe la sessione appena creata.
+- Le sonde (`list-clients`, `list-panes`, `list-sessions`) hanno un tentativo e 2 s: una sonda
+  fallita non conta come risposta (il picker resta aperto, l'attesa continua).
+- SIGINT, SIGTERM, SIGHUP: handler con self-pipe `O_CLOEXEC` e un thread che pulisce ed esce con
+  `128 + segnale`. Niente maschera bloccata (P29).
+- `kill -9` del binario: il master del PTY si chiude, il fantasma riceve SIGHUP ed esce (P30); il
+  bridge resta senza client e il comando successivo lo rimuove (sweep: PID morto).
+
+### Plugin
+
+- `on_sessions` legge la sessione corrente, poi toglie i bridge da `live` e `dead`; storico e
+  `/cache/paths` non li registrano (P28).
+- In una sessione nuova `connect`, `preview` e `list` con i layout aspettano al massimo 2 s che
+  `get_session_list` abbia la sessione corrente (P18, D36.18).
+
+### Test
+
+- `cargo test -p zeshij-cli`: payload a tabella, parità dei comandi, man page, nomi, sweep,
+  `list-clients`, destinazione, arrivo, `list-panes -j` reale, PTY; `zellij` finto per la strada
+  "dentro", le ripetizioni, gli errori e i comandi locali.
+- Dal vivo: `scripts/zt.sh cli` e `f19-live.mjs` (C1–C15, test.md).

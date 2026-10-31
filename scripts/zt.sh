@@ -142,17 +142,20 @@ start | attach)
 cli)
   mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR" "$_ZO_DATA_DIR"
   write_config
+  cwd="${ZT_CWD:-$ZT/work}"
+  # tmux starts a missing directory's pane in $HOME: mkdir and connect . would act there.
+  [ -d "$cwd" ] || { echo "zt.sh cli: no directory $cwd (run: scripts/zt.sh fixtures)" >&2; exit 1; }
   [ -n "${ZT_CLI:-}" ] || cargo build -q -p zeshij-cli --manifest-path "$ROOT/Cargo.toml"
   # Killing the server's last session makes tmux exit while the next new-session connects.
   "${TM[@]}" has-session -t keep 2>/dev/null || "${TM[@]}" new-session -d -s keep sleep 100000
   "${TM[@]}" kill-session -t c 2>/dev/null || true
   : >"$ZT/cli.raw"
   # An idle pane first, so pipe-pane records the binary's very first byte.
-  "${TM[@]}" new-session -d -s c -x "${ZT_COLS:-160}" -y "${ZT_ROWS:-45}" -c "${ZT_CWD:-$ZT/work}" \
+  "${TM[@]}" new-session -d -s c -x "${ZT_COLS:-160}" -y "${ZT_ROWS:-45}" -c "$cwd" \
     "${ISOLATED[@]}" sleep 100000
   "${TM[@]}" pipe-pane -o -t c "cat >>'$ZT/cli.raw'"
   # Outside Zellij: whatever started the tmux server, no ZELLIJ* variable reaches the binary.
-  "${TM[@]}" respawn-pane -k -t c -c "${ZT_CWD:-$ZT/work}" env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID \
+  "${TM[@]}" respawn-pane -k -t c -c "$cwd" env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID \
     sh -c '"$0" "$@"; echo "ZT-CLI-RC=$?"; exec sleep 100000' "${ZT_CLI:-$ROOT/target/debug/zeshij}" "$@"
   ;;
 screen) "${TM[@]}" capture-pane -p -t "$T" ;;
