@@ -2601,6 +2601,25 @@ mod tests {
         assert!(!waits(&fx), "listed: no wait");
     }
 
+    /// The payloads of the binary (`pipe_of` in `cli/src/main.rs`) through `on_pipe` and `drain`:
+    /// the target reaches the probe or `mkdir` as typed.
+    #[test]
+    fn the_binary_payloads_reach_their_target() {
+        let cases = [
+            ("connect -- /srv/a  b", "probe", "/srv/a  b"),
+            ("connect -s -r -- /srv/-r  x", "probe", "/srv/-r  x"),
+            ("mkdir -s -- /srv/new  dir", "mkdir", "/srv/new  dir"),
+            ("preview -w --interval 1s -- /srv/x  y", "probe", "/srv/x  y"),
+        ];
+        for (payload, op, path) in cases {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true)]);
+            let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args());
+            let argv = run_of(&fx, op).unwrap_or_else(|| panic!("{payload}: {fx:?}")).0;
+            assert_eq!(argv.last().map(String::as_str), Some(path), "{payload}");
+        }
+    }
+
     /// The binary forwards `crate::commands::COMMANDS` (its own test checks its subcommands).
     #[test]
     fn every_shared_command_has_a_handler() {

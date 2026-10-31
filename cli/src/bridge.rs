@@ -12,7 +12,7 @@
 //!   the bridge after the switch or the cancel (D35.5).
 
 use crate::commands::BRIDGE_PREFIX;
-use crate::{PERMISSION_HINT, Pipe, deliver, fail, probe, zellij};
+use crate::{PERMISSION_HINT, Pipe, deliver, fail, fail_zellij, probe, zellij, zellij_shielded};
 use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
@@ -46,14 +46,19 @@ static ACTIVE: Mutex<Option<Bridge>> = Mutex::new(None);
 static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
 /// The picker's visible client ended: its helper thread has nothing left to wait for.
 static VISIBLE_DONE: AtomicBool = AtomicBool::new(false);
+/// The picker thread got no `plugin_N` from `launch-or-focus-plugin`.
+static PICKER_FAILED: AtomicBool = AtomicBool::new(false);
 
 fn set_active(bridge: Option<Bridge>) {
     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = bridge;
 }
 
 /// Removes the bridge once, whoever comes first: the main thread, the picker thread or a signal.
+/// The lock stays taken until the bridge is gone, so a second caller waits for the removal
+/// instead of ending the process halfway (review R13.1).
 fn cleanup() {
-    let Some(b) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+    let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(b) = active.take() else {
         return;
     };
     if let Some(ghost) = b.ghost {
@@ -66,8 +71,8 @@ fn cleanup() {
 /// `delete-session` probes the session first, so it returns once the killed server is gone;
 /// `--force` kills it again if the probe got there before the kill (`assert_dead_session`).
 fn remove(name: &str) {
-    let _ = zellij(&args(&["kill-session", name]));
-    let _ = zellij(&args(&["delete-session", "--force", name]));
+    let _ = zellij_shielded(&args(&["kill-session", name]));
+    let _ = zellij_shielded(&args(&["delete-session", "--force", name]));
 }
 
 /// The ghost is about to be reaped: its pid may belong to another process afterwards.
@@ -252,14 +257,14 @@ pub fn run(pipe: &Pipe) -> ExitCode {
     let name = new_bridge_name();
     let mut ghost = match spawn_ghost(&name) {
         Ok(g) => g,
-        Err(e) => return fail(&format!("zellij: {e}")),
+        Err(e) => return fail_zellij(&e),
     };
     set_active(Some(Bridge { name: name.clone(), ghost: Some(Pid::from_raw(ghost.id() as i32)) }));
     let started = wait_until(CLIENT_WAIT, || clients(&name).unwrap_or(0) > 0 || matches!(ghost.try_wait(), Ok(Some(_))));
     if let Ok(Some(status)) = ghost.try_wait() {
         forget_ghost();
         cleanup();
-        return fail(&format!("zellij attach --create {name} ended ({status})"));
+        return fail(&format!("zellij attach --create {name} ended ({status}): check the Zellij config with `zellij setup --check`"));
     }
     if !started {
         cleanup();
@@ -275,7 +280,7 @@ pub fn run(pipe: &Pipe) -> ExitCode {
         }
         Err(e) => {
             cleanup();
-            return fail(&format!("zellij: {e}"));
+            return fail_zellij(&e);
         }
     };
     let answer = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -286,7 +291,7 @@ pub fn run(pipe: &Pipe) -> ExitCode {
     };
     if !wait_until(SWITCH_WAIT, || arrived(clients(&name), clients(target))) {
         cleanup();
-        return fail(&format!("the session {target} didn't start"));
+        return fail(&format!("no client reached the session {target} within {} s (try: zellij attach {target})", SWITCH_WAIT.as_secs()));
     }
     stop_ghost(&mut ghost);
     cleanup();
@@ -329,6 +334,7 @@ fn open_picker(bridge: &str) {
     }
     let launch = ["--session", bridge, "action", "launch-or-focus-plugin", "zeshij", "--floating", "--move-to-focused-tab"];
     let id = zellij(&args(&launch)).ok().flatten().and_then(|o| plugin_id(&String::from_utf8_lossy(&o.stdout)));
+    PICKER_FAILED.store(id.is_none(), Ordering::Relaxed);
     if let Some(id) = id {
         while !ended() && !left() {
             if picker_open(bridge, id) == Some(false) {
@@ -356,9 +362,13 @@ pub fn picker() -> ExitCode {
     VISIBLE_DONE.store(true, Ordering::Relaxed);
     cleanup();
     match status {
+        Err(e) => fail_zellij(&e),
+        // Zellij logs a missing plugin and answers nothing (review R13.2).
+        Ok(_) if PICKER_FAILED.load(Ordering::Relaxed) => {
+            fail("the zeshij plugin didn't open in the bridge session: is the `zeshij` alias in the Zellij config?")
+        }
         Ok(s) if s.success() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::FAILURE,
-        Err(e) => fail(&format!("zellij: {e}")),
     }
 }
 

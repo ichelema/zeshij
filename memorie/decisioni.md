@@ -746,7 +746,9 @@ alternative scartate, conseguenze.
      perché Zellij divide `--args` sulle virgole (`PluginUserConfiguration::from_str`); `=` resta.
   4. Una risposta di **una riga** che inizia con `zeshij: ` è un errore: va su stderr, exit 1
      (gli errori del plugin sono una riga, `App::reply`). Una risposta più lunga che inizia allo
-     stesso modo è output (una preview, un `--format 'zeshij: …'`): review R10.6.
+     stesso modo è output (una preview, un `--format 'zeshij: …'`): review R10.6. Limite
+     accettato (R12.1, R14.10): una risposta legittima di una riga che inizia con `zeshij: ` è
+     indistinguibile da un errore; README, codici di uscita.
   5. Ogni chiamata a `zellij`: stdin da `/dev/null` (P6), timeout di 10 s anche dentro Zellij
      (un plugin senza permessi non risponde mai: il messaggio suggerisce `zeshij`, il picker),
      fino a 2 ripetizioni su `There is no active session!` (P23).
@@ -800,7 +802,8 @@ alternative scartate, conseguenze.
       per tutte le richieste: ogni comando fuori da Zellij costerebbe circa 1 s.
   19. `zellij()` tratta come errore (exit 1, stdout vuoto) la risposta di Zellij per una sessione
       non viva quando altre sono vive (P31). Il PTY del fantasma è `FD_CLOEXEC` (P30). Se il
-      fantasma non parte, il messaggio distingue "uscito (stato)" da "nessun client dopo 5 s".
+      fantasma non parte, il messaggio distingue "uscito (stato)" da "nessun client dopo 15 s" (5 s prima della review,
+      R10.3).
   20. Review avversaria (R10 binario, R11 contratto e plugin, 2026-10-31): nessun finding alto.
       | Finding | Gravità | Esito |
       | --- | --- | --- |
@@ -820,3 +823,25 @@ alternative scartate, conseguenze.
       | R11 sospetto: `disable_session_metadata` → ogni richiesta con i layout aspetta 2 s | — | non corretto: con i metadati spenti il plugin non vede già le sessioni (`get_session_list` legge da disco) |
       | R11 sospetto: pipe parallele dentro Zellij → `zeshij: closed` | — | comportamento D15 di prima, non cambiato |
       | R10 da verificare: nomi di sessione che iniziano con `-` (`zellij attach -x`) | — | non corretto: raro (cartella che inizia con `-`) |
+  21. Secondo giro di review (R12 fix del primo giro, R13 ciclo di vita di `bridge.rs`, R14
+      documentazione e fedeltà a sesh, 2026-10-31): 1 finding medio, 17 bassi, nessuno alto.
+      | Finding | Gravità | Esito |
+      | --- | --- | --- |
+      | R13.1 `cleanup()` lascia il mutex prima di `remove()`; Ctrl-C uccide anche `zellij kill-session` | media | corretto: rimozione sotto il lock, `zellij_shielded()` (gruppo di processi proprio, solo per `remove`). Dal vivo con Ctrl-C a 80–160 ms: binario di `8a529c8` 1 bridge rimasto su 18, binario nuovo 0 su 45 |
+      | R13.2 picker senza plugin: bridge rimosso, exit 0 e nessun messaggio | bassa | dal vivo Zellij mostra un pannello `Failed to resolve plugin alias` (nessun bridge perso); messaggio ed exit 1 solo se `launch-or-focus-plugin` non risponde; README |
+      | R13.3 segnale nei primi 50 ms: bridge fino allo sweep | bassa | lasciato: lo sweep del comando dopo lo rimuove |
+      | R12.1, R14.10 risposta di una riga che inizia con `zeshij: ` | bassa | documentato (D36.4, README) |
+      | R12.2 `--` dopo il target in un payload a mano | bassa | corretto: nel ramo di ripiego `--` chiude i flag e sparisce, come in cobra |
+      | R12.3 nessun test del plugin con il payload del binario | bassa | corretto: `the_binary_payloads_reach_their_target` |
+      | R12.4 l'ultimo poll dei layout usa i dati del precedente (1,8 s invece di 2) | bassa | lasciato: aspettare il refresh dopo l'ultimo poll si blocca se `get_session_list` fallisce |
+      | R12.5 spazi iniziali e finali del target persi (`trim` di `on_pipe`) | bassa | lasciato: invariato da prima |
+      | R14.1 `zellij` assente: messaggio non chiaro | bassa | corretto: `zellij not found in PATH` (test), README Requisiti |
+      | R14.2 l'help lungo diceva che il bridge non si vede mai | bassa | corretto: tranne il picker e la sessione di arrivo |
+      | R14.3 D36.19 con 5 s | bassa | corretto |
+      | R14.4 `man` nascosto ma nel completamento | bassa | documentato (README) |
+      | R14.5 man page senza default e valori possibili | bassa | corretto, con test |
+      | R14.6 help di `list -n` incompleto | bassa | corretto |
+      | R14.7 installazione del completamento senza `mkdir -p` e `fpath` | bassa | corretto (README) |
+      | R14.8 messaggi del bridge poco utili | bassa | corretto: `try: zellij attach X`, `zellij setup --check` |
+      | R14.9 `-C/--config` non elencato | bassa | corretto (README) |
+      | R14 da verificare: `PERMISSION_HINT` per ogni silenzio | — | testo cambiato: "within 10 s: on first use, …" |

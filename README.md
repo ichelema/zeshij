@@ -40,7 +40,7 @@ come `zeshij.toml` (vedi [zeshij.toml](#zeshijtoml)).
 - Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `zellij` nel `PATH`
   (preview delle sessioni vive), `git` (nomi di sessione dal repository).
 - Per la build: Rust con il target `wasm32-wasip1` (il plugin) e il target nativo (il CLI).
-- Il CLI `zeshij` gira su Linux; macOS non è provato.
+- Il CLI `zeshij` gira su Linux (macOS non è provato) e vuole `zellij` nel `PATH`.
 
 ## Build
 
@@ -284,11 +284,17 @@ cargo build --release -p zeshij-cli
 install -Dm755 target/release/zeshij ~/.local/bin/zeshij
 mkdir -p ~/.local/share/man/man1
 zeshij man > ~/.local/share/man/man1/zeshij.1
-# completamento: scegli la riga della tua shell
-zeshij completion zsh  > ~/.local/share/zsh/site-functions/_zeshij   # una cartella del tuo fpath
+# completamento: scegli le righe della tua shell
+mkdir -p ~/.local/share/zsh/site-functions
+zeshij completion zsh > ~/.local/share/zsh/site-functions/_zeshij
+mkdir -p ~/.local/share/bash-completion/completions
 zeshij completion bash > ~/.local/share/bash-completion/completions/zeshij
+mkdir -p ~/.config/fish/completions
 zeshij completion fish > ~/.config/fish/completions/zeshij.fish
 ```
+
+Per zsh la cartella deve stare nel `fpath` prima di `compinit`, per esempio in `~/.zshrc`:
+`fpath=(~/.local/share/zsh/site-functions $fpath)`.
 
 Se hai una funzione di shell `zeshij` (per esempio quella che chiamava `zellij pipe`), toglila:
 una funzione nasconde l'eseguibile con lo stesso nome.
@@ -305,7 +311,7 @@ una funzione nasconde l'eseguibile con lo stesso nome.
 | `zeshij preview <nome> [-w] [--interval <durata>]` | `p` | la preview di una voce o di una directory |
 | `zeshij root [path]` | `r` | il nome root; fuori da Zellij serve il path |
 | `zeshij completion <shell>` | | lo script di completamento (`bash`, `zsh`, `fish`, `elvish`, `powershell`) |
-| `zeshij man` | | la man page (comando nascosto) |
+| `zeshij man` | | la man page (nascosto dall'help, presente nel completamento) |
 
 ```sh
 zeshij --help
@@ -323,12 +329,15 @@ sono accettati come in sesh e non cambiano nulla (vedi [Comandi via pipe](#coman
 contenere virgole: Zellij divide gli argomenti della pipe sulle virgole.
 
 I comandi e i flag di sesh che zeshij non porta (`clone`, `rename`, `window`, `worktree`,
-`cache`, `connect -T`, `list -p`, `list --no-cache`, i flag di `picker`) danno un errore di
-sintassi con exit 2 (vedi [Differenze da sesh](#differenze-da-sesh)).
+`cache`, `-C`/`--config`, `connect -T`, `list -p`, `list --no-cache`, i flag di `picker`) danno
+un errore di sintassi con exit 2 (vedi [Differenze da sesh](#differenze-da-sesh)). Il file di
+config si sceglie nell'alias del plugin (`config`, vedi [Opzioni del plugin](#opzioni-del-plugin-kdl)).
 
 Codici di uscita: 0 se il comando riesce; 1 se il plugin risponde con un errore (`zeshij: …` su
 stderr) o se Zellij non risponde; 2 per un errore di sintassi del comando. Un errore della CLI
-di Zellij passa con il suo codice.
+di Zellij passa con il suo codice. Un errore del plugin è una riga sola che inizia con
+`zeshij: `: una risposta di una riga che inizia così per scelta tua (per esempio
+`list --format 'zeshij: {name}'` con una sola voce) esce come errore.
 
 ### Dentro e fuori Zellij
 
@@ -353,7 +362,9 @@ di Zellij passa con il suo codice.
 
 Al primo uso fuori da Zellij il plugin non ha ancora i permessi, e la richiesta può comparire
 solo nel picker: lancia `zeshij` e rispondi `y`. Senza permessi un comando finisce dopo 10 s con
-il messaggio ``no answer from the zeshij plugin: run `zeshij` (the picker) once to grant its permissions``.
+il messaggio ``no answer from the zeshij plugin within 10 s: on first use, run `zeshij` (the picker) to grant its permissions``.
+Se l'alias `zeshij` manca nella config di Zellij, il picker mostra l'errore di Zellij
+`Failed to resolve plugin alias`: esci con `Ctrl q`.
 
 ## Comandi via pipe
 

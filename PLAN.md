@@ -283,5 +283,6 @@ Domande per l'utente prima di F19.1, con le risposte del 2026-10-31:
 2. **Lingua dell'help**: inglese, come sesh e i messaggi del plugin (scelta di default). → Inglese.
 
 Review avversaria a fine fase (F19.8 bis, chiesta dall'utente): R10 e R11, esito in D36.20.
+Secondo giro (F19.8 ter, chiesto dall'utente): R12, R13, R14, esito in D36.21.
 
 - [x] F19.0 · [x] F19.1 · [x] F19.2 · [x] F19.3 · [x] F19.4 · [x] F19.5 · [x] F19.6 · [x] F19.7 · [x] F19.8 · [x] F19.9 · [ ] F19.10 · [ ] F19.11

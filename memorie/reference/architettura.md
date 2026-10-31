@@ -588,8 +588,10 @@ zeshij <comando>
 ### Pulizia
 
 - Un solo stato condiviso (`ACTIVE`: nome del bridge, PID del fantasma) e una sola `cleanup()`
-  che lo prende: chi arriva primo (thread principale, thread del picker, segnale) rimuove il
-  bridge (`kill-session`, poi `delete-session --force`, che aspetta l'uscita del server).
+  che lo prende e tiene il lock fino alla fine: chi arriva primo (thread principale, thread del
+  picker, segnale) rimuove il bridge (`kill-session`, poi `delete-session --force`, che aspetta
+  l'uscita del server), chi arriva dopo aspetta. I due comandi girano in un gruppo di processi
+  proprio (`zellij_shielded`): Ctrl-C non li ferma a metà.
 - Il fantasma riceve solo SIGKILL: su SIGTERM un client di Zellij esegue `on_force_close`
   dell'utente, e `"quit"` chiuderebbe la sessione appena creata.
 - Le sonde (`list-clients`, `list-panes`, `list-sessions`) hanno un tentativo e 2 s: una sonda

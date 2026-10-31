@@ -151,6 +151,19 @@ fn local_commands_never_call_zellij() {
 }
 
 #[test]
+fn without_zellij_in_path_the_error_says_so() {
+    for (inside, args) in [(true, &["list"][..]), (false, &["list", "-c"]), (true, &[][..]), (false, &["connect", "x"])] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_zeshij"));
+        cmd.args(args).env("PATH", "/var/empty").env_remove("ZELLIJ");
+        if inside {
+            cmd.env("ZELLIJ", "0");
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!((out.status.code(), text(&out.stderr)), (Some(1), "zeshij: zellij not found in PATH\n"), "{inside} {args:?}");
+    }
+}
+
+#[test]
 fn root_without_a_path_needs_zellij() {
     let fake = Fake::new("root");
     let out = fake.run(false, &["root"], &[]);

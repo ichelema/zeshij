@@ -14,8 +14,8 @@ pub const BRIDGE_PREFIX: &str = "zeshij-bridge-";
 /// also combined as cobra allows (`-rs`); the other words are the target. `-s`/`--switch` is
 /// dropped: the pipe always moves the client. The bool tells whether `-r`/`--root` was there.
 /// Flags first, as the binary sends them, leave the target as typed (two spaces stay two), and
-/// `--` ends them, as in cobra; flags after the target too give the other words joined by one
-/// space.
+/// `--` ends them, as in cobra. Flags after the target, or a `--` there, give the other words
+/// joined by one space, as cobra's arguments.
 pub fn without_flags(arg: &str, letters: &str) -> (bool, String) {
     fn short(w: &str) -> &str {
         match w {
@@ -34,11 +34,18 @@ pub fn without_flags(arg: &str, letters: &str) -> (bool, String) {
     if let Some(target) = end_of_flags(rest) {
         return (root, target.to_string());
     }
-    if !rest.split_whitespace().any(|w| is_flag(&w)) {
+    if !rest.split_whitespace().any(|w| is_flag(&w) || w == "--") {
         return (root, rest.to_string());
     }
-    let (flags, words): (Vec<&str>, Vec<&str>) = rest.split_whitespace().partition(is_flag);
-    (root || flags.iter().any(|w| short(w).contains('r')), words.join(" "))
+    let (mut words, mut ended) = (Vec::new(), false);
+    for w in rest.split_whitespace() {
+        match w {
+            "--" if !ended => ended = true,
+            w if !ended && is_flag(&w) => root |= short(w).contains('r'),
+            w => words.push(w),
+        }
+    }
+    (root, words.join(" "))
 }
 
 /// What follows a leading `--` word: the rest as it is.
@@ -96,6 +103,10 @@ pub fn without_preview_flags(arg: &str) -> Result<String, String> {
                 flagged = true;
             }
             w if with_value(w) => flagged = true,
+            "--" => {
+                name.extend(words.by_ref());
+                flagged = true;
+            }
             w => name.push(w),
         }
     }
@@ -123,7 +134,9 @@ mod tests {
             ("-r -- notes -r  old", "rs", (true, "notes -r  old")),
             ("-- -weird", "rs", (false, "-weird")),
             ("-s --", "s", (false, "")),
-            ("x -- y", "rs", (false, "x -- y")),
+            ("x -- y", "rs", (false, "x y")),
+            ("x -r -- y", "rs", (true, "x y")),
+            ("x -- -r  y", "rs", (false, "x -r y")),
         ];
         for (arg, letters, (root, target)) in cases {
             assert_eq!(without_flags(arg, letters), (*root, target.to_string()), "{arg:?} {letters}");
@@ -141,6 +154,8 @@ mod tests {
             ("-w", Ok("")),
             ("-w --interval 1s -- -w  x", Ok("-w  x")),
             ("-- --interval", Ok("--interval")),
+            ("x -- -w", Ok("x -w")),
+            ("x -w -- --interval", Ok("x --interval")),
             ("--interval", Err("preview: flag needs an argument: --interval")),
             ("x --interval", Err("preview: flag needs an argument: --interval")),
         ];

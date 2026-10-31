@@ -11,7 +11,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use nix::sys::signal::{SigHandler, Signal, kill, signal};
 use nix::unistd::Pid;
 use std::io::{self, Write};
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -29,7 +29,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// A probe answers in milliseconds; one stuck on a server that is shutting down (P32) must not
 /// hold the polling loops for long.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
-const PERMISSION_HINT: &str = "no answer from the zeshij plugin: run `zeshij` (the picker) once to grant its permissions";
+const PERMISSION_HINT: &str =
+    "no answer from the zeshij plugin within 10 s: on first use, run `zeshij` (the picker) to grant its permissions";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -37,8 +38,9 @@ const PERMISSION_HINT: &str = "no answer from the zeshij plugin: run `zeshij` (t
     version,
     about = "Smart session manager for Zellij",
     long_about = "Smart session manager for Zellij, a port of sesh. Every command goes to the zeshij \
-plugin: inside Zellij through `zellij pipe`, outside through a short-lived bridge session that \
-never shows on the terminal. Without a command, zeshij opens the picker."
+plugin: inside Zellij through `zellij pipe`, outside through a short-lived bridge session; there \
+the terminal shows Zellij only for the picker and for the session it connects to. Without a \
+command, zeshij opens the picker."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -144,7 +146,7 @@ struct ListArgs {
     /// Output as json
     #[arg(short = 'j', long)]
     json: bool,
-    /// Show icons without color (requires --icons)
+    /// Show icons without color (requires --icons); also drops the colors of --format
     #[arg(short = 'n', long)]
     no_color: bool,
     /// Don't show source icons for these session sources (for example: zellij,zoxide)
@@ -280,7 +282,7 @@ fn main() -> ExitCode {
                     exit_code(&out)
                 }
                 Ok(None) => fail("zellij didn't answer"),
-                Err(e) => fail(&format!("zellij: {e}")),
+                Err(e) => fail_zellij(&e),
             }
         }
         Cmd::Root { path: None } if !inside => {
@@ -290,7 +292,7 @@ fn main() -> ExitCode {
         cmd if inside => match zellij(&pipe_of(cmd).argv()) {
             Ok(Some(out)) => deliver(&out),
             Ok(None) => fail(PERMISSION_HINT),
-            Err(e) => fail(&format!("zellij: {e}")),
+            Err(e) => fail_zellij(&e),
         },
         cmd => bridge::run(&pipe_of(cmd)),
     }
@@ -328,7 +330,19 @@ fn man_page(w: &mut dyn Write) -> io::Result<()> {
                 label = format!("{label} <{value}>").trim_start().to_string();
             }
             roff.control("TP", []).text([bold(label)]);
-            roff.text([roman(arg.get_help().map(|h| h.to_string()).unwrap_or_default())]);
+            let mut help = arg.get_help().map(|h| h.to_string()).unwrap_or_default();
+            if arg.get_action().takes_values() {
+                // What `--help` shows after the text, as clap writes it.
+                let values: Vec<String> = arg.get_possible_values().iter().filter(|v| !v.is_hide_set()).map(|v| v.get_name().to_string()).collect();
+                if !values.is_empty() {
+                    help = format!("{help} [possible values: {}]", values.join(", "));
+                }
+                let defaults: Vec<String> = arg.get_default_values().iter().map(|v| v.to_string_lossy().into_owned()).collect();
+                if !defaults.is_empty() {
+                    help = format!("{help} [default: {}]", defaults.join(", "));
+                }
+            }
+            roff.text([roman(help)]);
         }
         roff.control("RE", []);
     }
@@ -341,30 +355,44 @@ pub fn fail(message: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// A zellij process that didn't start: most often no `zellij` in `PATH`.
+pub fn fail_zellij(e: &io::Error) -> ExitCode {
+    match e.kind() {
+        io::ErrorKind::NotFound => fail("zellij not found in PATH"),
+        _ => fail(&format!("zellij: {e}")),
+    }
+}
+
 /// `zellij <argv>` with stdin from /dev/null (P6: otherwise the CLI keeps reading it after the
 /// answer), tried again on P23. `None`: no answer within [`TIMEOUT`], the process is killed.
 pub fn zellij(argv: &[String]) -> io::Result<Option<Output>> {
     for _ in 0..NO_SESSION_RETRIES {
-        match zellij_once(argv, TIMEOUT)? {
+        match zellij_once(argv, TIMEOUT, false)? {
             Some(out) if !out.status.success() && String::from_utf8_lossy(&out.stderr).contains(NO_SESSION) => continue,
             other => return Ok(other),
         }
     }
-    zellij_once(argv, TIMEOUT)
+    zellij_once(argv, TIMEOUT, false)
+}
+
+/// One try in a process group of its own: Ctrl-C at the terminal doesn't stop it halfway. Only
+/// for the bridge removal, which the signal thread itself runs before exiting (review R13.1).
+pub fn zellij_shielded(argv: &[String]) -> Option<Output> {
+    zellij_once(argv, TIMEOUT, true).ok().flatten()
 }
 
 /// One try within [`PROBE_TIMEOUT`], for the state checks that a loop repeats anyway.
 pub fn probe(argv: &[String]) -> Option<Output> {
-    zellij_once(argv, PROBE_TIMEOUT).ok().flatten()
+    zellij_once(argv, PROBE_TIMEOUT, false).ok().flatten()
 }
 
-fn zellij_once(argv: &[String], timeout: Duration) -> io::Result<Option<Output>> {
-    let child = Command::new("zellij")
-        .args(argv)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+fn zellij_once(argv: &[String], timeout: Duration, own_group: bool) -> io::Result<Option<Output>> {
+    let mut command = Command::new("zellij");
+    command.args(argv).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if own_group {
+        command.process_group(0);
+    }
+    let child = command.spawn()?;
     let pid = Pid::from_raw(child.id() as i32);
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || tx.send(child.wait_with_output()));
@@ -548,6 +576,7 @@ mod tests {
             assert!(page.contains(usage), "{usage}");
         }
         assert!(page.contains(r"\-t, \-\-tmux, \-\-zellij"), "aliases of the options");
+        assert!(page.contains("[default: 500ms]") && page.contains("[possible values: bash, elvish, fish, powershell, zsh]"), "as --help");
         assert!(!page.contains("zeshij\\-connect(1)") && !page.contains("zeshij man"), "no sub pages, man is hidden");
     }
 

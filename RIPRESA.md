@@ -8,7 +8,7 @@
 - **Fase corrente**: Fase 19 (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
   completamento, client sottile del plugin dentro e fuori Zellij. **Fatti F19.0–F19.9** e la
   review avversaria (R10, R11, D36.20). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
-  completi PASS dopo i fix); esempi del README: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/readme-check.sh`. Aperto P32 (blocchi
+  completi PASS dopo i fix del primo e del secondo giro di review); esempi del README: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/readme-check.sh`. Aperto P32 (blocchi
   intermittenti nei giri completi, mitigati). **Prossimo passo**: F19.10 (dotfiles) e F19.11
   (release) **solo dopo una conferma esplicita dell'utente**.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
@@ -127,6 +127,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 19 | F13.2 | R9 pipe `preview` (`trinity:reviewer`, workflow `zeshij-review-f13`, run `wf_bff1e4c5-c7a`; ultracode attivo) | Review della Fase 13 in sola lettura | fatto: 4 finding bassa, tutti corretti (D29.7); nota sulle istanze chiuse non riprodotta (P23); nessun file scritto |
 | 20 | F19.0 | parere esterno (`gpt-bridge:deep-reasoner`, modello GPT, chiesto dall'utente) | Architettura del binario: tre contesti, opzioni A/B/C, rischi | fatto: relay come primo pannello (scartato, P27), storico e liste da proteggere (D35.6), test con `zellij` finto |
 | 21–22 | F19.8 bis | R10 binario (processi, segnali, PTY, pulizia), R11 contratto binario↔plugin e modifiche al plugin (`trinity:reviewer`, chiesti dall'utente: "fai fare una revisione del codice quando hai finito") | Review avversaria in sola lettura | fatto: 13 finding (5 media, 8 bassa), 11 corretti, 1 lasciato, 1 documentato (D36.20); nessun file scritto |
+| 23–25 | F19.8 ter | R12 fix del primo giro, R13 ciclo di vita di `bridge.rs`, R14 documentazione, help e fedeltà a sesh (`trinity:reviewer`, chiesti dall'utente: "fai un altro giro di review") | Secondo giro di review in sola lettura | fatto: 18 finding (1 media, 17 bassa), 13 corretti (D36.21); nessun file scritto nel repository |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è
