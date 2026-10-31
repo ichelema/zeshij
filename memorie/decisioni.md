@@ -728,3 +728,32 @@ alternative scartate, conseguenze.
     serve solo ai comandi senza switch e dipende da un comportamento di Zellij;
   - l'help solo nella funzione zsh (non viaggia con il repository) o solo nel plugin (non
     funziona fuori da Zellij).
+
+## D36 — Implementazione dell'eseguibile `zeshij` (Fase 19, D35)
+
+- **Contesto**: D35 fissa l'impostazione; qui le scelte prese durante F19.1–F19.9.
+- **Decisioni**:
+  1. `src/commands.rs` ha `COMMANDS` sotto `#[cfg(test)]`: plugin e CLI la usano solo nei test
+     di parità (`every_shared_command_has_a_handler`, `the_subcommands_are_the_plugin_commands`).
+     `BRIDGE_PREFIX` entra al primo uso (F19.4). Così clippy resta pulito a ogni passo senza
+     `allow(dead_code)`.
+  2. Payload (F19.2): `<comando>`, poi i flag in ordine fisso, poi l'argomento; `-s`, `-w` e
+     `--interval` (solo con `-w`) passano al plugin, che li accetta senza effetto;
+     `--icons-exclude=<v>` senza spazi (il plugin divide il payload sugli spazi); `--format`
+     per ultimo e sempre fra apici singoli: il plugin toglie esattamente una coppia di apici,
+     quindi il modello arriva identico anche quando contiene apici.
+  3. `-c`/`--command` → `--args command=<cmd>`; una virgola è un errore di `clap` (exit 2),
+     perché Zellij divide `--args` sulle virgole (`PluginUserConfiguration::from_str`); `=` resta.
+  4. Una risposta che inizia con `zeshij: ` è un errore: va tutta su stderr, exit 1. Il controllo
+     è sulla risposta intera, non per riga: il plugin risponde con un testo solo.
+  5. Ogni chiamata a `zellij`: stdin da `/dev/null` (P6), timeout di 10 s anche dentro Zellij
+     (un plugin senza permessi non risponde mai: il messaggio suggerisce `zeshij`, il picker),
+     fino a 2 ripetizioni su `There is no active session!` (P23).
+  6. Man page unica come `sesh man`: le sezioni di `clap_mangen` per `zeshij`, poi una sezione
+     COMMANDS scritta con `roff` (uso, alias, opzioni). `clap_mangen` da solo rimanda a pagine
+     `zeshij-<comando>(1)` che nessuno installa.
+  7. `SIGPIPE` di default all'avvio: `zeshij completion zsh | head` finisce senza panic.
+  8. Nessun modulo `inside.rs`: la strada "dentro Zellij" sono poche righe in `main.rs`, e gli
+     helper `zellij()` e `deliver()` servono anche alla strada "fuori".
+  9. "`-r` senza sessione corrente → errore" (PLAN): `connect` vuole sempre un target (`clap`),
+     come sesh; fuori da Zellij è `root` senza path a dare l'errore, senza chiamare `zellij`.

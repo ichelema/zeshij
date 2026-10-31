@@ -215,3 +215,12 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   fallisce (P27). L'utente prova il flash del client visibile e sceglie il client fantasma.
 - Parere esterno con gpt-bridge (D35). Effetti dei prototipi sullo storico reale puliti (P28).
 - Piano della Fase 19 in PLAN.md (F19.1–F19.11, prove C1–C15).
+
+## 2026-10-31 — Fase 19: eseguibile `zeshij` (D35, D36)
+
+- Risposte dell'utente: nessun limite di agenti (review avversaria a fine fase), help in inglese.
+- F19.1: workspace Cargo con `cli/` (pacchetto `zeshij-cli`, binario `zeshij`) e
+  `src/commands.rs` condiviso con `#[path]`.
+- F19.2–F19.3: comandi e alias di sesh con `clap`, completamento, man page unica, payload come
+  la funzione zsh; strada "dentro Zellij" con timeout e ripetizioni di P23, provata con un
+  `zellij` finto.

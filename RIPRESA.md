@@ -5,12 +5,12 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 19 pianificata, non iniziata (PLAN.md, D35): eseguibile `zeshij`
-  con help, man e completamento, client sottile del plugin dentro e fuori Zellij (bridge e
-  client fantasma in un PTY). F19.0 fatto: prototipi `bridge.sh` e `bridge2.sh` nella scratchpad
-  della sessione `70982b5d`
-  (`~/.claude/tmp/claude-1001/-Dati-AI-Claude-Trinity/70982b5d-f66e-4f7d-8739-97a617878df0/scratchpad/proto/`),
-  P27, P28 (storico reale pulito), esperimenti E-cli in test.md.
+- **Fase corrente**: Fase 19 in corso (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
+  completamento, client sottile del plugin dentro e fuori Zellij. Fatti F19.0–F19.3: workspace
+  con `cli/` (pacchetto `zeshij-cli`, binario `zeshij`), albero `clap`, payload, strada "dentro
+  Zellij" (`cargo test -p zeshij-cli`: 15 test). Prossimo: F19.4 (bridge e client fantasma).
+  Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
+  nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file.
   Fase 18 completa. La preview di una sessione viva
   è la miniatura della tab attiva, come `tmux choose-tree` (D34); P26: dopo un resize
   `dump-screen` unisce le righe ridistribuite. Config dell'utente: `width = "95%"`,
@@ -61,8 +61,17 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: Fase 19 da F19.1, dopo le risposte alle 2 domande in fondo alla Fase 19
-  di PLAN.md (budget agenti, lingua dell'help). Prove dal vivo solo con `scripts/zt.sh`.
+- **Prossimo passo**: Fase 19 da F19.1 a F19.9, in ordine. F19.10 (dotfiles) e F19.11
+  (release) solo dopo una conferma esplicita dell'utente. Prove dal vivo solo con
+  `scripts/zt.sh`: mai pipe, sessioni o comandi verso il server Zellij reale (P28).
+- **Risposte dell'utente alle domande della Fase 19** (2026-10-31):
+  1. Il limite di 20 agenti non vale più: subagenti quando servono, compresa una review
+     avversaria a fine fase.
+  2. Help del binario in inglese, come sesh e i messaggi del plugin.
+- **Push** (2026-10-31): `~/.gitconfig` non ha più l'helper di `gh` di P21; usa
+  `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`.
+- **Prototipi di riferimento** (solo lettura, il binario usa un PTY suo al posto di `script`):
+  `~/.claude/tmp/claude-1001/-Dati-AI-Claude-Trinity/70982b5d-f66e-4f7d-8739-97a617878df0/scratchpad/proto/`.
 - **Tour (sospeso)**: riprendere il tour guidato (cartella `/mnt/data/test_zeshij`) dallo
   step 2: una sessione da una cartella zoxide, poi `zeshij last`. Le sessioni già aperte tengono
   in memoria il `.wasm` vecchio: il fix vale nelle sessioni nuove. La sessione `alpha`
@@ -91,8 +100,9 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **20** (20 = parere esterno della Fase 19).
-Budget esaurito: un nuovo agente serve il consenso dell'utente (domanda 1 della Fase 19).
+Limite dell'utente fino alla Fase 19: **20 agenti in totale**, tutti usati (20 = parere esterno
+della Fase 19). Dal 2026-10-31 il limite non vale più (risposta 1 della Fase 19): subagenti quando
+servono, compresa una review avversaria a fine fase. La tabella continua a registrarli.
 Le Fasi 14–18 non hanno usato agenti.
 
 | # | Fase | Agente | Scopo | Esito |
@@ -153,8 +163,9 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
 
 ## Ambiente
 
-- Remote `origin` = `https://github.com/ichelema/zeshij` (privato). Push con `git push`: per
-  `https://github.com` git usa l'helper di `gh` tramite lo shim di mise (P21).
+- Remote `origin` = `https://github.com/ichelema/zeshij` (privato). Dal 2026-10-31
+  `~/.gitconfig` non ha più l'helper di `gh` (P21): push con
+  `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`.
 - Dal 2026-10-31 Rust viene da `rustup` (stable, rustc 1.92.0; il pacchetto Arch `rust` 1.99.1
   non c'è più); target `wasm32-wasip1` aggiunto con `rustup target add`. 267 test PASS.
   Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.

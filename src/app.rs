@@ -2474,6 +2474,23 @@ mod tests {
             .expect("CliOutput")
     }
 
+    /// The binary forwards `crate::commands::COMMANDS` (its own test checks its subcommands).
+    #[test]
+    fn every_shared_command_has_a_handler() {
+        // A fresh instance each time: the one a pipe launched closes after answering. Without
+        // arguments every command answers at once (an error or an empty list).
+        let answer = |cmd: &str| {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true)]);
+            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(cmd), &no_args())).to_string()
+        };
+        for cmd in crate::commands::COMMANDS {
+            let text = answer(cmd);
+            assert!(!text.contains("unknown command") && !text.contains("permissions denied"), "{cmd}: {text}");
+        }
+        assert!(answer("picker").contains("unknown command"), "the picker is a binary command, not a pipe one");
+    }
+
     #[test]
     fn list_prints_names_with_sesh_flags() {
         let mut app = new_app();

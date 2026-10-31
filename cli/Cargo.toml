@@ -1,0 +1,17 @@
+[package]
+name = "zeshij-cli"
+version = "0.1.0"
+edition = "2024"
+description = "The zeshij command: sesh's CLI for the zeshij Zellij plugin, inside and outside Zellij"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "zeshij"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+clap_complete = "4.6"
+clap_mangen = "0.3"
+nix = { version = "0.31", features = ["signal", "process", "term", "ioctl", "fs"] }

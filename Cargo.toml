@@ -6,6 +6,11 @@ description = "Smart session manager for Zellij: a port of sesh as a Zellij plug
 license = "MIT"
 publish = false
 
+# The plugin is the root crate (`cargo test`, `cargo wasm`); `cli/` is the `zeshij` binary (D35).
+[workspace]
+members = ["cli"]
+default-members = ["."]
+
 [dependencies]
 zellij-tile = "=0.45.1"
 serde = { version = "1", features = ["derive"] }

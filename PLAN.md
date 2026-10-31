@@ -14,7 +14,8 @@ più connessione, creazione e cambio di sessione.
 ## Vincoli
 
 - Zellij 0.45.1 installato; Rust 1.99.1 dal pacchetto Arch; target `wasm32-wasip1`.
-- Massimo 20 agenti in totale (contatore in [RIPRESA.md](RIPRESA.md)).
+- Fino alla Fase 19 massimo 20 agenti in totale; dal 2026-10-31 nessun limite, agenti quando
+  servono (registro in [RIPRESA.md](RIPRESA.md)).
 - Test dal vivo solo nell'ambiente isolato di `scripts/zt.sh`: mai la config Zellij, le sessioni,
   il database zoxide, lo `zeshij.toml` o il `sesh.toml` dell'utente.
 - `upstream/sesh` è solo un riferimento in lettura: nessun codice Go eseguito.
@@ -274,10 +275,11 @@ Rischi: il primo uso senza permessi salvati (C11); i layout in un bridge appena 
 le shell del `default_layout` dell'utente partono anche nel bridge (prototipo: 0,27 s in totale);
 macOS non provato (il PTY con `nix` lo supporta).
 
-Domande per l'utente prima di F19.1:
+Domande per l'utente prima di F19.1, con le risposte del 2026-10-31:
 
 1. **Budget agenti**: 20 usati su 20 (RIPRESA.md). Piano senza agenti, oppure un nuovo budget per
-   uno o due revisori a fine fase?
-2. **Lingua dell'help**: inglese, come sesh e i messaggi del plugin (scelta di default).
+   uno o due revisori a fine fase? → Il limite di 20 non vale più: subagenti quando servono,
+   compresa una review avversaria a fine fase (F19.8 bis, prima di F19.9).
+2. **Lingua dell'help**: inglese, come sesh e i messaggi del plugin (scelta di default). → Inglese.
 
-- [x] F19.0 · [ ] F19.1 · [ ] F19.2 · [ ] F19.3 · [ ] F19.4 · [ ] F19.5 · [ ] F19.6 · [ ] F19.7 · [ ] F19.8 · [ ] F19.9 · [ ] F19.10 · [ ] F19.11
+- [x] F19.0 · [x] F19.1 · [x] F19.2 · [x] F19.3 · [ ] F19.4 · [ ] F19.5 · [ ] F19.6 · [ ] F19.7 · [ ] F19.8 · [ ] F19.9 · [ ] F19.10 · [ ] F19.11
