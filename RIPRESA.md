@@ -10,7 +10,8 @@
   (F19.0–F19.11), due giri di review (D36.20, D36.21), P32 risolto (D36.22). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
   completi PASS dopo i fix del primo e del secondo giro di review); esempi del README: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/readme-check.sh`. F19.10: binario, man
   page, completamento e plugin nei dotfiles (commit `cd28bb3`, funzione zsh tolta, backup in
-  `~/.claude/tmp/zeshij-install-backup/`). F19.11: `scripts/release.sh`, release `v0.1.0` in
+  `~/.claude/tmp/zeshij-install-backup/`), applicati sul PC e sulla VPS `infomaniak` (stesso
+  backup sulla VPS; lì `man` non è installato). F19.11: `scripts/release.sh`, release `v0.1.0` in
   bozza su GitHub (target `0b894f9`, URL provvisorio
   https://github.com/ichelema/zeshij/releases/tag/untagged-2b441c71450f208af002; il tag nasce
   alla pubblicazione; asset scaricato e sha256 uguale al locale). **Prossimo passo**: nessuno
