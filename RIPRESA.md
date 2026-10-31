@@ -6,11 +6,14 @@
 ## Stato attuale
 
 - **Fase corrente**: Fase 19 in corso (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
-  completamento, client sottile del plugin dentro e fuori Zellij. Fatti F19.0–F19.3: workspace
+  completamento, client sottile del plugin dentro e fuori Zellij. Fatti F19.0–F19.7: workspace
   con `cli/` (pacchetto `zeshij-cli`, binario `zeshij`), albero `clap`, payload, strada "dentro
-  Zellij" (`cargo test -p zeshij-cli`: 15 test). Prossimo: F19.4 (bridge e client fantasma).
+  Zellij", bridge e client fantasma (`cli/src/bridge.rs`), picker fuori, filtro dei bridge nel
+  plugin (P28), `scripts/zt.sh cli`. Prossimo: F19.8 (prove dal vivo C1–C15 con
+  `f19-live.mjs` nella scratchpad), poi review avversaria, poi F19.9.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
-  nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file.
+  nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file
+  (`zt.sh cli` compila il CLI da solo).
   Fase 18 completa. La preview di una sessione viva
   è la miniatura della tab attiva, come `tmux choose-tree` (D34); P26: dopo un resize
   `dump-screen` unisce le righe ridistribuite. Config dell'utente: `width = "95%"`,
@@ -172,7 +175,8 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
   Test unitari: `cargo test` (nativo).
 - Cartella del progetto: `/Dati/Sviluppo/Progetti/Personali/20261023_zeshij` (`/Dati` è un link
   a `/mnt/data`).
-- zellij 0.45.1, tmux 3.8, zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise,
+- zellij 0.45.1, tmux 3.8 (reinstallato il 2026-10-31 con `sudo -A pacman -S tmux`: mancava),
+  zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise,
   python 3.13 (mise).
 - `sudo` chiede la password: le installazioni di sistema le fa l'utente.
 - Nessun display grafico: test dal vivo con `scripts/zt.sh` (zellij in tmux, ambiente isolato

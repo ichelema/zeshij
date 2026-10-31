@@ -1,0 +1,401 @@
+//! Outside Zellij (D35.3–D35.5). `zellij pipe` reaches a plugin only in a session with a client
+//! (P12), so each run creates a bridge session `zeshij-bridge-<pid>-<nonce>` with the default
+//! layout (a layout of its own would pass to the sessions it creates, P27) and removes it at the
+//! end, also on SIGINT, SIGTERM and SIGHUP. A later run removes the bridges of runs that died
+//! (`kill -9`).
+//!
+//! - Commands: a ghost client, `zellij attach` in a PTY of this process whose output nobody
+//!   reads, so the terminal never shows Zellij (D35.4). For `connect`, `last` and `mkdir` the
+//!   ghost switches, so the new session gets every rule of the plugin; then the real terminal
+//!   attaches to it.
+//! - Picker: a visible client in the bridge, and a thread that opens the picker in it and removes
+//!   the bridge after the switch or the cancel (D35.5).
+
+use crate::commands::BRIDGE_PREFIX;
+use crate::{PERMISSION_HINT, Pipe, deliver, fail, zellij};
+use nix::errno::Errno;
+use nix::fcntl::OFlag;
+use nix::libc;
+use nix::pty::{Winsize, openpty};
+use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, kill, sigaction};
+use nix::unistd::{Pid, setsid};
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::os::fd::{AsRawFd, IntoRawFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, ExitCode};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+/// The ghost (or the visible client) shows up in the bridge within this.
+const CLIENT_WAIT: Duration = Duration::from_secs(5);
+/// After the answer, the ghost reaches the session it switched to within this.
+const SWITCH_WAIT: Duration = Duration::from_secs(10);
+const POLL: Duration = Duration::from_millis(50);
+
+/// The bridge to remove: what a signal handler thread needs, while the main thread owns the rest.
+struct Bridge {
+    name: String,
+    ghost: Option<Pid>,
+}
+
+static ACTIVE: Mutex<Option<Bridge>> = Mutex::new(None);
+static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
+
+fn set_active(bridge: Option<Bridge>) {
+    *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = bridge;
+}
+
+/// Removes the bridge once, whoever comes first: the main thread, the picker thread or a signal.
+fn cleanup() {
+    let Some(b) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return;
+    };
+    if let Some(ghost) = b.ghost {
+        // setsid made the ghost a process group leader.
+        let _ = kill(Pid::from_raw(-ghost.as_raw()), Signal::SIGKILL);
+    }
+    remove(&b.name);
+}
+
+fn remove(name: &str) {
+    for verb in ["kill-session", "delete-session"] {
+        let _ = zellij(&args(&[verb, name]));
+    }
+}
+
+fn args(a: &[&str]) -> Vec<String> {
+    a.iter().map(|s| s.to_string()).collect()
+}
+
+extern "C" fn on_signal(sig: libc::c_int) {
+    let byte = sig as u8;
+    // SAFETY: write(2) is async-signal-safe; the fd stays open for the whole run.
+    unsafe { libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&byte as *const u8).cast(), 1) };
+}
+
+/// SIGINT, SIGTERM and SIGHUP remove the bridge, then end the run as the signal would. A
+/// handler and not a blocked mask: std keeps the mask in children and across `exec`, which
+/// would deafen the zellij clients; handlers go back to the default with `exec`.
+fn guard_signals() {
+    let Ok((read, write)) = nix::unistd::pipe2(OFlag::O_CLOEXEC) else {
+        return;
+    };
+    SIGNAL_PIPE.store(write.into_raw_fd(), Ordering::Relaxed);
+    let action = SigAction::new(SigHandler::Handler(on_signal), SaFlags::SA_RESTART, SigSet::empty());
+    for sig in [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP] {
+        // SAFETY: the handler only calls write(2).
+        let _ = unsafe { sigaction(sig, &action) };
+    }
+    thread::spawn(move || {
+        let mut byte = [0u8];
+        if File::from(read).read_exact(&mut byte).is_ok() {
+            cleanup();
+            std::process::exit(128 + i32::from(byte[0]));
+        }
+    });
+}
+
+/// `zeshij-bridge-<pid>-<nonce>`: the pid tells a later run whether the bridge is orphaned.
+fn bridge_name(pid: u32, nonce: u32) -> String {
+    format!("{BRIDGE_PREFIX}{pid}-{nonce}")
+}
+
+fn new_bridge_name() -> String {
+    let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    bridge_name(std::process::id(), nanos % 100_000)
+}
+
+/// The pid in a bridge name; `None` for any other session.
+fn bridge_pid(name: &str) -> Option<i32> {
+    let (pid, nonce) = name.strip_prefix(BRIDGE_PREFIX)?.split_once('-')?;
+    nonce.parse::<u32>().ok()?;
+    pid.parse::<i32>().ok().filter(|p| *p > 0)
+}
+
+/// Bridges in `list-sessions --short` (live and exited) whose run is gone.
+fn orphans(sessions: &str, alive: impl Fn(i32) -> bool) -> Vec<&str> {
+    sessions.lines().map(str::trim).filter(|n| bridge_pid(n).is_some_and(|p| !alive(p))).collect()
+}
+
+fn sweep() {
+    let Ok(Some(out)) = zellij(&args(&["list-sessions", "--short", "--no-formatting"])) else {
+        return;
+    };
+    let alive = |pid: i32| kill(Pid::from_raw(pid), None) != Err(Errno::ESRCH);
+    for name in orphans(&String::from_utf8_lossy(&out.stdout), alive) {
+        remove(name);
+    }
+}
+
+/// Rows of `list-clients` (a header, then one row per client).
+fn count_clients(list_clients: &str) -> usize {
+    list_clients.lines().skip(1).filter(|l| !l.trim().is_empty()).count()
+}
+
+/// Clients of `session`; `None` when it is not a live session.
+fn clients(session: &str) -> Option<usize> {
+    let out = zellij(&args(&["--session", session, "action", "list-clients"])).ok()??;
+    out.status.success().then(|| count_clients(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Where the ghost goes, from the plugin's answer (`app.rs`, `launch` and `switch_to`):
+/// `creating session X`, `creating session X (window W is not defined in config)` or
+/// `switching to session X`. Names may contain spaces.
+fn destination(answer: &str) -> Option<&str> {
+    let line = answer.lines().next()?;
+    let name = line.strip_prefix("creating session ").or_else(|| line.strip_prefix("switching to session "))?;
+    let name = name
+        .strip_suffix(" is not defined in config)")
+        .and_then(|n| n.rsplit_once(" (window "))
+        .map_or(name, |(n, _)| n);
+    (!name.is_empty()).then_some(name)
+}
+
+/// The ghost is in the target: it left the bridge and the target is live with a client. A new
+/// session is live only once the ghost created it; an existing one may have another client
+/// already, and then the ghost may still be on its way, which is harmless: the real terminal
+/// attaches anyway.
+fn arrived(bridge_clients: Option<usize>, target_clients: Option<usize>) -> bool {
+    bridge_clients.unwrap_or(0) == 0 && target_clients.unwrap_or(0) > 0
+}
+
+fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + limit;
+    while Instant::now() < end {
+        if done() {
+            return true;
+        }
+        thread::sleep(POLL);
+    }
+    done()
+}
+
+nix::ioctl_read_bad!(tiocgwinsz, libc::TIOCGWINSZ, Winsize);
+
+/// The caller's terminal size: a session created by the ghost gets it (C15).
+fn caller_size() -> Winsize {
+    let tty = File::open("/dev/tty").ok();
+    let fds = [0, 1, 2].into_iter().chain(tty.as_ref().map(|t| t.as_raw_fd()));
+    for fd in fds {
+        let mut ws = Winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
+        // SAFETY: TIOCGWINSZ writes one Winsize.
+        if unsafe { tiocgwinsz(fd, &mut ws) }.is_ok() && ws.ws_col > 0 && ws.ws_row > 0 {
+            return ws;
+        }
+    }
+    Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 }
+}
+
+/// `zellij attach --create <name>` on the slave of a new PTY, in its own session with that PTY
+/// as controlling terminal; a thread reads the master so the client never blocks on output.
+fn spawn_ghost(name: &str) -> io::Result<Child> {
+    let pty = openpty(Some(&caller_size()), None)?;
+    let mut cmd = Command::new("zellij");
+    cmd.args(["attach", "--create", name])
+        .stdin(pty.slave.try_clone()?)
+        .stdout(pty.slave.try_clone()?)
+        .stderr(pty.slave);
+    // SAFETY: setsid(2) and ioctl(2) are async-signal-safe; stdin is already the slave here.
+    unsafe {
+        cmd.pre_exec(|| {
+            setsid()?;
+            if libc::ioctl(0, libc::TIOCSCTTY, 0) == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn()?;
+    drop(cmd); // our copies of the slave: the master reads EIO once the ghost is gone
+    let mut master = File::from(pty.master);
+    thread::spawn(move || io::copy(&mut master, &mut io::sink()));
+    Ok(child)
+}
+
+/// SIGTERM first: the zellij client then tells its server that it leaves.
+fn stop_ghost(ghost: &mut Child) {
+    if let Some(b) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        b.ghost = None; // reaped below: its pid may belong to another process afterwards
+    }
+    let group = Pid::from_raw(-(ghost.id() as i32));
+    let _ = kill(group, Signal::SIGTERM);
+    if !wait_until(Duration::from_secs(1), || matches!(ghost.try_wait(), Ok(Some(_)))) {
+        let _ = kill(group, Signal::SIGKILL);
+    }
+    let _ = ghost.wait();
+}
+
+/// A command through the bridge and the ghost.
+pub fn run(pipe: &Pipe) -> ExitCode {
+    guard_signals();
+    sweep();
+    let name = new_bridge_name();
+    let mut ghost = match spawn_ghost(&name) {
+        Ok(g) => g,
+        Err(e) => return fail(&format!("zellij: {e}")),
+    };
+    set_active(Some(Bridge { name: name.clone(), ghost: Some(Pid::from_raw(ghost.id() as i32)) }));
+    let mut ghost_gone = || matches!(ghost.try_wait(), Ok(Some(_)));
+    if !wait_until(CLIENT_WAIT, || clients(&name).unwrap_or(0) > 0 || ghost_gone()) || ghost_gone() {
+        cleanup();
+        return fail(&format!("the bridge session {name} didn't start (zellij attach --create {name})"));
+    }
+    let mut argv = args(&["--session", &name]);
+    argv.extend(pipe.argv());
+    let out = match zellij(&argv) {
+        Ok(Some(out)) => out,
+        Ok(None) => {
+            cleanup();
+            return fail(PERMISSION_HINT);
+        }
+        Err(e) => {
+            cleanup();
+            return fail(&format!("zellij: {e}"));
+        }
+    };
+    let answer = String::from_utf8_lossy(&out.stdout).into_owned();
+    let target = destination(&answer).filter(|_| pipe.moves_client() && out.status.success());
+    let Some(target) = target else {
+        cleanup(); // before the output: a closed stdout must not leave the bridge behind
+        return deliver(&out);
+    };
+    if !wait_until(SWITCH_WAIT, || arrived(clients(&name), clients(target))) {
+        cleanup();
+        return fail(&format!("the session {target} didn't start"));
+    }
+    stop_ghost(&mut ghost);
+    cleanup();
+    let _ = io::stdout().write_all(answer.as_bytes());
+    let e = Command::new("zellij").args(["attach", target]).exec();
+    fail(&format!("zellij attach {target}: {e}"))
+}
+
+/// The picker id in `launch-or-focus-plugin`'s answer (`plugin_3`).
+fn plugin_id(answer: &str) -> Option<u64> {
+    answer.trim().strip_prefix("plugin_")?.parse().ok()
+}
+
+/// Whether `list-panes -j` has the plugin pane `id`.
+fn has_plugin_pane(list_panes_json: &str, id: u64) -> bool {
+    let Ok(serde_json::Value::Array(panes)) = serde_json::from_str(list_panes_json) else {
+        return false;
+    };
+    panes.iter().any(|p| p["is_plugin"] == true && p["id"] == id)
+}
+
+fn picker_open(bridge: &str, id: u64) -> bool {
+    match zellij(&args(&["--session", bridge, "action", "list-panes", "-j"])) {
+        Ok(Some(out)) if out.status.success() => has_plugin_pane(&String::from_utf8_lossy(&out.stdout), id),
+        _ => false,
+    }
+}
+
+/// The picker in the bridge; the bridge goes once the client switched (no client left) or the
+/// picker closed without a switch (then the visible client exits with the bridge).
+fn open_picker(bridge: &str) {
+    let left = || clients(bridge).unwrap_or(0) == 0;
+    if wait_until(CLIENT_WAIT, || !left()) {
+        let launch = ["--session", bridge, "action", "launch-or-focus-plugin", "zeshij", "--floating", "--move-to-focused-tab"];
+        let id = zellij(&args(&launch)).ok().flatten().and_then(|o| plugin_id(&String::from_utf8_lossy(&o.stdout)));
+        if let Some(id) = id {
+            while !left() && picker_open(bridge, id) {
+                thread::sleep(POLL * 4);
+            }
+            // The plugin closes itself right after the switch: give the client a moment to leave.
+            wait_until(Duration::from_millis(500), left);
+        }
+    }
+    cleanup();
+}
+
+/// The picker through a visible client in the bridge.
+pub fn picker() -> ExitCode {
+    guard_signals();
+    sweep();
+    let name = new_bridge_name();
+    set_active(Some(Bridge { name: name.clone(), ghost: None }));
+    let helper_name = name.clone();
+    thread::spawn(move || open_picker(&helper_name));
+    // Ends when the user leaves the session the client is in: the bridge or, after a switch,
+    // the chosen one.
+    let status = Command::new("zellij").args(["attach", "--create", &name]).status();
+    cleanup();
+    match status {
+        Ok(s) if s.success() => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::FAILURE,
+        Err(e) => fail(&format!("zellij: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bridge_names_carry_the_pid() {
+        let name = bridge_name(4242, 17);
+        assert_eq!(name, "zeshij-bridge-4242-17");
+        assert_eq!(bridge_pid(&name), Some(4242));
+        assert!(new_bridge_name().starts_with(&format!("zeshij-bridge-{}-", std::process::id())));
+        for other in ["zeshij-bridge-", "zeshij-bridge-12", "zeshij-bridge-x-1", "zeshij-bridge-12-x", "zeshij-bridge-0-1", "zeshij-bridge--5-1", "work", "my-zeshij-bridge-1-2"] {
+            assert_eq!(bridge_pid(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn only_bridges_of_dead_runs_are_swept() {
+        let sessions = "work\nzeshij-bridge-10-1\nzeshij-bridge-20-2\nzeshij-bridge-x-3\nzeshij-bridge-30-4\n";
+        let alive = |pid: i32| pid == 20;
+        assert_eq!(orphans(sessions, alive), ["zeshij-bridge-10-1", "zeshij-bridge-30-4"]);
+        assert!(orphans("", alive).is_empty());
+    }
+
+    #[test]
+    fn clients_are_the_rows_after_the_header() {
+        assert_eq!(count_clients("CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n"), 0);
+        assert_eq!(count_clients("CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n1         terminal_0     N/A            \n"), 1);
+        assert_eq!(count_clients("CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n1 terminal_0 N/A\n2 plugin_3 N/A\n\n"), 2);
+        assert_eq!(count_clients(""), 0);
+    }
+
+    #[test]
+    fn the_destination_is_read_from_the_answer() {
+        assert_eq!(destination("creating session proj\n"), Some("proj"));
+        assert_eq!(destination("switching to session alpha∕src\n"), Some("alpha∕src"));
+        assert_eq!(destination("creating session my proj\n"), Some("my proj"), "config names may have spaces");
+        assert_eq!(destination("creating session web (window git is not defined in config)\n"), Some("web"));
+        assert_eq!(destination("creating session a (b) (window x (y) is not defined in config)\n"), Some("a (b)"));
+        assert_eq!(destination("creating session a (b)\n"), Some("a (b)"));
+        for none in ["zeshij: no connection found for 'nope'\n", "already in session x\n", "creating session \n", ""] {
+            assert_eq!(destination(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn the_ghost_arrives_when_it_left_the_bridge_for_a_live_target() {
+        assert!(arrived(Some(0), Some(1)));
+        assert!(arrived(None, Some(2)), "bridge already gone, target with another client too (C14)");
+        assert!(!arrived(Some(1), Some(1)), "still in the bridge");
+        assert!(!arrived(Some(0), None), "the new session doesn't exist yet");
+        assert!(!arrived(Some(0), Some(0)), "exited or without clients");
+    }
+
+    #[test]
+    fn the_picker_pane_is_found_in_real_list_panes_output() {
+        let open = include_str!("../tests/fixtures/list-panes-picker.json");
+        let closed = include_str!("../tests/fixtures/list-panes-closed.json");
+        assert_eq!(plugin_id("plugin_3\n"), Some(3));
+        assert_eq!(plugin_id("terminal_3\n"), None);
+        assert!(has_plugin_pane(open, 3));
+        assert!(!has_plugin_pane(open, 7));
+        assert!(!has_plugin_pane(closed, 3), "closed with Esc");
+        // Terminal 0 and plugin 0 (zellij:link) share the id: only plugins count.
+        assert!(has_plugin_pane(closed, 0));
+        let terminal_only = r#"[{"id": 5, "is_plugin": false}]"#;
+        assert!(!has_plugin_pane(terminal_only, 5));
+        assert!(!has_plugin_pane("not json", 3));
+    }
+}

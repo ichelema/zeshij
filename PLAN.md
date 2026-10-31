@@ -282,4 +282,4 @@ Domande per l'utente prima di F19.1, con le risposte del 2026-10-31:
    compresa una review avversaria a fine fase (F19.8 bis, prima di F19.9).
 2. **Lingua dell'help**: inglese, come sesh e i messaggi del plugin (scelta di default). → Inglese.
 
-- [x] F19.0 · [x] F19.1 · [x] F19.2 · [x] F19.3 · [ ] F19.4 · [ ] F19.5 · [ ] F19.6 · [ ] F19.7 · [ ] F19.8 · [ ] F19.9 · [ ] F19.10 · [ ] F19.11
+- [x] F19.0 · [x] F19.1 · [x] F19.2 · [x] F19.3 · [x] F19.4 · [x] F19.5 · [x] F19.6 · [x] F19.7 · [ ] F19.8 · [ ] F19.9 · [ ] F19.10 · [ ] F19.11

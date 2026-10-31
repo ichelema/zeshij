@@ -757,3 +757,34 @@ alternative scartate, conseguenze.
      helper `zellij()` e `deliver()` servono anche alla strada "fuori".
   9. "`-r` senza sessione corrente → errore" (PLAN): `connect` vuole sempre un target (`clap`),
      come sesh; fuori da Zellij è `root` senza path a dare l'errore, senza chiamare `zellij`.
+  10. Fuori da Zellij (F19.4) i segnali SIGINT, SIGTERM e SIGHUP hanno un handler che scrive
+      in una self-pipe `O_CLOEXEC`; un thread la legge, rimuove il bridge ed esce con
+      `128 + segnale`. Niente maschera bloccata: std la lascia ai figli e anche dopo `exec`
+      (P29), e i client di Zellij non sentirebbero più SIGHUP. Gli handler tornano di default
+      con `exec`.
+  11. Arrivo del fantasma: il bridge non ha più client e la destinazione è viva con almeno un
+      client. "Più client di prima" (PLAN) contava dopo la risposta, quando il fantasma può
+      essere già arrivato: l'attesa sarebbe finita in timeout. Una sessione nuova è viva solo
+      dopo l'arrivo del fantasma; con una sessione già aperta da un altro client (C14) il
+      fantasma può essere ancora in viaggio, senza danni.
+  12. Stop del fantasma dopo l'arrivo: SIGTERM al suo gruppo (il client di Zellij si stacca in
+      modo pulito), SIGKILL dopo 1 s. Il PID esce dallo stato condiviso prima della raccolta,
+      così un segnale tardivo non colpisce un processo nuovo con lo stesso PID.
+  13. Il bridge sparisce prima di stampare la risposta: uno stdout chiuso (SIGPIPE) non lascia
+      bridge. Fuori da Zellij `connect` stampa la risposta del plugin (`creating session X`)
+      prima di `exec zellij attach X`, come dentro Zellij.
+  14. Destinazione: `creating session X`, `switching to session X`; dal nome si toglie solo il
+      suffisso ` (window W is not defined in config)`, l'unico avviso del plugin: i nomi con
+      spazi o parentesi restano interi.
+  15. Picker fuori: quando il pannello del picker sparisce, il thread aspetta fino a 0,5 s che il
+      client lasci il bridge (il plugin si chiude subito dopo lo switch); se il client resta, è un
+      annullo e il bridge viene rimosso. Pannello cercato in `list-panes -j` con `serde_json`:
+      `is_plugin` vero e `id` uguale al numero di `plugin_N` (plugin e terminali hanno id separati).
+  16. Plugin (F19.6): `on_sessions` legge la sessione corrente, poi toglie i bridge da `live` e
+      `dead`: lista e picker non li vedono, e il plugin sa ancora di essere nel bridge.
+      `record_left` non registra un bridge nello storico; `launch` non scrive un bridge in
+      `/cache/paths`.
+  17. `scripts/zt.sh cli` (F19.7): sessione tmux `c` con un pannello inattivo, `pipe-pane`, poi
+      `respawn-pane` con il binario (nessun byte perso); `env -u ZELLIJ…`; `ZT_TARGET=c` per
+      `screen`, `keys`, `wait`, `grant`. Senza `ZT_CLI` lo script compila prima il CLI: `cargo
+      build` nella radice scrive il plugin nativo nello stesso `target/debug/zeshij`.

@@ -11,19 +11,28 @@
 #   scripts/zt.sh wait <regex> [timeout_s]        wait until the screen matches <regex>
 #   scripts/zt.sh grant [timeout_s]               accept the permission prompt if it shows up
 #   scripts/zt.sh pipe <session> <payload>        zellij pipe --plugin zeshij, stdin from /dev/null
+#   scripts/zt.sh cli <args>...                   the zeshij binary outside Zellij, in tmux session c
+#                                                 (cwd $ZT_CWD, default $ZT/work); raw terminal bytes
+#                                                 in $ZT/cli.raw, then a line ZT-CLI-RC=<exit code>
 #   scripts/zt.sh zj <zellij-args>...             run the zellij CLI in the test environment
 #   scripts/zt.sh log [lines]                     tail the zellij log (plugin stderr)
 #   scripts/zt.sh stop <session>...               kill and delete sessions, stop tmux
 #
-# Environment: ZT (base dir), ZT_TMUX (tmux socket name), ZT_WASM (plugin file).
+# Environment: ZT (base dir), ZT_TMUX (tmux socket name), ZT_WASM (plugin file), ZT_CLI (binary,
+# default target/debug/zeshij, built first), ZT_TARGET (tmux session of screen, keys, wait and
+# grant: h, where start runs zellij, or c, where cli runs).
 set -euo pipefail
 
 # Short base path on purpose: unix socket paths are limited to 108 bytes.
 ZT="${ZT:-$HOME/.claude/tmp/zt}"
 export ZELLIJ_SOCKET_DIR="$ZT/sock" XDG_CACHE_HOME="$ZT/cache" ZELLIJ_CONFIG_DIR="$ZT/config" \
   TMPDIR="$ZT/tmp" _ZO_DATA_DIR="$ZT/zoxide"
-ZT_WASM="${ZT_WASM:-$(cd "$(dirname "$0")/.." && pwd)/target/wasm32-wasip1/release/zeshij.wasm}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ZT_WASM="${ZT_WASM:-$ROOT/target/wasm32-wasip1/release/zeshij.wasm}"
 TM=(tmux -L "${ZT_TMUX:-zeshij-test}")
+T="${ZT_TARGET:-h}"
+ISOLATED=(-e "ZELLIJ_SOCKET_DIR=$ZELLIJ_SOCKET_DIR" -e "XDG_CACHE_HOME=$XDG_CACHE_HOME"
+  -e "ZELLIJ_CONFIG_DIR=$ZELLIJ_CONFIG_DIR" -e "TMPDIR=$TMPDIR" -e "_ZO_DATA_DIR=$_ZO_DATA_DIR")
 LOG="$TMPDIR/zellij-$(id -u)/zellij-log/zellij.log"
 FIX="$ZT/fixtures"
 
@@ -128,19 +137,30 @@ start | attach)
   mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR" "$_ZO_DATA_DIR"
   write_config
   if [ "$cmd" = start ]; then z=(zellij -s "$1"); else z=(zellij attach "$1"); fi
-  "${TM[@]}" new-session -d -s h -x "${2:-160}" -y "${3:-45}" \
-    -e "ZELLIJ_SOCKET_DIR=$ZELLIJ_SOCKET_DIR" -e "XDG_CACHE_HOME=$XDG_CACHE_HOME" \
-    -e "ZELLIJ_CONFIG_DIR=$ZELLIJ_CONFIG_DIR" -e "TMPDIR=$TMPDIR" -e "_ZO_DATA_DIR=$_ZO_DATA_DIR" \
-    "${z[@]}"
+  "${TM[@]}" new-session -d -s h -x "${2:-160}" -y "${3:-45}" "${ISOLATED[@]}" "${z[@]}"
   ;;
-screen) "${TM[@]}" capture-pane -p -t h ;;
-keys) "${TM[@]}" send-keys -t h "$@" ;;
+cli)
+  mkdir -p "$ZELLIJ_SOCKET_DIR" "$XDG_CACHE_HOME" "$ZELLIJ_CONFIG_DIR" "$TMPDIR" "$_ZO_DATA_DIR"
+  write_config
+  [ -n "${ZT_CLI:-}" ] || cargo build -q -p zeshij-cli --manifest-path "$ROOT/Cargo.toml"
+  "${TM[@]}" kill-session -t c 2>/dev/null || true
+  : >"$ZT/cli.raw"
+  # An idle pane first, so pipe-pane records the binary's very first byte.
+  "${TM[@]}" new-session -d -s c -x "${ZT_COLS:-160}" -y "${ZT_ROWS:-45}" -c "${ZT_CWD:-$ZT/work}" \
+    "${ISOLATED[@]}" sleep 100000
+  "${TM[@]}" pipe-pane -o -t c "cat >>'$ZT/cli.raw'"
+  # Outside Zellij: whatever started the tmux server, no ZELLIJ* variable reaches the binary.
+  "${TM[@]}" respawn-pane -k -t c -c "${ZT_CWD:-$ZT/work}" env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID \
+    sh -c '"$0" "$@"; echo "ZT-CLI-RC=$?"; exec sleep 100000' "${ZT_CLI:-$ROOT/target/debug/zeshij}" "$@"
+  ;;
+screen) "${TM[@]}" capture-pane -p -t "$T" ;;
+keys) "${TM[@]}" send-keys -t "$T" "$@" ;;
 wait)
   end=$((SECONDS + ${2:-10}))
-  until "${TM[@]}" capture-pane -p -t h | grep -qE -- "$1"; do
+  until "${TM[@]}" capture-pane -p -t "$T" | grep -qE -- "$1"; do
     if ((SECONDS >= end)); then
       echo "TIMEOUT waiting for: $1" >&2
-      "${TM[@]}" capture-pane -p -t h >&2
+      "${TM[@]}" capture-pane -p -t "$T" >&2
       exit 1
     fi
     sleep 0.2
@@ -149,8 +169,8 @@ wait)
 grant)
   end=$((SECONDS + ${1:-3}))
   while ((SECONDS < end)); do
-    if "${TM[@]}" capture-pane -p -t h | grep -qiE 'allow\?|\(y/n\)'; then
-      "${TM[@]}" send-keys -t h y
+    if "${TM[@]}" capture-pane -p -t "$T" | grep -qiE 'allow\?|\(y/n\)'; then
+      "${TM[@]}" send-keys -t "$T" y
       echo "granted"
       exit 0
     fi
@@ -169,7 +189,7 @@ stop)
   "${TM[@]}" kill-server >/dev/null 2>&1 || true
   ;;
 *)
-  echo "usage: scripts/zt.sh fixtures|start|attach|screen|keys|wait|grant|pipe|zj|log|stop" >&2
+  echo "usage: scripts/zt.sh fixtures|start|attach|cli|screen|keys|wait|grant|pipe|zj|log|stop" >&2
   exit 2
   ;;
 esac

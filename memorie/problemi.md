@@ -332,7 +332,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Conseguenza**: il bridge di D35 parte con `zellij attach -c` e il layout di default; il
   client che fa lo switch non porta mai un layout proprio.
 
-## P28 — Il bridge entra nello storico, in `paths` e in zj-radar (DA RISOLVERE, F19.6)
+## P28 — Il bridge entra nello storico, in `paths` e in zj-radar (RISOLTO nel plugin, F19.6)
 
 - **Sintomo** (2026-10-31): dopo i prototipi di D35, nella cache del plugin **reale**
   (`~/.cache/zellij/file:…/zeshij.wasm/plugin_cache/`) `history` aveva solo 5
@@ -345,5 +345,15 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   `zprobe-target` tolta da `paths`; `obsidian → /Dati/Obsidian` lasciata (scritta dal test del
   picker, dato corretto); presenze di zj-radar spostate in
   `~/.claude/tmp/zeshij-test-cleanup-20261031/zj-radar/`.
-- **Soluzione prevista**: F19.6 (D35.6). Le presenze di zj-radar non dipendono da zeshij: il
-  binario riduce il problema rimuovendo il bridge subito.
+- **Soluzione** (F19.6, D36.16): il plugin toglie i bridge da lista e picker e non li scrive
+  in storico e `paths`; 3 test, 4 mutazioni prese. Le presenze di zj-radar non dipendono da
+  zeshij: il binario riduce il problema rimuovendo il bridge subito.
+
+## P29 — std lascia la maschera dei segnali ai figli e dopo `exec` (FATTO DI RUST)
+
+- **Fatto** (2026-10-31, rustc 1.92.0, test temporaneo in `cli/tests/`): con SIGINT e SIGHUP
+  bloccati nel thread principale, `SigBlk` vale `0000000000000003` nel processo, in un figlio di
+  `Command::output()`, in un figlio con `pre_exec` e dopo `CommandExt::exec`.
+- **Conseguenza**: il binario non blocca i segnali per gestirli con `sigwait`: il client
+  fantasma, il client visibile e lo `zellij attach` finale non sentirebbero SIGHUP. Usa un
+  handler con self-pipe (D36.10).

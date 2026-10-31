@@ -2,6 +2,7 @@
 //! a method that returns the [`Effect`]s for `main.rs` to run; nothing here calls the Zellij
 //! host, so the whole flow is tested natively.
 
+use crate::commands::BRIDGE_PREFIX;
 use crate::config::{self, Config, FrecencyConfig, Glyphs, PluginOptions, Sources};
 use crate::format;
 use crate::history;
@@ -337,6 +338,10 @@ fn split_format(args: &str) -> (&str, Option<&str>) {
     (&args[..i], Some(unquoted.unwrap_or(value)))
 }
 
+fn is_bridge(session: &str) -> bool {
+    session.starts_with(BRIDGE_PREFIX)
+}
+
 fn alias_defs(config: &Config) -> Vec<AliasDef<'_>> {
     config
         .sessions
@@ -450,10 +455,13 @@ impl App {
         Vec::new()
     }
 
-    pub fn on_sessions(&mut self, live: Vec<SessionData>, dead: Vec<DeadSession>, layouts: Vec<LayoutData>) -> Vec<Effect> {
+    pub fn on_sessions(&mut self, mut live: Vec<SessionData>, mut dead: Vec<DeadSession>, layouts: Vec<LayoutData>) -> Vec<Effect> {
         if let Some(cur) = live.iter().find(|s| s.is_current) {
             self.current = Some(cur.name.clone());
         }
+        // The binary's bridges live for one command (P28): never in the list, the picker or `last`.
+        live.retain(|s| !is_bridge(&s.name));
+        dead.retain(|s| !is_bridge(&s.name));
         // Ages change every second: rebuild only when what the list shows changes.
         let shown = |l: &[SessionData], d: &[DeadSession]| -> Vec<(String, bool, Vec<String>)> {
             l.iter()
@@ -1238,6 +1246,12 @@ impl App {
         fx
     }
 
+    /// The session this client leaves, for `last`; a bridge of the binary is no session to go
+    /// back to (P28).
+    fn record_left(&self) -> Option<Effect> {
+        self.current.clone().filter(|c| !is_bridge(c)).map(|left| Effect::RecordHistory { left })
+    }
+
     /// Effects of moving this client to an existing session, in the order of D15.
     fn switch_to(&mut self, name: String, path: Option<String>, origin: Origin, zoxide_add: bool) -> Vec<Effect> {
         if self.current.as_deref() == Some(name.as_str()) {
@@ -1247,10 +1261,7 @@ impl App {
             }
             return fx;
         }
-        let mut fx = Vec::new();
-        if let Some(cur) = self.current.clone() {
-            fx.push(Effect::RecordHistory { left: cur });
-        }
+        let mut fx: Vec<Effect> = self.record_left().into_iter().collect();
         if let (true, Some(p)) = (zoxide_add, &path) {
             fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", p), &[]));
         }
@@ -1300,12 +1311,11 @@ impl App {
     /// Effects around a `create` effect, in the order of D15; `path` is recorded in
     /// `/cache/paths` and added to zoxide.
     fn launch(&mut self, name: String, path: Option<String>, create: Effect, warning: Option<String>, origin: Origin) -> Vec<Effect> {
-        let mut fx = Vec::new();
-        if let Some(cur) = self.current.clone() {
-            fx.push(Effect::RecordHistory { left: cur });
-        }
+        let mut fx: Vec<Effect> = self.record_left().into_iter().collect();
         if let Some(path) = path {
-            fx.push(Effect::RecordPath { name: name.clone(), path: path.clone() });
+            if !is_bridge(&name) {
+                fx.push(Effect::RecordPath { name: name.clone(), path: path.clone() });
+            }
             fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", &path), &[]));
         }
         let text = match warning {
@@ -2472,6 +2482,55 @@ mod tests {
                 _ => None,
             })
             .expect("CliOutput")
+    }
+
+    const BRIDGE: &str = "zeshij-bridge-7-1";
+
+    /// P28: the binary's bridges, live or exited, are neither in `list` nor in the picker.
+    #[test]
+    fn bridges_are_never_listed() {
+        let boot_with_bridges = || {
+            let mut app = new_app();
+            boot(&mut app, None, "", Vec::new());
+            let dead = |n: &str| DeadSession { name: n.into(), age_secs: 5 };
+            app.on_sessions(
+                vec![live("main", true), live(BRIDGE, false), live("work", false)],
+                vec![dead("zeshij-bridge-8-2"), dead("old")],
+                Vec::new(),
+            );
+            app
+        };
+        let app = boot_with_bridges();
+        assert_eq!(app.entries.iter().map(Entry::key).collect::<Vec<_>>(), ["zellij:main", "zellij:work", "dead:old"], "picker");
+        let mut app = boot_with_bridges();
+        let text = cli_text(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("list -t"), &no_args())).to_string();
+        assert_eq!(text, "main\nwork\nold\n", "list");
+    }
+
+    /// P28: a switch that starts in a bridge doesn't make it the last session.
+    #[test]
+    fn leaving_a_bridge_is_not_history() {
+        let cfg = "[[session]]\nname = \"proj\"\npath = \"/srv/proj\"\n";
+        for (target, created) in [("work", false), ("proj", true)] {
+            let mut app = new_app();
+            boot(&mut app, Some(cfg), "", vec![live(BRIDGE, true), live("work", false)]);
+            let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(&format!("connect {target}")), &no_args());
+            assert!(fx.iter().any(|e| matches!(e, Effect::Switch { .. } | Effect::Create { .. })), "{fx:?}");
+            assert!(!fx.iter().any(|e| matches!(e, Effect::RecordHistory { .. })), "{fx:?}");
+            assert_eq!(fx.contains(&Effect::RecordPath { name: "proj".into(), path: "/srv/proj".into() }), created, "{fx:?}");
+        }
+    }
+
+    /// P28: `/cache/paths` never gets a session named like a bridge.
+    #[test]
+    fn a_session_named_like_a_bridge_has_no_path() {
+        let mut app = new_app();
+        let cfg = format!("[[session]]\nname = \"{BRIDGE}\"\npath = \"/srv/x\"\n");
+        boot(&mut app, Some(&cfg), "", vec![live("main", true)]);
+        let fx = app.on_pipe(Origin::Message, "connect", Some(BRIDGE), &no_args());
+        assert!(fx.iter().any(|e| matches!(e, Effect::Create { name, .. } if name == BRIDGE)), "{fx:?}");
+        assert!(!fx.iter().any(|e| matches!(e, Effect::RecordPath { .. })), "{fx:?}");
+        assert!(fx.contains(&Effect::RecordHistory { left: "main".into() }));
     }
 
     /// The binary forwards `crate::commands::COMMANDS` (its own test checks its subcommands).

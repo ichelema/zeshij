@@ -1,6 +1,7 @@
 //! `zeshij`: sesh's command line for the zeshij plugin (decisioni.md D35). A thin client: config,
 //! sources, names, layouts and history stay in the plugin; the binary picks a route and forwards.
 
+mod bridge;
 #[path = "../../src/commands.rs"]
 mod commands;
 
@@ -250,13 +251,13 @@ fn main() -> ExitCode {
         Cmd::Root { path: None } if !inside => {
             fail("root without a path needs a Zellij session: run it inside Zellij or pass a path")
         }
-        Cmd::Picker => fail("outside Zellij: not yet"),
+        Cmd::Picker => bridge::picker(),
         cmd if inside => match zellij(&pipe_of(cmd).argv()) {
             Ok(Some(out)) => deliver(&out),
             Ok(None) => fail(PERMISSION_HINT),
             Err(e) => fail(&format!("zellij: {e}")),
         },
-        _ => fail("outside Zellij: not yet"),
+        cmd => bridge::run(&pipe_of(cmd)),
     }
 }
 
