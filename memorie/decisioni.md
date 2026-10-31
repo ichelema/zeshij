@@ -855,3 +855,13 @@ alternative scartate, conseguenze.
   23. Compatibilità con un `.wasm` più vecchio di `--` (sessioni aperte prima dell'installazione,
       che tengono il modulo in memoria): il binario manda `--` solo se il target ha una parola
       che inizia con `-`; gli altri payload sono quelli della funzione zsh.
+  24. P33 (strada 1 scelta dall'utente tra: pulizia nel binario, issue a zj-radar, solo README):
+      `remove()` chiama `forget_radar(name)` dopo `delete-session`, che torna a server chiuso.
+      `forget_radar` cerca nella cache di Zellij (`cache_dir`, come `ProjectDirs::cache_dir`:
+      `$XDG_CACHE_HOME` assoluta, poi `$HOME/.cache`, più `zellij`; macOS
+      `~/Library/Caches/org.Zellij-Contributors.Zellij`) i file `zj-radar.presence.*.json` con
+      `session_name` uguale al bridge e li cancella. La ricerca non segue i link simbolici; gli
+      altri file di zj-radar (`*.presence-writer`, `*.permissions`) restano, come per le sessioni
+      chiuse normalmente. Dipende dal formato interno di zj-radar 0.11.0: se cambia, la pulizia
+      non trova niente e torna il comportamento di P33, senza errori. Test:
+      `the_cache_dir_is_zellijs`, `only_the_bridges_radar_presence_goes`.

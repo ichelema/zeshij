@@ -26,6 +26,7 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, IntoRawFd};
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -76,6 +77,51 @@ fn cleanup() {
 fn remove(name: &str) {
     let _ = zellij_shielded(&args(&["kill-session", name]));
     let _ = zellij_shielded(&args(&["delete-session", "--force", name]));
+    // The server is gone: its zj-radar can't write the file again.
+    forget_radar(name);
+}
+
+/// Zellij's cache dir (`zellij-utils` `ZELLIJ_CACHE_DIR`, from `ProjectDirs::cache_dir`).
+fn cache_dir(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let abs = |k: &str| env(k).filter(|v| v.starts_with('/')).map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        return abs("HOME").map(|h| h.join("Library/Caches/org.Zellij-Contributors.Zellij"));
+    }
+    abs("XDG_CACHE_HOME").or_else(|| abs("HOME").map(|h| h.join(".cache"))).map(|d| d.join("zellij"))
+}
+
+/// zj-radar, a sidebar plugin of the user's layout, runs in the bridge too: its presence file
+/// would list the bridge in the sidebar of every other session for 5 minutes (P33).
+fn forget_radar(name: &str) {
+    if let Some(dir) = cache_dir(|k| std::env::var(k).ok()) {
+        remove_presence(&dir, name);
+    }
+}
+
+/// The `zj-radar.presence.<pid>.json` files of `session` under `dir` (the plugin caches).
+fn remove_presence(dir: &Path, session: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let file = entry.file_name();
+        let file = file.to_string_lossy();
+        // file_type doesn't follow symlinks: no loops.
+        match entry.file_type() {
+            Ok(t) if t.is_dir() => remove_presence(&path, session),
+            Ok(t) if t.is_file() && file.starts_with("zj-radar.presence.") && file.ends_with(".json") => {
+                let of_session = std::fs::read(&path)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                    .is_some_and(|v| v["session_name"] == session);
+                if of_session {
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The ghost is about to be reaped: its pid may belong to another process afterwards.
@@ -417,6 +463,35 @@ pub fn picker() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_cache_dir_is_zellijs() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        assert_eq!(cache_dir(env(&[("XDG_CACHE_HOME", "/c"), ("HOME", "/h")])), Some(PathBuf::from("/c/zellij")));
+        assert_eq!(cache_dir(env(&[("XDG_CACHE_HOME", "rel"), ("HOME", "/h")])), Some(PathBuf::from("/h/.cache/zellij")));
+        assert_eq!(cache_dir(env(&[])), None);
+    }
+
+    #[test]
+    fn only_the_bridges_radar_presence_goes() {
+        let root = std::env::temp_dir().join(format!("zeshij-radar-test-{}", std::process::id()));
+        let cache = root.join("file:/x/zj_radar.wasm/plugin_cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::os::unix::fs::symlink(&root, root.join("loop")).unwrap();
+        let write = |file: &str, body: String| std::fs::write(cache.join(file), body).unwrap();
+        let presence = |session: &str| format!(r#"{{"v":1,"session_name":"{session}","running":0,"tabs":[]}}"#);
+        write("zj-radar.presence.1.json", presence("zeshij-bridge-7-1"));
+        write("zj-radar.presence.2.json", presence("main"));
+        write("zj-radar.presence.3.json", presence("zeshij-bridge-7-10"));
+        write("zj-radar.1.presence-writer", presence("zeshij-bridge-7-1"));
+        write("zj-radar.presence.4.json", "not json".into());
+        remove_presence(&root, "zeshij-bridge-7-1");
+        let mut left: Vec<_> = std::fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(left, ["zj-radar.1.presence-writer", "zj-radar.presence.2.json", "zj-radar.presence.3.json", "zj-radar.presence.4.json"]);
+    }
 
     #[test]
     fn bridge_names_carry_the_pid() {

@@ -15,8 +15,9 @@
   bozza su GitHub (target `0b894f9`, URL provvisorio
   https://github.com/ichelema/zeshij/releases/tag/untagged-2b441c71450f208af002; il tag nasce
   alla pubblicazione; asset scaricato e sha256 uguale al locale). **Prossimo passo**: la bozza
-  va pubblicata dall'utente; P33 (bridge visibili nella barra di zj-radar per 5 minuti) aspetta
-  la scelta dell'utente sulla strada da prendere.
+  va pubblicata dall'utente. P33 (bridge visibili nella barra di zj-radar per 5 minuti) è
+  corretto nel binario (D36.24); binario dei dotfiles, VPS e asset della bozza hanno ancora la
+  versione senza il fix.
   Le sessioni Zellij aperte prima dell'installazione usano il `.wasm` vecchio fino alla chiusura.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
   nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file

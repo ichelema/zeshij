@@ -593,6 +593,10 @@ zeshij <comando>
   picker, segnale) rimuove il bridge (`kill-session`, poi `delete-session --force`, che aspetta
   l'uscita del server), chi arriva dopo aspetta. I due comandi girano in un gruppo di processi
   proprio (`zellij_shielded`): Ctrl-C non li ferma a metà.
+- Dopo la rimozione (anche nello sweep), `forget_radar` cancella i `zj-radar.presence.*.json`
+  con `session_name` = bridge sotto la cache di Zellij (`$XDG_CACHE_HOME/zellij`, poi
+  `~/.cache/zellij`): zj-radar del layout dell'utente gira anche nel bridge e lo mostrerebbe
+  nelle altre sessioni per 5 minuti (P33, D36.24).
 - Il fantasma riceve solo SIGKILL: su SIGTERM un client di Zellij esegue `on_force_close`
   dell'utente, e `"quit"` chiuderebbe la sessione appena creata.
 - Le sonde (`list-clients`, `list-panes`, `list-sessions`) hanno un tentativo e 2 s: una sonda

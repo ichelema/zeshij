@@ -238,3 +238,6 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   3 giri completi PASS con 0 panic. Compatibilità con il `.wasm` vecchio (D36.23).
 - F19.10: installazione nei dotfiles (binario, man, completamento; funzione zsh tolta), commit
   `cd28bb3` dei dotfiles. F19.11: `scripts/release.sh` e release `v0.1.0` in bozza.
+- Installazione anche sulla VPS `infomaniak` (dotfiles, solo i target di zeshij).
+- P33: i bridge comparivano per 5 minuti nella barra di zj-radar delle altre sessioni; fix
+  `forget_radar` nel binario (D36.24), provato nell'ambiente isolato.

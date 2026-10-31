@@ -424,7 +424,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   una sessione nuova può ucciderla (anche dal picker, quando l'utente sceglie una sessione nuova
   mentre il thread del picker sonda: rischio ridotto, non nullo). Difetto da segnalare a Zellij.
 
-## P33 — I bridge compaiono nella barra di zj-radar delle altre sessioni (APERTO, decisione dell'utente)
+## P33 — I bridge compaiono nella barra di zj-radar delle altre sessioni (RISOLTO, D36.24)
 
 - **Contesto** (2026-10-31): l'utente usa zj-radar 0.11.0 (barra RADAR nel layout `zsh`, PC e
   VPS). Ogni barra scrive un file di presenza `zj-radar.presence.<pid>.json` nella cache dei
@@ -448,3 +448,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Strade possibili**: rimuovere dal binario il file di presenza del bridge dopo la rimozione
   (dipende dal formato interno di zj-radar); chiedere a zj-radar di ignorare le sessioni assenti
   dall'elenco di Zellij (`SessionUpdate`); documentare il limite nel README.
+- **Fix** (strada 1, scelta dall'utente; D36.24): `forget_radar` dopo la rimozione del bridge.
+  Prova nello stesso ambiente isolato: RADAR del bridge partito (file `zj-radar.923155.*`), file
+  di presenza del bridge assente subito dopo, barra di `main` senza il bridge a 30 e 70 s
+  (con il binario vecchio la riga compariva dopo circa 40 s).
