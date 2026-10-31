@@ -31,7 +31,9 @@ impl Fake {
     fn run(&self, inside: bool, args: &[&str], env: &[(&str, &str)]) -> Output {
         let path = format!("{}:{}", self.dir.display(), std::env::var("PATH").unwrap());
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_zeshij"));
-        cmd.args(args).env("PATH", path).env("FAKE_DIR", &self.dir).env_remove("ZELLIJ").env_remove("ZELLIJ_SESSION_NAME");
+        // The socket dir too: the binary lists it before every zellij call (P32).
+        cmd.args(args).env("PATH", path).env("FAKE_DIR", &self.dir).env("ZELLIJ_SOCKET_DIR", &self.dir);
+        cmd.env_remove("ZELLIJ").env_remove("ZELLIJ_SESSION_NAME");
         if inside {
             cmd.env("ZELLIJ", "0").env("ZELLIJ_SESSION_NAME", "main");
         }
@@ -61,7 +63,7 @@ fn text(bytes: &[u8]) -> &str {
 fn a_command_is_one_pipe_and_its_answer_goes_to_stdout() {
     let fake = Fake::new("answer");
     let out = fake.run(true, &["connect", "~/code/space dir"], &[("FAKE_STDOUT", "creating session space_dir\n")]);
-    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--", "connect -- ~/code/space dir"]]);
+    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--", "connect ~/code/space dir"]]);
     assert_eq!((out.status.code(), text(&out.stdout), text(&out.stderr)), (Some(0), "creating session space_dir\n", ""));
 }
 
@@ -69,7 +71,7 @@ fn a_command_is_one_pipe_and_its_answer_goes_to_stdout() {
 fn the_command_flag_is_a_pipe_argument() {
     let fake = Fake::new("command");
     let out = fake.run(true, &["cn", "-c", "nvim .", "proj"], &[]);
-    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect -- proj"]]);
+    assert_eq!(fake.calls(), [["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect proj"]]);
     assert_eq!(out.status.code(), Some(0));
     let out = fake.run(true, &["connect", "-c", "a,b", "proj"], &[]);
     assert_eq!(out.status.code(), Some(2), "clap's usage error");
@@ -154,7 +156,8 @@ fn local_commands_never_call_zellij() {
 fn without_zellij_in_path_the_error_says_so() {
     for (inside, args) in [(true, &["list"][..]), (false, &["list", "-c"]), (true, &[][..]), (false, &["connect", "x"])] {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_zeshij"));
-        cmd.args(args).env("PATH", "/var/empty").env_remove("ZELLIJ");
+        let sockets = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-sockets");
+        cmd.args(args).env("PATH", "/var/empty").env("ZELLIJ_SOCKET_DIR", sockets).env_remove("ZELLIJ");
         if inside {
             cmd.env("ZELLIJ", "0");
         }

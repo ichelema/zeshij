@@ -93,3 +93,4 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F19.8 bis | Review avversaria (R10, R11) e fix | FATTO | 13 finding, 11 corretti con test e prove dal vivo | D36.20 |
 | F19.9 | README, Limiti noti, architettura, memorie, commit, push | FATTO | sezione "CLI `zeshij`" (installazione, comandi, codici di uscita, strade dentro e fuori, permessi al primo uso), Limiti noti e Differenze aggiornati, `architettura.md` §14; esempi del README provati nel server di test (`readme-check.sh`) | RIPRESA.md |
 | F19.8 ter | Secondo giro di review (R12, R13, R14) e fix | FATTO | 18 finding (1 media), 13 corretti, 4 lasciati con motivo, 1 cambiato solo nel testo | D36.21 |
+| F19.8 quater | P32: causa (panic di Zellij) e fix | FATTO | bridge in background, attesa dei socket giovani, attesa del socket della destinazione; 3 giri completi PASS, 0 panic | P32, D36.22 |

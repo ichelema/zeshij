@@ -574,7 +574,8 @@ layout e storico restano nel plugin.
 zeshij <comando>
 ├─ help · man · completion ──────► locale, nessuna chiamata a zellij
 ├─ $ZELLIJ ─► zellij pipe --plugin zeshij [--args command=<c>] -- "<payload>"   (picker: launch-or-focus-plugin)
-└─ fuori ─► sweep dei bridge orfani ─► bridge zeshij-bridge-<pid>-<nonce> (layout di default, P27)
+└─ fuori ─► sweep dei bridge orfani ─► bridge zeshij-bridge-<pid>-<nonce> con attach --create-background
+     (layout di default, P27; già inizializzato, P32)
      ├─ comandi: fantasma = zellij attach --create <bridge> sullo slave di un PTY (setsid, TIOCSCTTY,
      │           FD_CLOEXEC, master letto da un thread) ─► client nel bridge ─► pipe --session <bridge>
      │    ├─ list · preview · root <path>: rimozione del bridge, poi la risposta su stdout
@@ -596,6 +597,9 @@ zeshij <comando>
   dell'utente, e `"quit"` chiuderebbe la sessione appena creata.
 - Le sonde (`list-clients`, `list-panes`, `list-sessions`) hanno un tentativo e 2 s: una sonda
   fallita non conta come risposta (il picker resta aperto, l'attesa continua).
+- Nessuna chiamata `zellij` mentre un server è nato da meno di 300 ms (P32: un server sondato
+  prima del suo primo client va in panic); dopo `creating session X` la prima sonda aspetta il
+  socket di X.
 - SIGINT, SIGTERM, SIGHUP: handler con self-pipe `O_CLOEXEC` e un thread che pulisce ed esce con
   `128 + segnale`. Niente maschera bloccata (P29).
 - `kill -9` del binario: il master del PTY si chiude, il fantasma riceve SIGHUP ed esce (P30); il

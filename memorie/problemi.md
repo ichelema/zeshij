@@ -381,7 +381,7 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   invece `There is no active session!` con 1 (per questo C3 passava).
 - **Fix**: D36.19, in `zellij_once`; test `a_session_that_is_not_live_is_an_error`, mutazione presa.
 
-## P32 — Prove dal vivo: a volte il binario non scrive nulla per più di 15 s (APERTO)
+## P32 — Prove dal vivo: a volte il binario non scrive nulla per più di 15 s (RISOLTO lato zeshij: difetto di Zellij)
 
 - **Sintomo** (F19.8, 2026-10-31): in 3 giri completi su circa 8, uno scenario ha trovato il
   terminale vuoto dopo 15 s: C9 (entrambi i comandi `the bridge session … didn't start`), C12
@@ -404,3 +404,22 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   aspetta. Con due binari in parallelo (C9) ognuno può bloccarsi sul bridge dell'altro.
 - **Mitigazioni** (review, D36.20): sonde da 2 s con un tentativo, attesa del fantasma 15 s,
   picker che aspetta finché il client visibile vive. Dopo i fix: 2 giri completi 59 PASS su 59.
+- **Causa trovata** (2026-10-31, diagnosi di `f19-live.mjs` e log di Zellij): un **panic del
+  server** appena avviato, `zellij-server/src/lib.rs:1462:26` (`Option::unwrap()` su `None`),
+  38 volte nel log di test. Ogni comando `zellij` sonda tutti i socket (`get_sessions` →
+  `assert_socket`, `ConnStatus`); alla chiusura di quella connessione il thread di route manda
+  `RemoveClient` (`route.rs:2941`). Se il server non ha ancora ricevuto `FirstClientConnected`,
+  `session_data` è `None` e `RemoveClient` va in panic. Il client che aveva lanciato il server
+  riprova a collegarsi ogni 50 ms per sempre (`connect_to_server`, `os_input_output.rs:297-310`):
+  terminale vuoto, nessun errore. Colto sul fatto: `zellij attach --create zeshij-bridge-…` in
+  `hrtimer_nanosleep` da 15 s, nessun server del bridge vivo; in C5 il server di `beta` muore
+  1 ms dopo l'avvio, sondato dallo script di prova.
+- **Fix** (D36.22): bridge creato con `attach --create-background` (il primo messaggio viaggia
+  nella stessa connessione); nessuna chiamata `zellij` del binario mentre un socket ha meno di
+  300 ms (`wait_for_quiet_servers`, al massimo 3 s; il bridge della run è esente); dopo
+  `creating session X` la prima sonda aspetta che il socket di X esista. Lo script di prova
+  aspetta allo stesso modo prima delle sue sonde.
+- **Esito**: 3 giri completi 59 PASS su 59, **0 panic** nel log durante i giri; C9 5 su 5.
+- **Resta** (fuori da zeshij): qualunque altro comando `zellij` lanciato nel primo istante di
+  una sessione nuova può ucciderla (anche dal picker, quando l'utente sceglie una sessione nuova
+  mentre il thread del picker sonda: rischio ridotto, non nullo). Difetto da segnalare a Zellij.

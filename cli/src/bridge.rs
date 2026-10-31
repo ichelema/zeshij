@@ -12,7 +12,10 @@
 //!   the bridge after the switch or the cancel (D35.5).
 
 use crate::commands::BRIDGE_PREFIX;
-use crate::{PERMISSION_HINT, Pipe, deliver, fail, fail_zellij, probe, zellij, zellij_shielded};
+use crate::{
+    PERMISSION_HINT, Pipe, READY_SESSION, deliver, fail, fail_zellij, probe, sockets, wait_for_quiet_servers, zellij,
+    zellij_shielded,
+};
 use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
@@ -215,12 +218,30 @@ fn open_pty(size: &Winsize) -> io::Result<OpenptyResult> {
     Ok(pty)
 }
 
-/// `zellij attach --create <name>` on the slave of a new PTY, in its own session with that PTY
-/// as controlling terminal; a thread reads the master so the client never blocks on output.
+/// The bridge, with the default layout (P27). `--create-background` sends the first client
+/// message in the same connection: the new server can't get a probe before it (P32).
+fn create_bridge(name: &str) -> Result<(), ExitCode> {
+    match zellij(&args(&["attach", "--create-background", name])) {
+        Ok(Some(out)) if out.status.success() => {
+            let _ = READY_SESSION.set(name.to_string());
+            Ok(())
+        }
+        Ok(Some(out)) => {
+            let _ = io::stderr().write_all(&out.stderr);
+            Err(fail(&format!("zellij couldn't create the bridge session {name}")))
+        }
+        Ok(None) => Err(fail(&format!("zellij didn't create the bridge session {name}"))),
+        Err(e) => Err(fail_zellij(&e)),
+    }
+}
+
+/// `zellij attach <name>` on the slave of a new PTY, in its own session with that PTY as
+/// controlling terminal; a thread reads the master so the client never blocks on output.
 fn spawn_ghost(name: &str) -> io::Result<Child> {
     let pty = open_pty(&caller_size())?;
+    wait_for_quiet_servers();
     let mut cmd = Command::new("zellij");
-    cmd.args(["attach", "--create", name])
+    cmd.args(["attach", name])
         .stdin(pty.slave.try_clone()?)
         .stdout(pty.slave.try_clone()?)
         .stderr(pty.slave);
@@ -255,16 +276,24 @@ pub fn run(pipe: &Pipe) -> ExitCode {
     guard_signals();
     sweep();
     let name = new_bridge_name();
+    set_active(Some(Bridge { name: name.clone(), ghost: None }));
+    if let Err(code) = create_bridge(&name) {
+        cleanup();
+        return code;
+    }
     let mut ghost = match spawn_ghost(&name) {
         Ok(g) => g,
-        Err(e) => return fail_zellij(&e),
+        Err(e) => {
+            cleanup();
+            return fail_zellij(&e);
+        }
     };
     set_active(Some(Bridge { name: name.clone(), ghost: Some(Pid::from_raw(ghost.id() as i32)) }));
     let started = wait_until(CLIENT_WAIT, || clients(&name).unwrap_or(0) > 0 || matches!(ghost.try_wait(), Ok(Some(_))));
     if let Ok(Some(status)) = ghost.try_wait() {
         forget_ghost();
         cleanup();
-        return fail(&format!("zellij attach --create {name} ended ({status}): check the Zellij config with `zellij setup --check`"));
+        return fail(&format!("zellij attach {name} ended ({status}): check the Zellij config with `zellij setup --check`"));
     }
     if !started {
         cleanup();
@@ -289,13 +318,21 @@ pub fn run(pipe: &Pipe) -> ExitCode {
         cleanup(); // before the output: a closed stdout must not leave the bridge behind
         return deliver(&out);
     };
-    if !wait_until(SWITCH_WAIT, || arrived(clients(&name), clients(target))) {
+    let deadline = Instant::now() + SWITCH_WAIT;
+    if answer.starts_with("creating session ") {
+        // The ghost is starting that server now: a probe between our socket check and the
+        // probe's own connections could still hit it (P32), so first its socket, then the quiet.
+        let socket = sockets().join(target);
+        wait_until(SWITCH_WAIT, || socket.exists());
+    }
+    if !wait_until(deadline.saturating_duration_since(Instant::now()), || arrived(clients(&name), clients(target))) {
         cleanup();
         return fail(&format!("no client reached the session {target} within {} s (try: zellij attach {target})", SWITCH_WAIT.as_secs()));
     }
     stop_ghost(&mut ghost);
     cleanup();
     let _ = io::stdout().write_all(answer.as_bytes());
+    wait_for_quiet_servers();
     let e = Command::new("zellij").args(["attach", target]).exec();
     fail(&format!("zellij attach {target}: {e}"))
 }
@@ -354,11 +391,16 @@ pub fn picker() -> ExitCode {
     sweep();
     let name = new_bridge_name();
     set_active(Some(Bridge { name: name.clone(), ghost: None }));
+    if let Err(code) = create_bridge(&name) {
+        cleanup();
+        return code;
+    }
     let helper_name = name.clone();
     thread::spawn(move || open_picker(&helper_name));
     // Ends when the user leaves the session the client is in: the bridge or, after a switch,
     // the chosen one.
-    let status = Command::new("zellij").args(["attach", "--create", &name]).status();
+    wait_for_quiet_servers();
+    let status = Command::new("zellij").args(["attach", &name]).status();
     VISIBLE_DONE.store(true, Ordering::Relaxed);
     cleanup();
     match status {

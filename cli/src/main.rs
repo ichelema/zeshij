@@ -13,9 +13,10 @@ use nix::unistd::Pid;
 use std::io::{self, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
-use std::sync::mpsc;
+use std::path::PathBuf;
+use std::sync::{OnceLock, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// P23: Zellij's CLI sometimes doesn't find a live session; the pipe never left, so trying again
 /// is safe.
@@ -26,6 +27,13 @@ const NO_SESSION_RETRIES: usize = 2;
 const NOT_FOUND: &str = "not found. The following sessions are active:";
 /// Any zellij call; a plugin without permissions never answers (the prompt shows only in the picker).
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// A new Zellij server must not get a probe before its first client (P32): sockets younger than
+/// this get none, for at most `QUIET_MAX`.
+const QUIET: Duration = Duration::from_millis(300);
+const QUIET_MAX: Duration = Duration::from_secs(3);
+/// The bridge of this run, made with `attach --create-background`, which sends the first client
+/// message itself: initialized when the command returns, so no need to wait for it.
+pub static READY_SESSION: OnceLock<String> = OnceLock::new();
 /// A probe answers in milliseconds; one stuck on a server that is shutting down (P32) must not
 /// hold the polling loops for long.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -213,21 +221,24 @@ impl Pipe {
 }
 
 /// The payload as the plugin parses it (`src/commands.rs`): `<command> <args>` in one string
-/// (P19), the flags first, then `--` and the target, or `--format` last, since it takes the rest
-/// of the payload in quotes.
+/// (P19), the flags first, then the target (after `--` when it has a word like a flag), or
+/// `--format` last, since it takes the rest of the payload in quotes.
 fn pipe_of(cmd: Cmd) -> Pipe {
     let flag = |on: bool, f: &str| on.then(|| f.to_string());
     // The plugin reads flags from the payload too: `--` keeps a target like `-x` or `a -r b`.
-    let end = || Some("--".to_string());
+    // Only then: the other payloads stay as a `.wasm` older than `--` reads them, in a session
+    // that still runs it.
+    let end = |target: &str| target.split_whitespace().any(|w| w.starts_with('-')).then(|| "--".to_string());
     let (words, command): (Vec<Option<String>>, _) = match cmd {
         Cmd::Connect { switch, command, root, target } => {
-            (vec![Some("connect".into()), flag(switch, "-s"), flag(root, "-r"), end(), Some(target.join(" "))], command)
+            let target = target.join(" ");
+            (vec![Some("connect".into()), flag(switch, "-s"), flag(root, "-r"), end(&target), Some(target)], command)
         }
-        Cmd::Mkdir { switch, command, path } => (vec![Some("mkdir".into()), flag(switch, "-s"), end(), Some(path)], command),
+        Cmd::Mkdir { switch, command, path } => (vec![Some("mkdir".into()), flag(switch, "-s"), end(&path), Some(path)], command),
         Cmd::Last => (vec![Some("last".into())], None),
         Cmd::Preview { watch, interval, name } => {
             let interval = watch.then(|| format!("--interval {interval}"));
-            (vec![Some("preview".into()), flag(watch, "-w"), interval, end(), Some(name)], None)
+            (vec![Some("preview".into()), flag(watch, "-w"), interval, end(&name), Some(name)], None)
         }
         Cmd::Root { path } => (vec![Some("root".into()), path], None),
         Cmd::List(a) => {
@@ -386,7 +397,49 @@ pub fn probe(argv: &[String]) -> Option<Output> {
     zellij_once(argv, PROBE_TIMEOUT, false).ok().flatten()
 }
 
+/// Zellij's socket dir (`zellij-utils` `ZELLIJ_SOCK_DIR`; the plugin's `naming::name_budget`
+/// computes it the same way).
+fn socket_dir(env: impl Fn(&str) -> Option<String>, uid: u32) -> PathBuf {
+    let set = |k: &str| env(k).filter(|v| !v.is_empty());
+    set("ZELLIJ_SOCKET_DIR")
+        .map(PathBuf::from)
+        .or_else(|| set("XDG_RUNTIME_DIR").filter(|d| d.starts_with('/')).map(|d| PathBuf::from(d).join("zellij")))
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("zellij-{uid}")))
+        .join("contract_version_1")
+}
+
+/// How long to wait before the youngest socket is `QUIET` old; `None`: go.
+fn quiet_wait(ages: impl Iterator<Item = Duration>) -> Option<Duration> {
+    ages.min().filter(|age| *age < QUIET).map(|age| QUIET - age)
+}
+
+/// Zellij's socket dir for this process.
+pub fn sockets() -> PathBuf {
+    socket_dir(|k| std::env::var(k).ok(), nix::unistd::getuid().as_raw())
+}
+
+/// Every zellij command connects to every server (`get_sessions` → `assert_socket`), and a
+/// connection that ends before a new server's first client makes it panic (`RemoveClient` with no
+/// session, `zellij-server/src/lib.rs:1462`): that session never starts and its client waits
+/// forever (P32). The servers this binary makes start this way all the time.
+pub fn wait_for_quiet_servers() {
+    let dir = sockets();
+    let ready = READY_SESSION.get();
+    let end = Instant::now() + QUIET_MAX;
+    while Instant::now() < end {
+        let entries = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+        let ages = entries
+            .filter(|e| ready.is_none_or(|r| e.file_name().to_str() != Some(r.as_str())))
+            .filter_map(|e| e.metadata().ok()?.modified().ok()?.elapsed().ok());
+        match quiet_wait(ages) {
+            Some(wait) => thread::sleep(wait.min(end.saturating_duration_since(Instant::now()))),
+            None => return,
+        }
+    }
+}
+
 fn zellij_once(argv: &[String], timeout: Duration, own_group: bool) -> io::Result<Option<Output>> {
+    wait_for_quiet_servers();
     let mut command = Command::new("zellij");
     command.args(argv).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if own_group {
@@ -471,14 +524,14 @@ mod tests {
     #[test]
     fn payloads_are_what_the_plugin_parses() {
         let cases: &[(&[&str], &str)] = &[
-            (&["connect", "proj"], "connect -- proj"),
-            (&["cn", "proj"], "connect -- proj"),
-            (&["connect", "~/code/space dir"], "connect -- ~/code/space dir"),
-            (&["connect", "two", "words"], "connect -- two words"),
-            (&["connect", "-r", "."], "connect -r -- ."),
-            (&["connect", "--root", "-s", "x"], "connect -s -r -- x"),
-            (&["connect", "-rs", "x"], "connect -s -r -- x"),
-            (&["connect", "--switch", "x"], "connect -s -- x"),
+            (&["connect", "proj"], "connect proj"),
+            (&["cn", "proj"], "connect proj"),
+            (&["connect", "~/code/space dir"], "connect ~/code/space dir"),
+            (&["connect", "two", "words"], "connect two words"),
+            (&["connect", "-r", "."], "connect -r ."),
+            (&["connect", "--root", "-s", "x"], "connect -s -r x"),
+            (&["connect", "-rs", "x"], "connect -s -r x"),
+            (&["connect", "--switch", "x"], "connect -s x"),
             (&["last"], "last"),
             (&["L"], "last"),
             (&["list"], "list"),
@@ -494,13 +547,17 @@ mod tests {
             (&["list", "--format", ""], "list --format ''"),
             (&["list", "--format", "'q'"], "list --format ''q''"),
             (&["list", "--format", "{name}", "-c"], "list -c --format '{name}'"),
-            (&["mkdir", "new"], "mkdir -- new"),
-            (&["md", "-s", "a b"], "mkdir -s -- a b"),
-            (&["preview", "proj"], "preview -- proj"),
-            (&["p", "space dir"], "preview -- space dir"),
-            (&["preview", "-w", "proj"], "preview -w --interval 500ms -- proj"),
-            (&["preview", "--watch", "--interval", "1s", "proj"], "preview -w --interval 1s -- proj"),
-            (&["preview", "--interval", "1s", "proj"], "preview -- proj"),
+            (&["mkdir", "new"], "mkdir new"),
+            (&["md", "-s", "a b"], "mkdir -s a b"),
+            (&["preview", "proj"], "preview proj"),
+            (&["p", "space dir"], "preview space dir"),
+            (&["preview", "-w", "proj"], "preview -w --interval 500ms proj"),
+            (&["preview", "--watch", "--interval", "1s", "proj"], "preview -w --interval 1s proj"),
+            (&["preview", "--interval", "1s", "proj"], "preview proj"),
+            (&["connect", "--", "-x"], "connect -- -x"),
+            (&["connect", "-r", "notes -r old"], "connect -r -- notes -r old"),
+            (&["mkdir", "--", "-new"], "mkdir -- -new"),
+            (&["preview", "-w", "--", "-w x"], "preview -w --interval 500ms -- -w x"),
             (&["root"], "root"),
             (&["r", "/srv/x y"], "root /srv/x y"),
         ];
@@ -557,14 +614,31 @@ mod tests {
     #[test]
     fn the_command_flag_becomes_a_pipe_argument() {
         let argv = |args: &[&str]| pipe(args).argv();
-        assert_eq!(argv(&["connect", "proj"]), ["pipe", "--plugin", "zeshij", "--", "connect -- proj"]);
-        let with = ["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect -- proj"];
+        assert_eq!(argv(&["connect", "proj"]), ["pipe", "--plugin", "zeshij", "--", "connect proj"]);
+        let with = ["pipe", "--plugin", "zeshij", "--args", "command=nvim .", "--", "connect proj"];
         assert_eq!(argv(&["connect", "-c", "nvim .", "proj"]), with);
         assert_eq!(argv(&["connect", "--command=nvim .", "proj"]), with);
         assert_eq!(argv(&["connect", "--command", "a=b", "proj"])[4], "command=a=b", "Zellij keeps '=' in values");
-        assert_eq!(argv(&["mkdir", "-c", "echo Y", "/t/n"])[3..], ["--args", "command=echo Y", "--", "mkdir -- /t/n"]);
+        assert_eq!(argv(&["mkdir", "-c", "echo Y", "/t/n"])[3..], ["--args", "command=echo Y", "--", "mkdir /t/n"]);
         let err = Cli::try_parse_from(["zeshij", "connect", "-c", "a,b", "x"]).unwrap_err().to_string();
         assert!(err.contains("can't contain ','"), "{err}");
+    }
+
+    #[test]
+    fn the_socket_dir_is_zellijs() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        let dir = |pairs| socket_dir(env(pairs), 1001);
+        assert_eq!(dir(&[("ZELLIJ_SOCKET_DIR", "/s"), ("XDG_RUNTIME_DIR", "/run/user/1001")]), PathBuf::from("/s/contract_version_1"));
+        assert_eq!(dir(&[("XDG_RUNTIME_DIR", "/run/user/1001")]), PathBuf::from("/run/user/1001/zellij/contract_version_1"));
+        assert_eq!(dir(&[("ZELLIJ_SOCKET_DIR", ""), ("XDG_RUNTIME_DIR", "relative")]), std::env::temp_dir().join("zellij-1001/contract_version_1"));
+    }
+
+    #[test]
+    fn calls_wait_until_every_socket_is_quiet() {
+        let ms = Duration::from_millis;
+        assert_eq!(quiet_wait([ms(5000), ms(100)].into_iter()), Some(ms(200)), "the youngest counts");
+        assert_eq!(quiet_wait([ms(5000), ms(300)].into_iter()), None);
+        assert_eq!(quiet_wait(std::iter::empty()), None, "no server");
     }
 
     #[test]

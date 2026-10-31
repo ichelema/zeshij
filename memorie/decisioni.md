@@ -845,3 +845,13 @@ alternative scartate, conseguenze.
       | R14.8 messaggi del bridge poco utili | bassa | corretto: `try: zellij attach X`, `zellij setup --check` |
       | R14.9 `-C/--config` non elencato | bassa | corretto (README) |
       | R14 da verificare: `PERMISSION_HINT` per ogni silenzio | — | testo cambiato: "within 10 s: on first use, …" |
+  22. P32 (causa: panic di Zellij su `RemoveClient` prima del primo client): bridge creato con
+      `zellij attach --create-background` e poi `zellij attach` del fantasma o del client
+      visibile; `wait_for_quiet_servers()` prima di ogni chiamata `zellij` e di ogni `attach`
+      (cartella dei socket come `naming::name_budget`; un socket di meno di 300 ms blocca, al
+      massimo 3 s; esente il bridge della run, `READY_SESSION`); dopo `creating session X` la
+      prima sonda aspetta il socket di X. Test: `the_socket_dir_is_zellijs`,
+      `calls_wait_until_every_socket_is_quiet`.
+  23. Compatibilità con un `.wasm` più vecchio di `--` (sessioni aperte prima dell'installazione,
+      che tengono il modulo in memoria): il binario manda `--` solo se il target ha una parola
+      che inizia con `-`; gli altri payload sono quelli della funzione zsh.
