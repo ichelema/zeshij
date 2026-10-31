@@ -5,13 +5,12 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 19 in corso (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
-  completamento, client sottile del plugin dentro e fuori Zellij. Fatti F19.0–F19.8. F19.8:
-  `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri completi PASS); fix trovati dal vivo: attesa dei
-  layout nel plugin (D36.18), PTY `FD_CLOEXEC` (P30), risposta "not found" di Zellij (P31);
-  aperto P32 (a volte il terminale resta vuoto 15 s nei giri completi). Prossimo: review
-  avversaria chiesta dall'utente ("fai fare una revisione del codice quando hai finito"), fix,
-  poi F19.9. F19.10 e F19.11 solo dopo conferma dell'utente.
+- **Fase corrente**: Fase 19 (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
+  completamento, client sottile del plugin dentro e fuori Zellij. **Fatti F19.0–F19.9** e la
+  review avversaria (R10, R11, D36.20). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
+  completi PASS dopo i fix); esempi del README: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/readme-check.sh`. Aperto P32 (blocchi
+  intermittenti nei giri completi, mitigati). **Prossimo passo**: F19.10 (dotfiles) e F19.11
+  (release) **solo dopo una conferma esplicita dell'utente**.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
   nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file
   (`zt.sh cli` compila il CLI da solo).
@@ -39,7 +38,11 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F18.4. F18: 267 test PASS, 10 mutazioni prese
+- **Ultimo passo completato**: F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
+  d'integrazione con un `zellij` finto), clippy pulito (workspace e wasm), `zeshij.wasm`
+  3 216 064 byte con rustc 1.92. Commit `77792db`, `070a8be`, `9cc1c9c`, `8a529c8` e quello di
+  F19.9.
+  Fase 18: F18.4. F18: 267 test PASS, 10 mutazioni prese
   (`~/.claude/tmp/f18/mutate.sh`), clippy pulito (nativo e wasm), `zeshij.wasm` 3 021 987 byte;
   dal vivo `~/.claude/tmp/f18/f18-live.mjs` (11 controlli) PASS.
   F17.5. F17: 265 test PASS, 4 mutazioni prese, clippy pulito,
@@ -65,9 +68,9 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: Fase 19 da F19.1 a F19.9, in ordine. F19.10 (dotfiles) e F19.11
-  (release) solo dopo una conferma esplicita dell'utente. Prove dal vivo solo con
-  `scripts/zt.sh`: mai pipe, sessioni o comandi verso il server Zellij reale (P28).
+- **Prossimo passo**: F19.10 (dotfiles) e F19.11 (release) solo dopo una conferma esplicita
+  dell'utente. Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
+  server Zellij reale (P28).
 - **Risposte dell'utente alle domande della Fase 19** (2026-10-31):
   1. Il limite di 20 agenti non vale più: subagenti quando servono, compresa una review
      avversaria a fine fase.

@@ -224,3 +224,12 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - F19.2–F19.3: comandi e alias di sesh con `clap`, completamento, man page unica, payload come
   la funzione zsh; strada "dentro Zellij" con timeout e ripetizioni di P23, provata con un
   `zellij` finto.
+- F19.4–F19.7: strada "fuori" con bridge e client fantasma nel PTY (`cli/src/bridge.rs`),
+  picker fuori, filtro dei bridge nel plugin (P28), `scripts/zt.sh cli`.
+- F19.8: prove dal vivo C1–C15 con `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs`; trovati e corretti l'attesa dei layout
+  in una sessione nuova (D36.18), il PTY ereditato dal fantasma (P30) e la risposta "not found"
+  di Zellij con exit 0 (P31); resta aperto P32 (blocchi intermittenti nei giri completi).
+- Review avversaria chiesta dall'utente: R10 e R11, 13 finding, 11 corretti (D36.20); dopo i fix
+  2 giri completi 59 PASS su 59, `on_force_close "quit"` provato.
+- F19.9: README (sezione "CLI `zeshij`"), `architettura.md` §14, esempi provati.
+- In attesa della conferma dell'utente: F19.10 (dotfiles) e F19.11 (release).
