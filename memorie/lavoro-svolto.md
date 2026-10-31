@@ -204,3 +204,14 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   `tmux choose-tree`; la pipe `preview` stampa la tab in scala 1:1.
 - 267 test, 10 mutazioni prese, clippy pulito; dal vivo `f18-live.mjs` (11 controlli) PASS.
 - Trovato P26: dopo un resize `dump-screen` unisce le righe ridistribuite; `clear` le separa.
+
+## 2026-10-31 — Fase 19 pianificata: eseguibile `zeshij` (D35)
+
+- L'utente chiede un `zeshij help` che si rilasci con il sorgente, come `sesh`. Dopo il
+  confronto fra help nella funzione zsh, help nel plugin e binario, sceglie un binario Rust
+  che inoltra al plugin.
+- Esperimenti E-cli1–E-cli6 (test.md): la pipe da fuori Zellij serve un client collegato;
+  `list-clients` lo rileva; prototipi `bridge.sh` e `bridge2.sh`. Il relay come primo pannello
+  fallisce (P27). L'utente prova il flash del client visibile e sceglie il client fantasma.
+- Parere esterno con gpt-bridge (D35). Effetti dei prototipi sullo storico reale puliti (P28).
+- Piano della Fase 19 in PLAN.md (F19.1–F19.11, prove C1–C15).

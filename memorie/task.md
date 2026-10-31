@@ -81,3 +81,4 @@ Gli ID corrispondono alle voci di [PLAN.md](../PLAN.md).
 | F18.2 | Prove dal vivo | FATTO | `f18-live.mjs`: 11 controlli PASS; righe unite da `dump-screen` dopo un resize (P26) | P26, test.md |
 | F18.3 | README, architettura, memorie, commit, push | FATTO | — | RIPRESA.md |
 | F18.4 | Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles | FATTO | build `3eb59d8d…` di `9153c23` nel sorgente chezmoi e in `~/.config/zellij/plugins/zeshij.wasm` (stesso sha256); commit `427bd35` dei dotfiles con push; backup dei `.wasm` di F17 in `~/.claude/tmp/zeshij-install-backup/*.f17.bak` | RIPRESA.md |
+| F19.0 | Design, prototipi, parere esterno e pulizia per l'eseguibile `zeshij` | FATTO | prototipi `bridge.sh` (client visibile) e `bridge2.sh` (client fantasma); relay scartato (P27); storico reale pulito (P28); piano F19.1–F19.11 con prove C1–C15 | D35, PLAN.md |

@@ -320,3 +320,30 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Soluzione**: nessuna nel plugin. La riga unita sparisce quando il programma riscrive quelle
   righe: dopo `clear` la stessa riga è di 78 caratteri (provato nel server isolato). README,
   sezione del picker.
+
+## P27 — Il layout dato al client vale anche per le sessioni create dopo uno switch (FATTO DI ZELLIJ)
+
+- **Sintomo** (2026-10-31, prototipo del relay per D35): `zellij --session B
+  --new-session-with-layout relay.kdl`; il relay, unico pannello di B, manda `connect <dir>`.
+  La sessione nuova parte con lo stesso layout: il relay riparte lì, finisce, chiude il suo unico
+  pannello e chiude la sessione di destinazione. Il bridge resta vivo senza client.
+- **Causa**: le opzioni del client (il layout di `-n`) restano nel client, e Zellij le usa per
+  la sessione che lo switch crea. Visto dal vivo, non verificato nel sorgente di Zellij.
+- **Conseguenza**: il bridge di D35 parte con `zellij attach -c` e il layout di default; il
+  client che fa lo switch non porta mai un layout proprio.
+
+## P28 — Il bridge entra nello storico, in `paths` e in zj-radar (DA RISOLVERE, F19.6)
+
+- **Sintomo** (2026-10-31): dopo i prototipi di D35, nella cache del plugin **reale**
+  (`~/.cache/zellij/file:…/zeshij.wasm/plugin_cache/`) `history` aveva solo 5
+  `zeshij-bridge-*` e `zprobe-target`, e `paths` aveva `zprobe-target`; zj-radar aveva 11 file
+  di presenza delle sessioni di prova.
+- **Causa**: lo switch partito dal bridge registra la sessione lasciata (`RecordHistory`), e la
+  sessione creata registra il suo path (`RecordPath`).
+- **Pulizia fatta**: backup `history.bak` e `paths.bak` accanto ai file; `history` svuotato
+  (prima dei test era vuoto: il limite è 50 e c'erano solo le 6 righe dei test); riga
+  `zprobe-target` tolta da `paths`; `obsidian → /Dati/Obsidian` lasciata (scritta dal test del
+  picker, dato corretto); presenze di zj-radar spostate in
+  `~/.claude/tmp/zeshij-test-cleanup-20261031/zj-radar/`.
+- **Soluzione prevista**: F19.6 (D35.6). Le presenze di zj-radar non dipendono da zeshij: il
+  binario riduce il problema rimuovendo il bridge subito.

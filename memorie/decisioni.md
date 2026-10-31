@@ -675,3 +675,56 @@ alternative scartate, conseguenze.
 - **Scartate**: dimensione reale ritagliata (i pannelli a destra escono dalla preview); un
   tasto zoom o le righe a capo (proposte prima, l'utente ha scelto solo la config più larga);
   i pannelli floating sopra la miniatura (`ponytail:` in `capture_panes`).
+
+## D35 — Eseguibile `zeshij`: client sottile con bridge e client fantasma (Fase 19)
+
+- **Contesto**: l'utente vuole un `zeshij help` che si rilasci con il sorgente, come `sesh`
+  (binario Go con cobra: help, man, completamento). Il plugin ha come CLI solo `zellij pipe`, che
+  da fuori Zellij funziona soltanto verso una sessione con un client collegato (P12, P24). La
+  funzione zsh dei dotfiles non viaggia con il repository.
+- **Decisioni**:
+  1. Un binario nativo `zeshij` (`cli/`, pacchetto `zeshij-cli`, workspace con il plugin):
+     `clap` per comandi, help e alias di sesh; `clap_complete` e `clap_mangen` per completamento
+     e man page. Il binario è un client sottile: nessuna logica del plugin (config, sorgenti,
+     nomi, layout, storico).
+  2. Dentro Zellij (`$ZELLIJ` impostata): `zellij pipe --plugin zeshij` per i comandi,
+     `zellij action launch-or-focus-plugin zeshij --floating --move-to-focused-tab` per il picker.
+  3. Fuori da Zellij, sempre una sessione **bridge** univoca `zeshij-bridge-<pid>-<nonce>`,
+     anche se esiste una sessione con un client: una sola strada. Il bridge parte con
+     `zellij attach -c` e il layout di default: un layout del client passa alle sessioni create
+     dallo switch (P27).
+  4. Comandi fuori da Zellij: un **client fantasma** (`zellij attach` in un PTY del binario,
+     output scartato) dà al bridge il client che serve alla pipe. Il terminale dell'utente non
+     mostra mai Zellij: l'utente ha provato il prototipo con il client visibile e ha scelto "più
+     codice ma niente flash". Per `connect`, `last` e `mkdir` lo switch lo fa il fantasma, così
+     la sessione nasce con tutte le regole del plugin; il binario legge la destinazione dalla
+     risposta (`creating session X` / `switching to session X`), stacca il fantasma e collega il
+     terminale vero con `zellij attach X`.
+  5. Picker fuori da Zellij: client visibile nel bridge (il picker è interattivo) e un thread
+     helper che apre il picker e rimuove il bridge dopo lo switch o l'annullo.
+  6. Il plugin ignora le sessioni con il prefisso del bridge nello storico, in `paths`, in
+     `list` e nel picker (P28). Prefisso e lista dei comandi stanno in `src/commands.rs`, senza
+     dipendenze, incluso anche dal CLI: un test controlla che i sottocomandi di `clap` siano
+     quelli del plugin.
+  7. Help in inglese, come sesh e i messaggi del plugin; README in italiano.
+- **Prove** (2026-10-31, test.md): `list-clients` risponde anche senza client; con un client
+  in un PTY la pipe da fuori risponde; prototipi `bridge.sh` (client visibile, 4 casi PASS) e
+  `bridge2.sh` (fantasma: `list -c` in 0,27 s con 37 byte nel terminale, `connect` diretto nella
+  destinazione). Script nella scratchpad della sessione `70982b5d`:
+  `~/.claude/tmp/claude-1001/-Dati-AI-Claude-Trinity/70982b5d-f66e-4f7d-8739-97a617878df0/scratchpad/proto/`.
+- **Parere esterno** (gpt-bridge, deep-reasoner su GPT): stessa impostazione a client sottile;
+  ha proposto il relay come primo pannello del bridge, scartato per P27; ha segnalato storico e
+  liste da proteggere (decisione 6) e i test con un `zellij` finto (F19.3).
+- **Scartate**:
+  - un crate `zeshij-core` estratto da `app.rs`, con il binario che risolve e crea da solo
+    (refactor ampio: risoluzione e creazione sono intrecciate con eventi asincroni e dati di Zellij);
+  - un fallback nel binario con fzf, `zeshij.toml` e zoxide (duplica alias, import, wildcard,
+    nomi git e layout);
+  - un comando `resolve` nel plugin con `attach -c` nel binario (nome e path non bastano per
+    startup command, finestre e layout);
+  - il relay come primo pannello del bridge (P27);
+  - il client visibile nel bridge anche per i comandi (flash di 0,29 s, rifiutato dall'utente);
+  - una pipe "di riscaldamento" persa di proposito verso una sessione senza client (P12, D31):
+    serve solo ai comandi senza switch e dipende da un comportamento di Zellij;
+  - l'help solo nella funzione zsh (non viaggia con il repository) o solo nel plugin (non
+    funziona fuori da Zellij).

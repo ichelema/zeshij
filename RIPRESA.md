@@ -5,7 +5,13 @@
 
 ## Stato attuale
 
-- **Fase corrente**: nessuna. Fase 18 completa. La preview di una sessione viva
+- **Fase corrente**: Fase 19 pianificata, non iniziata (PLAN.md, D35): eseguibile `zeshij`
+  con help, man e completamento, client sottile del plugin dentro e fuori Zellij (bridge e
+  client fantasma in un PTY). F19.0 fatto: prototipi `bridge.sh` e `bridge2.sh` nella scratchpad
+  della sessione `70982b5d`
+  (`~/.claude/tmp/claude-1001/-Dati-AI-Claude-Trinity/70982b5d-f66e-4f7d-8739-97a617878df0/scratchpad/proto/`),
+  P27, P28 (storico reale pulito), esperimenti E-cli in test.md.
+  Fase 18 completa. La preview di una sessione viva
   è la miniatura della tab attiva, come `tmux choose-tree` (D34); P26: dopo un resize
   `dump-screen` unisce le righe ridistribuite. Config dell'utente: `width = "95%"`,
   `height = "90%"` (commit `3aa4309` dei dotfiles). F18.4: build di `9153c23` (sha256 `3eb59d8d…`)
@@ -55,7 +61,9 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: riprendere il tour guidato (cartella `/mnt/data/test_zeshij`) dallo
+- **Prossimo passo**: Fase 19 da F19.1, dopo le risposte alle 2 domande in fondo alla Fase 19
+  di PLAN.md (budget agenti, lingua dell'help). Prove dal vivo solo con `scripts/zt.sh`.
+- **Tour (sospeso)**: riprendere il tour guidato (cartella `/mnt/data/test_zeshij`) dallo
   step 2: una sessione da una cartella zoxide, poi `zeshij last`. Le sessioni già aperte tengono
   in memoria il `.wasm` vecchio: il fix vale nelle sessioni nuove. La sessione `alpha`
   dell'utente ha un'istanza ferma con il `.wasm` vecchio: va chiusa (`ctrl+x` nel picker o
@@ -83,8 +91,9 @@
 
 ## Budget agenti
 
-Limite dell'utente: **20 agenti in totale**. Usati: **19** (19 = revisore R9 della Fase 13). Resta 1.
-La Fase 14 non ha usato agenti.
+Limite dell'utente: **20 agenti in totale**. Usati: **20** (20 = parere esterno della Fase 19).
+Budget esaurito: un nuovo agente serve il consenso dell'utente (domanda 1 della Fase 19).
+Le Fasi 14–18 non hanno usato agenti.
 
 | # | Fase | Agente | Scopo | Esito |
 | --- | --- | --- | --- | --- |
@@ -99,9 +108,11 @@ La Fase 14 non ha usato agenti.
 | 16–17 | F8.7 | R6 fedeltà a sesh e README, R7 robustezza e macchina a stati (`trinity:reviewer`, workflow `zesh-review-f8`, run `wf_725ad846-8b8`) | Review della Fase 8 in sola lettura | fatto: 3 finding bassa → D24; nota di R7 provata dal vivo → P20 |
 | 18 | F11.2 | R8 fedeltà di `list -n` a sesh (`trinity:reviewer`, workflow `zeshij-review-f11`, run `wf_771a803b-bde`; ultracode attivo) | Review della Fase 11 in sola lettura | fatto: 1 finding bassa (commento superato in `format.rs`) → corretto; nessun file scritto |
 | 19 | F13.2 | R9 pipe `preview` (`trinity:reviewer`, workflow `zeshij-review-f13`, run `wf_bff1e4c5-c7a`; ultracode attivo) | Review della Fase 13 in sola lettura | fatto: 4 finding bassa, tutti corretti (D29.7); nota sulle istanze chiuse non riprodotta (P23); nessun file scritto |
+| 20 | F19.0 | parere esterno (`gpt-bridge:deep-reasoner`, modello GPT, chiesto dall'utente) | Architettura del binario: tre contesti, opzioni A/B/C, rischi | fatto: relay come primo pannello (scartato, P27), storico e liste da proteggere (D35.6), test con `zellij` finto |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
-(nessun agente avviato, non conta nel budget).
+(nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è
+fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): non conta.
 
 ## Come riprendere
 
@@ -135,14 +146,21 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
     D32); poi "metti whidh 130" (Fase 17, D33).
 15. "ma vedo solo la preview del panel attivo non di tutta la sessione": miniatura in scala
     scelta dall'utente (Fase 18, D34).
+16. Un `zeshij help` che si rilasci con il sorgente, come sesh; poi "potrei creare anche io un
+    eseguibile in rust che gestisce le sessioni sia fuori sia dentro zellij", con l'help nel
+    binario e i comandi inoltrati al plugin; "preferisco più codice ma evitare quell'effetto"
+    (il flash del client visibile); "scrivi il piano per la implementazione" (Fase 19, D35).
 
 ## Ambiente
 
 - Remote `origin` = `https://github.com/ichelema/zeshij` (privato). Push con `git push`: per
   `https://github.com` git usa l'helper di `gh` tramite lo shim di mise (P21).
-- Rust 1.99.1 dal pacchetto Arch `rust` (senza rustup); target `wasm32-wasip1` dal pacchetto
-  `rust-wasm` (installato). Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
+- Dal 2026-10-31 Rust viene da `rustup` (stable, rustc 1.92.0; il pacchetto Arch `rust` 1.99.1
+  non c'è più); target `wasm32-wasip1` aggiunto con `rustup target add`. 267 test PASS.
+  Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
   Test unitari: `cargo test` (nativo).
+- Cartella del progetto: `/Dati/Sviluppo/Progetti/Personali/20261023_zeshij` (`/Dati` è un link
+  a `/mnt/data`).
 - zellij 0.45.1, tmux 3.8, zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise,
   python 3.13 (mise).
 - `sudo` chiede la password: le installazioni di sistema le fa l'utente.
@@ -153,7 +171,9 @@ Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima d
   del tour `tour-auto` e `alpha`. Tocca solo quelle del tour, a fine tour.
 - Installazione dell'utente: plugin da chezmoi (`dot_config/zellij/plugins/zeshij.wasm`, alias
   `zeshij` senza `config` in `config.kdl.tmpl`); funzione zsh `zeshij`
-  (`dot_config/zsh/functions/zeshij`, `autoload -Uz zeshij`, commit `b4290e4` dei dotfiles);
+  (`dot_config/zsh/functions/zeshij`, `autoload -Uz zeshij`, commit `b4290e4` dei dotfiles;
+  dal 2026-10-31, senza argomenti, apre il picker: plugin dentro Zellij, fzf fuori, commit
+  `9600345` dei dotfiles; la Fase 19 la sostituisce con il binario, F19.10);
   config `~/.config/zeshij/zeshij.toml`, link a `/mnt/data/test_zeshij/zeshij.toml` (il tour).
   `~/.config/sesh/` non esiste più. Il link da togliere alla fine del tour è
   `~/.config/zeshij/zeshij.toml`. `chezmoi status` ha una modifica dell'utente in

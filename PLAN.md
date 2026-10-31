@@ -199,3 +199,85 @@ Criteri per modulo della Fase 3.5 (dettagli in architettura.md §4):
 - [x] F18.2 Prove dal vivo: `f18-live.mjs`
 - [x] F18.3 README, architettura, memorie, commit, push
 - [x] F18.4 Build nel sorgente chezmoi, apply del solo `zeshij.wasm`, commit e push dei dotfiles
+
+### Fase 19 — Eseguibile `zeshij`: help, man, completamento, dentro e fuori Zellij (D35, P27, P28)
+
+Obiettivo: un binario nativo `zeshij`, rilasciato insieme al plugin, che dà help, man page e
+completamento come `sesh` (cobra in Go, `clap` in Rust). Il binario funziona dentro Zellij, fuori
+Zellij e anche senza nessuna sessione con un client. Il binario è un **client sottile**: config,
+sorgenti, nomi, layout e storico restano nel plugin; il binario sceglie la strada e inoltra.
+
+```
+zeshij <comando>
+├─ help · man · completion ──────────────────────► locale, senza Zellij
+├─ $ZELLIJ impostata ─► zellij pipe / launch-or-focus-plugin ─► plugin   (come la funzione zsh)
+└─ fuori da Zellij ─► sessione bridge zeshij-bridge-<pid>-<nonce>, layout di default (P27)
+     ├─ list · preview · root <path> ─► client fantasma in un PTY del binario ─► pipe ─► stdout
+     ├─ connect · last · mkdir ─► il fantasma fa lo switch ─► il binario lo stacca
+     │                            ─► zellij attach <destinazione> nel terminale vero
+     └─ picker ─► client visibile nel bridge + thread helper ─► picker flottante
+```
+
+Il client fantasma è un `zellij attach` in un PTY che nessuno vede: il terminale dell'utente non
+mostra mai l'interfaccia di Zellij per i comandi non interattivi (prototipo `bridge2.sh`, D35).
+
+| Comando (alias di sesh) | Dentro Zellij | Fuori da Zellij |
+| --- | --- | --- |
+| `connect`/`cn` `[-r] [-s] [-c <cmd>] <target>` | pipe, switch del client corrente | fantasma, poi `attach`; `-r` senza sessione corrente → errore |
+| `last`/`L` | pipe | fantasma, poi `attach` |
+| `list`/`l` `[-c -t -z -T -H -d -i -n -b -j] [--format] [--icons-exclude]…` | pipe → stdout | fantasma → stdout |
+| `mkdir`/`md` `[-s] [-c <cmd>] <path>` | pipe | fantasma, poi `attach`; path relativo alla cwd del chiamante |
+| `preview`/`p` `<nome> [-w] [--interval]` | pipe → stdout | fantasma → stdout |
+| `root`/`r` `[path]` | pipe | con path: fantasma; senza path: errore |
+| `picker`/`pk`/`pick`, oppure nessun argomento | `launch-or-focus-plugin --floating --move-to-focused-tab` | bridge visibile + helper |
+| `completion <shell>`, `man` (nascosto) | locale | locale |
+
+| ID | Task | Chi | Criteri di accettazione |
+| --- | --- | --- | --- |
+| F19.0 | Design, prototipi, parere esterno, pulizia degli effetti dei prototipi | orchestratore | D35, P27, P28, test.md del 2026-10-31 |
+| F19.1 | Workspace Cargo: crate radice = plugin, membro `cli/` = pacchetto `zeshij-cli` con `[[bin]] name = "zeshij"`; `default-members = ["."]`; `src/commands.rs` senza dipendenze (`COMMANDS`, `BRIDGE_PREFIX`), usato dal plugin e dal CLI con `#[path]` | orchestratore | `cargo test` della radice: 267 test PASS; `cargo wasm` produce ancora `target/wasm32-wasip1/release/zeshij.wasm`; `cargo build -p zeshij-cli` e `cargo test --workspace` senza avvisi di collisione dei nomi; clippy pulito (nativo, wasm, cli); nessuna dipendenza del CLI nel `.wasm` |
+| F19.2 | Albero dei comandi `clap` (derive) come la tabella sopra, alias di sesh, help in inglese come i messaggi del plugin; `completion <shell>` con `clap_complete`; `man` nascosto con `clap_mangen`; serializzazione del payload come la funzione zsh (`<cmd> <resto>`; `-c`/`--command` → `--args command=<cmd>`) | orchestratore | test a tabella del payload per ogni comando e flag (spazi nei path, `--command=x`, `--icons-exclude` ripetuto, `--format` con spazi); `-c` con una virgola → errore chiaro (Zellij divide `--args` sulle virgole); `Cli::command().debug_assert()`; test di parità: sottocomandi di `clap` = `COMMANDS` |
+| F19.3 | Strada "dentro Zellij": `std::process::Command` con argv (mai una shell); righe `zeshij: …` → stderr ed exit 1; `There is no active session!` → fino a 2 ripetizioni (P23); picker con `launch-or-focus-plugin` | orchestratore | test d'integrazione in `cli/tests/` con un `zellij` finto nel `PATH` che registra argv e risponde da fixture: argv esatti, exit code, stderr, ripetizioni |
+| F19.4 | Strada "fuori": bridge `zeshij-bridge-<pid>-<nonce>` con `zellij attach -c` e layout di default (P27); client fantasma in un PTY (`nix`: `openpty`, `setsid` e `TIOCSCTTY` in `pre_exec`, dimensione del terminale del chiamante, master svuotato da un thread); guard di pulizia (kill del fantasma, `kill-session`, `delete-session`) anche con SIGINT, SIGTERM e SIGHUP; sweep dei bridge con PID morto; attese con `list-clients` (fantasma ≤ 5 s, risposta ≤ 10 s); switch: destinazione da `creating session X` / `switching to session X`, arrivo = X viva con più client di prima, poi kill del fantasma, attesa della fine del bridge, `zellij attach X` | orchestratore | unit test: nome e PID del bridge, decisione dello sweep, parsing delle risposte (anche `creating session X (avviso)`), condizione di arrivo; timeout → messaggio che suggerisce `zeshij` (picker) per accettare i permessi al primo uso |
+| F19.5 | Picker fuori da Zellij: `zellij attach -c <bridge>` visibile; un thread helper aspetta il client, apre il picker, poi aspetta lo switch (0 client nel bridge) o la chiusura del pannello del picker; poi rimuove il bridge | orchestratore | lettura di `list-panes` con un parser vero (tabella o `-j` con `serde_json`), provato su output reale catturato in `zt.sh`; nessun `grep` sul JSON |
+| F19.6 | Plugin: le sessioni con `BRIDGE_PREFIX` non entrano mai nello storico (`RecordHistory`), in `paths`, in `list` e nel picker (vive ed EXITED) (P28) | orchestratore | unit test prima del fix; mutazioni (prefisso ignorato in ognuno dei 4 punti → un test fallisce); `cargo wasm` senza warning |
+| F19.7 | `scripts/zt.sh cli <args>`: esegue il CLI (`ZT_CLI`, default `target/debug/zeshij`) in una finestra tmux del server di test, con `pipe-pane` che salva i byte grezzi del terminale | orchestratore | il CLI vede solo l'ambiente isolato (`ZELLIJ_SOCKET_DIR`, `ZELLIJ_CONFIG_DIR`, `XDG_CACHE_HOME`, `TMPDIR`, `_ZO_DATA_DIR`); i byte grezzi permettono di controllare `ESC[?1049h` e `Bye from Zellij` |
+| F19.8 | Prove dal vivo C1–C15 (tabella sotto) con `f19-live.mjs` | orchestratore | tutte PASS, registrate in test.md; nessun `zeshij-bridge-*` rimasto dopo ogni prova; storico di test senza bridge |
+| F19.9 | README (sezione "CLI `zeshij`": build, installazione, help, man, completamento, le tre strade, limiti), "Limiti noti" (pipe senza client: il CLI la evita), architettura.md (nuova sezione CLI), memorie, commit, push | orchestratore | esempi del README eseguiti nel server di test |
+| F19.10 | Dotfiles, **dopo conferma dell'utente**: binario, completamento zsh e man page installati; funzione zsh `zeshij` e `_zeshij_pick` rimosse (la funzione nasconderebbe il binario), con autoload e voce di `.chezmoiignore.tmpl`; apply dei soli target toccati | orchestratore | `zsh -ic 'whence -w zeshij'` → `command`; `zeshij --help`, `man zeshij`, `zeshij <TAB>` funzionano; `chezmoi status` vuoto sui target toccati |
+| F19.11 | Release, **dopo conferma dell'utente**: `scripts/release.sh` → `dist/` con `zeshij.wasm`, `zeshij` (linux x86_64), `zeshij.1` e i completamenti bash, zsh e fish; `gh release create` come bozza | orchestratore | archivio installabile seguendo solo il README; sha256 nel testo della release |
+
+Prove dal vivo della Fase 19 (solo nel server di `scripts/zt.sh`, mai le sessioni dell'utente):
+
+| # | Scenario | Atteso |
+| --- | --- | --- |
+| C1 | `zeshij --help`, `zeshij connect --help`, `zeshij man`, `zeshij completion zsh` senza Zellij | testo corretto, exit 0, nessuna chiamata a `zellij` |
+| C2 | dentro Zellij: `zeshij list -c`, `zeshij connect <dir>`, `zeshij` | stesso output di `zt.sh pipe`; switch; picker flottante |
+| C3 | fuori, nessuna sessione viva: `zeshij list -c` | solo l'output, niente `ESC[?1049h` né `Bye from Zellij` nei byte grezzi; meno di 1 s; nessun bridge rimasto, né vivo né EXITED |
+| C4 | fuori: `zeshij connect <dir di fixture>` | terminale nella sessione nuova, cwd giusta, layout di default e non quello del bridge; nessun bridge; storico senza bridge |
+| C5 | fuori: `zeshij last` dopo C4 e un'altra sessione | ritorno alla sessione precedente |
+| C6 | fuori: picker, poi `Esc`; picker, poi una scelta | ritorno alla shell senza bridge; terminale nella sessione scelta |
+| C7 | fuori: `zeshij list -T` | i layout di test ci sono (README, "Primo secondo di una sessione"); se mancano, fix nel plugin con un'attesa limitata e un test |
+| C8 | fuori: `zeshij connect nope` | `no connection found for 'nope'` su stderr, exit 1, nessun bridge |
+| C9 | fuori: 2 `zeshij list -c` in parallelo | entrambi corretti, nessun bridge |
+| C10 | `kill -9` del CLI a metà comando, poi un altro comando | il secondo comando rimuove il bridge orfano |
+| C11 | `XDG_CACHE_HOME` senza permessi salvati: `zeshij list`; poi `zeshij` | il primo esce per timeout con il suggerimento; il picker mostra la richiesta dei permessi e dopo il consenso tutto funziona |
+| C12 | fuori, da una cwd di fixture: `zeshij mkdir sub` | cartella e sessione relative alla cwd del chiamante |
+| C13 | `zeshij connect -c 'echo X' <dir>`; `zeshij mkdir -c 'echo Y' <path>` | il comando parte nella sessione nuova |
+| C14 | fuori, con la sessione X già aperta in un altro client: `zeshij connect X` | terminale in X con 2 client; l'altro client non si sposta |
+| C15 | fuori, tmux 120x40: `zeshij connect <dir nuova>` | la sessione nuova ha la dimensione del terminale del chiamante |
+
+Fuori perimetro: lettura dei comandi tramite una sessione che ha già un client (ottimizzazione,
+dopo C3); completamento dinamico dei nomi delle sessioni; Windows; `clone` e `window`.
+
+Rischi: il primo uso senza permessi salvati (C11); i layout in un bridge appena creato (C7);
+le shell del `default_layout` dell'utente partono anche nel bridge (prototipo: 0,27 s in totale);
+macOS non provato (il PTY con `nix` lo supporta).
+
+Domande per l'utente prima di F19.1:
+
+1. **Budget agenti**: 20 usati su 20 (RIPRESA.md). Piano senza agenti, oppure un nuovo budget per
+   uno o due revisori a fine fase?
+2. **Lingua dell'help**: inglese, come sesh e i messaggi del plugin (scelta di default).
+
+- [x] F19.0 · [ ] F19.1 · [ ] F19.2 · [ ] F19.3 · [ ] F19.4 · [ ] F19.5 · [ ] F19.6 · [ ] F19.7 · [ ] F19.8 · [ ] F19.9 · [ ] F19.10 · [ ] F19.11
