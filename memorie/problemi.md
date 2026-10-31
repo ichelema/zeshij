@@ -423,3 +423,28 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **Resta** (fuori da zeshij): qualunque altro comando `zellij` lanciato nel primo istante di
   una sessione nuova può ucciderla (anche dal picker, quando l'utente sceglie una sessione nuova
   mentre il thread del picker sonda: rischio ridotto, non nullo). Difetto da segnalare a Zellij.
+
+## P33 — I bridge compaiono nella barra di zj-radar delle altre sessioni (APERTO, decisione dell'utente)
+
+- **Contesto** (2026-10-31): l'utente usa zj-radar 0.11.0 (barra RADAR nel layout `zsh`, PC e
+  VPS). Ogni barra scrive un file di presenza `zj-radar.presence.<pid>.json` nella cache dei
+  plugin e legge quelli delle altre sessioni; una sessione senza aggiornamenti è attenuata dopo
+  90 s e rimossa dopo 300 s (docs `using.md`, `producers.md`). Non c'è un'opzione per escludere
+  sessioni (`configuration.md`).
+- **Causa**: il bridge usa il layout predefinito (P27), quindi carica anche RADAR, che scrive la
+  presenza del bridge. La presenza resta dopo la rimozione del bridge.
+- **Prova** (server isolato, `ZT=~/.claude/tmp/zr`, layout `default.kdl` con RADAR, script
+  `radar-bridge.sh` nello scratchpad della sessione): dopo un `zeshij list -c` fuori da Zellij
+  esiste `zj-radar.presence.*.json` con `zeshij-bridge-881511-82456`; dopo circa 40 s la barra
+  di `main` mostra la riga `zeshij-bridge-881511-82456`, ancora presente a 70 s; il bridge non è
+  in `list-sessions`.
+- **Rischio**: una riga per ogni comando `zeshij` dato fuori da Zellij, per 5 minuti. Un clic
+  sulla riga (o `session-next`) cambia sessione verso un nome che non esiste. Non provato: se
+  Zellij crea una sessione con quel nome, lo sweep del comando `zeshij` successivo la tratta come
+  bridge orfano (PID morto) e la chiude.
+- **Stesso meccanismo sulla VPS** (non un difetto di zeshij): dopo un `kill-all-sessions` la barra
+  di una sessione nuova mostra le sessioni appena chiuse; il passaggio a una di quelle la
+  riapre (EXITED → ripristinata). Visto il 2026-10-31 con `inventive-magpie` e `didactic-goose`.
+- **Strade possibili**: rimuovere dal binario il file di presenza del bridge dopo la rimozione
+  (dipende dal formato interno di zj-radar); chiedere a zj-radar di ignorare le sessioni assenti
+  dall'elenco di Zellij (`SessionUpdate`); documentare il limite nel README.
