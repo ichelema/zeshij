@@ -47,6 +47,9 @@ pub enum Effect {
     /// `switch_session_with_layout` with `LayoutInfo::BuiltIn(layout)` when `builtin`, else
     /// `LayoutInfo::File(layout)`: a name in the layout dir or a path (D21).
     CreateFromLayout { name: String, cwd: String, layout: String, builtin: bool },
+    /// `ctrl+n` (D38): as Zellij's session manager, no cwd; `name: None` = a random name,
+    /// `layout: None` = Zellij's default layout (`switch_session_with_cwd`).
+    NewSession { name: Option<String>, layout: Option<String>, builtin: bool },
     /// `kill_sessions`, then [`App::on_removed`].
     Kill { name: String },
     /// `delete_dead_session`, then [`App::on_removed`].
@@ -150,6 +153,20 @@ struct Rename {
     input: String,
 }
 
+/// The `ctrl+n` prompt (D38): the name, then, once `filter` is set, the layout list.
+#[derive(Default)]
+struct NewPrompt {
+    name: String,
+    filter: Option<String>,
+    cursor: usize,
+}
+
+impl NewPrompt {
+    fn input(&mut self) -> &mut String {
+        self.filter.as_mut().unwrap_or(&mut self.name)
+    }
+}
+
 #[derive(Default)]
 struct Preview {
     key: Option<String>,
@@ -221,6 +238,7 @@ pub struct App {
     status: Option<String>,
     confirm: Option<Confirm>,
     rename: Option<Rename>,
+    new_prompt: Option<NewPrompt>,
     preview_on: bool,
     preview: Preview,
 
@@ -383,6 +401,7 @@ impl App {
             status: None,
             confirm: None,
             rename: None,
+            new_prompt: None,
             preview_on: opts.preview.unwrap_or(false),
             preview: Preview::default(),
             visible: true,
@@ -512,6 +531,10 @@ impl App {
             fx.extend(self.rename_key(r, key, ctrl, alt));
             return fx;
         }
+        if let Some(n) = self.new_prompt.take() {
+            fx.extend(self.new_prompt_key(n, key, ctrl, alt));
+            return fx;
+        }
         let half = (self.list_rows / 2).max(1) as isize;
         match key.bare_key {
             BareKey::Char('c') if ctrl => fx.extend(self.close()),
@@ -522,7 +545,8 @@ impl App {
             BareKey::Up => self.move_cursor(-1),
             BareKey::Char('p' | 'k') if ctrl => self.move_cursor(-1),
             BareKey::Down => self.move_cursor(1),
-            BareKey::Char('n' | 'j') if ctrl => self.move_cursor(1),
+            BareKey::Char('j') if ctrl => self.move_cursor(1),
+            BareKey::Char('n') if ctrl && self.can_connect() => self.new_prompt = Some(NewPrompt::default()),
             BareKey::Char('u') if ctrl => self.move_cursor(-half),
             BareKey::Char('d') if ctrl => self.move_cursor(half),
             BareKey::Char('x') if ctrl => self.ask_remove(),
@@ -573,6 +597,11 @@ impl App {
         self.status = None;
         let text: String = text.chars().filter(|c| !c.is_control()).collect();
         let mut fx = self.arm_refresh();
+        if let Some(n) = &mut self.new_prompt {
+            n.input().push_str(&text);
+            n.cursor = 0;
+            return fx;
+        }
         let q = format!("{}{text}", self.query);
         fx.extend(self.set_query(q, true));
         fx.extend(self.sync_preview());
@@ -1930,6 +1959,84 @@ impl App {
         fx
     }
 
+    fn new_prompt_key(&mut self, mut n: NewPrompt, key: &KeyWithModifier, ctrl: bool, alt: bool) -> Vec<Effect> {
+        let layouts = n.filter.is_some();
+        match key.bare_key {
+            BareKey::Char('c') if ctrl => return self.close(),
+            BareKey::Esc if !layouts => return Vec::new(),
+            BareKey::Esc => n.filter = None,
+            BareKey::Enter | BareKey::Char('\n') if !layouts => return self.new_prompt_name(n),
+            BareKey::Enter | BareKey::Char('\n') => return self.new_prompt_create(n),
+            BareKey::Up if layouts => n.cursor = n.cursor.saturating_sub(1),
+            BareKey::Char('p' | 'k') if ctrl && layouts => n.cursor = n.cursor.saturating_sub(1),
+            BareKey::Down if layouts => n.cursor += 1,
+            BareKey::Char('n' | 'j') if ctrl && layouts => n.cursor += 1,
+            // The input changes: the filtered list starts again from its top.
+            BareKey::Backspace => {
+                n.input().pop();
+                n.cursor = 0;
+            }
+            BareKey::Char('u') if ctrl => {
+                n.input().clear();
+                n.cursor = 0;
+            }
+            BareKey::Char(c) if !ctrl && !alt => {
+                n.input().push(c);
+                n.cursor = 0;
+            }
+            _ => {}
+        }
+        let last = self.layout_hits(n.filter.as_deref().unwrap_or_default()).len().max(1) - 1;
+        n.cursor = n.cursor.min(last);
+        self.new_prompt = Some(n);
+        Vec::new()
+    }
+
+    /// Zellij's `validate_session_name` checks; a name in use connects to that session, as sesh
+    /// `connect` (a live one switches, an EXITED one is resurrected).
+    fn new_prompt_name(&mut self, mut n: NewPrompt) -> Vec<Effect> {
+        let name = n.name.trim().to_string();
+        if name.contains('/') || name == "." || name == ".." {
+            self.status = Some(format!("Invalid session name: {name}"));
+        } else if !name.is_empty() && (self.live.iter().any(|s| s.name == name) || self.dead.iter().any(|s| s.name == name)) {
+            let path = self.paths.get(&name).cloned();
+            return self.switch_to(name, path, Origin::Picker, true);
+        } else {
+            n.filter = Some(String::new());
+            n.cursor = 0;
+        }
+        self.new_prompt = Some(n);
+        Vec::new()
+    }
+
+    fn new_prompt_create(&mut self, n: NewPrompt) -> Vec<Effect> {
+        let name = Some(n.name.trim().to_string()).filter(|s| !s.is_empty());
+        let (layout, builtin) = if self.layouts.is_empty() {
+            (None, false)
+        } else {
+            let hits = self.layout_hits(n.filter.as_deref().unwrap_or_default());
+            match hits.get(n.cursor).and_then(|h| match h.row {
+                Row::Item(k) => self.layouts.get(k),
+                Row::Alias(_) => None,
+            }) {
+                Some(l) => (Some(l.name.clone()), l.builtin),
+                None => {
+                    self.new_prompt = Some(n);
+                    return Vec::new();
+                }
+            }
+        };
+        let shown = name.clone().unwrap_or_default();
+        self.launch(shown, None, Effect::NewSession { name, layout, builtin }, None, Origin::Picker)
+    }
+
+    /// `available_layouts` in Zellij's order (its `default_layout` first, then by name), fuzzy
+    /// filtered as in its session manager.
+    fn layout_hits(&self, filter: &str) -> Vec<Hit> {
+        let items: Vec<Candidate> = self.layouts.iter().map(|l| Candidate { name: &l.name, alias: None }).collect();
+        matcher::filter(&items, &[], filter, &FilterOptions { alias_prefix: None, separator_aware: false })
+    }
+
     fn on_zoxide_removed(&mut self, path: Option<String>, exit: Option<i32>, err: &str) -> Vec<Effect> {
         if exit == Some(0) {
             self.zoxide.retain(|z| Some(&z.path) != path.as_ref());
@@ -1963,7 +2070,12 @@ impl App {
         lines.truncate(rows - help as usize);
         lines.resize(rows - help as usize, String::new());
         if help {
-            lines.push("\x1b[2m  enter connect · ctrl+x remove · ctrl+r rename · tab preview · esc close\x1b[22m".into());
+            let keys = match self.new_prompt.as_ref().map(|n| n.filter.is_some()) {
+                Some(false) => "enter choose a layout · esc cancel",
+                Some(true) => "enter create · esc back",
+                None => "enter connect · ctrl+n new · ctrl+x remove · ctrl+r rename · tab preview · esc close",
+            };
+            lines.push(format!("\x1b[2m  {keys}\x1b[22m"));
         }
         lines.truncate(rows);
         if let Some(c) = &self.confirm {
@@ -2021,6 +2133,16 @@ impl App {
             // ponytail: a name wider than the row is cut at the end, cursor included; fine for names.
             return format!("  \x1b[33mRename {}:\x1b[39m {}\x1b[7m \x1b[27m", ui::visible(&r.old), ui::visible(&r.input));
         }
+        if let Some(n) = &self.new_prompt {
+            return match &n.filter {
+                None => format!("  \x1b[33mNew session:\x1b[39m {}\x1b[7m \x1b[27m", ui::visible(&n.name)),
+                Some(f) => {
+                    let name = n.name.trim();
+                    let name = if name.is_empty() { "a random name".into() } else { ui::visible(name) };
+                    format!("  \x1b[33mLayout for {name}:\x1b[39m {}\x1b[7m \x1b[27m", ui::visible(f))
+                }
+            };
+        }
         let prompt = ui::visible(&self.config.tui.prompt);
         if self.query.is_empty() {
             return format!("  {prompt}\x1b[7m \x1b[27m\x1b[2m{}\x1b[22m", ui::visible(&self.config.tui.placeholder));
@@ -2065,6 +2187,9 @@ impl App {
         if list_rows == 0 {
             return Vec::new();
         }
+        if let Some((filter, cursor)) = self.new_prompt.as_ref().and_then(|n| Some((n.filter.as_deref()?, n.cursor))) {
+            return self.layout_lines(filter, cursor, list_rows, width);
+        }
         if self.hits.is_empty() {
             let msg = if self.query.is_empty() { "" } else { "  \x1b[2mNo matches\x1b[22m" };
             return vec![msg.to_string()];
@@ -2099,6 +2224,32 @@ impl App {
             .map(|r| match r {
                 None => format!("  \x1b[90m{}\x1b[39m", "─".repeat(width.saturating_sub(2))),
                 Some(i) => self.row_line(*i, width, icons, icon_w, index_mode),
+            })
+            .collect()
+    }
+
+    /// The `ctrl+n` layout step: the cursor row stays in view, without a scroll offset.
+    fn layout_lines(&self, filter: &str, cursor: usize, list_rows: usize, width: usize) -> Vec<String> {
+        const MARK: &str = "\x1b[1;32m> \x1b[22;39m";
+        if self.layouts.is_empty() {
+            return vec![ui::truncate(&format!("{MARK}default\x1b[2m (Zellij's default layout)\x1b[22m"), width)];
+        }
+        let hits = self.layout_hits(filter);
+        if hits.is_empty() {
+            return vec!["  \x1b[2mNo matches\x1b[22m".to_string()];
+        }
+        let first = cursor.saturating_sub(list_rows - 1);
+        hits.iter()
+            .enumerate()
+            .skip(first)
+            .take(list_rows)
+            .filter_map(|(i, h)| {
+                let Row::Item(k) = h.row else { return None };
+                let l = self.layouts.get(k)?;
+                let mark = if i == cursor { MARK } else { "  " };
+                let name = ui::highlight(&ui::visible(&l.name), &h.positions, "\x1b[1;32m", "\x1b[22;39m");
+                let tag = if l.builtin { "\x1b[2m (built-in)\x1b[22m" } else { "" };
+                Some(ui::truncate(&format!("{mark}{name}{tag}"), width))
             })
             .collect()
     }
@@ -2236,7 +2387,7 @@ mod tests {
                 Effect::CliUnblock(id) => {
                     blocked.remove(id);
                 }
-                Effect::Switch { .. } | Effect::Create { .. } | Effect::CreateFromLayout { .. } | Effect::Close => {
+                Effect::Switch { .. } | Effect::Create { .. } | Effect::CreateFromLayout { .. } | Effect::NewSession { .. } | Effect::Close => {
                     assert!(blocked.is_empty(), "{e:?} with blocked pipes {blocked:?} in {fx:?}")
                 }
                 _ => {}
@@ -2877,6 +3028,104 @@ mod tests {
         assert!(app.on_key(&bare(BareKey::Esc)).is_empty());
         assert!(app.rename.is_none() && app.query.is_empty(), "esc closes the prompt, the query stays empty");
         assert!(!app.closed);
+    }
+
+    fn new_session(name: Option<&str>, layout: Option<&str>, builtin: bool) -> Effect {
+        Effect::NewSession { name: name.map(String::from), layout: layout.map(String::from), builtin }
+    }
+
+    #[test]
+    fn ctrl_j_and_ctrl_k_move_the_cursor_ctrl_n_asks_a_new_session() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+        app.on_key(&ctrl('j'));
+        assert_eq!(app.cursor, 1);
+        app.on_key(&ctrl('k'));
+        assert_eq!(app.cursor, 0);
+        app.on_key(&ctrl('n'));
+        assert_eq!(app.cursor, 0, "ctrl+n no longer moves the cursor");
+        assert!(app.render(20, 80).contains("New session:\x1b[39m \x1b[7m"), "the name starts empty");
+    }
+
+    #[test]
+    fn ctrl_n_creates_a_session_from_the_chosen_layout() {
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        app.on_key(&ctrl('n'));
+        type_text(&mut app, " dev2 ");
+        assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "enter goes to the layout step");
+        let screen = app.render(20, 80);
+        assert!(screen.contains("Layout for dev2:"), "{screen}");
+        // Zellij's own order (its `default_layout` first), as in its session manager.
+        let rows: Vec<&str> = screen.lines().skip(2).take(3).collect();
+        assert!(rows[0].contains("> ") && rows[0].contains("dev") && rows[0].contains("built-in"), "{rows:?}");
+        assert!(rows[1].contains("dev") && !rows[1].contains("built-in") && rows[2].contains("compact"), "{rows:?}");
+        type_text(&mut app, "cmp");
+        let fx = app.on_key(&bare(BareKey::Enter));
+        assert_eq!(fx.first(), Some(&Effect::RecordHistory { left: "main".into() }));
+        assert!(fx.contains(&new_session(Some("dev2"), Some("compact"), true)), "{fx:?}");
+        assert_eq!(fx.last(), Some(&Effect::Close));
+        assert_effect_order(&fx);
+    }
+
+    #[test]
+    fn ctrl_n_with_an_empty_name_lets_zellij_pick_one() {
+        let mut app = new_app();
+        boot_with_layouts(&mut app, None, vec![live("main", true)]);
+        app.on_key(&ctrl('n'));
+        type_text(&mut app, "  ");
+        app.on_key(&bare(BareKey::Enter));
+        assert!(app.render(20, 80).contains("Layout for a random name:"));
+        app.on_key(&ctrl('j'));
+        let fx = app.on_key(&bare(BareKey::Enter));
+        assert!(fx.contains(&new_session(None, Some("dev"), false)), "{fx:?}");
+        // Before Zellij lists the layouts: one row, its default layout.
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        app.on_key(&ctrl('n'));
+        app.on_key(&bare(BareKey::Enter));
+        assert!(app.render(20, 80).contains("default\x1b[2m (Zellij's default layout)"));
+        let fx = app.on_key(&bare(BareKey::Enter));
+        assert!(fx.contains(&new_session(None, None, false)), "{fx:?}");
+    }
+
+    #[test]
+    fn ctrl_n_with_a_used_name_connects_to_that_session() {
+        for (name, switch) in [("work", true), ("old", true), ("main", false)] {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+            app.on_sessions(vec![live("main", true), live("work", false)], vec![DeadSession { name: "old".into(), age_secs: 5 }], Vec::new());
+            app.on_key(&ctrl('n'));
+            type_text(&mut app, name);
+            let fx = app.on_key(&bare(BareKey::Enter));
+            assert_eq!(fx.contains(&Effect::Switch { name: name.into() }), switch, "{name}: {fx:?}");
+            assert!(!fx.iter().any(|e| matches!(e, Effect::NewSession { .. })), "{name}: no layout step");
+            assert_eq!(fx.last(), Some(&Effect::Close), "{name}");
+        }
+    }
+
+    #[test]
+    fn ctrl_n_refuses_bad_names_esc_goes_back_and_paste_types() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        app.on_key(&ctrl('n'));
+        for name in ["a/b", ".", ".."] {
+            app.on_key(&ctrl('u'));
+            type_text(&mut app, name);
+            assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "{name}");
+            assert_eq!(app.status.as_deref(), Some(format!("Invalid session name: {name}").as_str()));
+            assert!(app.new_prompt.is_some(), "{name}: the prompt stays open");
+        }
+        app.on_key(&ctrl('u'));
+        app.on_paste("x\n");
+        assert!(app.query.is_empty(), "a paste goes to the prompt");
+        app.on_key(&bare(BareKey::Enter));
+        type_text(&mut app, "zz");
+        assert!(app.render(20, 80).contains("Layout for x:\x1b[39m zz"));
+        app.on_key(&bare(BareKey::Esc));
+        assert!(app.render(20, 80).contains("New session:\x1b[39m x\x1b[7m"), "esc goes back to the name");
+        assert!(app.on_key(&bare(BareKey::Esc)).is_empty());
+        assert!(app.new_prompt.is_none() && app.query.is_empty() && !app.closed, "esc again cancels");
     }
 
     #[test]

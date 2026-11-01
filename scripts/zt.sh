@@ -63,6 +63,8 @@ plugins {
     }
 }
 keybinds {
+    // As in the user's config: ctrl+n reaches zeshij (new session), not the resize mode.
+    unbind "Ctrl n"
     shared_except "locked" {
         bind "Alt s" { LaunchOrFocusPlugin "zeshij" { floating true; move_to_focused_tab true; }; }
         bind "Alt b" { MessagePlugin "zeshij" { payload "last"; }; }

@@ -132,6 +132,12 @@ impl State {
                     if builtin { LayoutInfo::BuiltIn(layout) } else { LayoutInfo::File(layout, LayoutMetadata::default()) },
                     Some(PathBuf::from(cwd)),
                 ),
+                Effect::NewSession { name, layout: None, .. } => switch_session_with_cwd(name.as_deref(), None),
+                Effect::NewSession { name, layout: Some(layout), builtin } => switch_session_with_layout(
+                    name.as_deref(),
+                    if builtin { LayoutInfo::BuiltIn(layout) } else { LayoutInfo::File(layout, LayoutMetadata::default()) },
+                    None,
+                ),
                 Effect::Kill { name } => {
                     let result = kill_sessions(&[name.as_str()]);
                     queue.extend(app.on_removed(&name, result));

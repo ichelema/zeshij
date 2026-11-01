@@ -255,12 +255,13 @@ layout = "dev"          # ~/.config/zellij/layouts/dev.kdl
 | Tasto | Azione |
 | --- | --- |
 | testo | filtra la lista (fuzzy) |
-| `↑` / `ctrl+k`, `↓` / `ctrl+j` | sposta il cursore (`ctrl+p` e `ctrl+n` funzionano solo con il preset `unlock-first`) |
+| `↑` / `ctrl+k`, `↓` / `ctrl+j` | sposta il cursore (anche `ctrl+p` su, solo con il preset `unlock-first`) |
 | `ctrl+u` / `ctrl+d` | mezza pagina su / giù |
 | `enter` | connect alla voce selezionata |
 | `tab` | apre e chiude la preview (anche `ctrl+o` con il preset `unlock-first`) |
 | `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory. Le voci di `zeshij.toml` e i layout non si rimuovono: sono file da cambiare |
 | `ctrl+r` | rinomina la sessione viva selezionata, anche quella corrente: il prompt parte dal nome attuale, `enter` conferma, `esc` annulla, `ctrl+u` svuota. zeshij rifiuta un nome vuoto, con `/`, `.`, `..` o già usato da una sessione viva o EXITED. Le sessioni EXITED, le voci di `zeshij.toml`, i layout e le directory non si rinominano |
+| `ctrl+n` | crea una sessione nuova, come la scheda "New session" del session-manager di Zellij. Passo 1: il nome (`enter` va avanti, `esc` annulla, `ctrl+u` svuota); un nome vuoto lascia a Zellij un nome casuale, il nome di una sessione viva o EXITED fa connect a quella sessione senza passo 2, `/`, `.` e `..` sono rifiutati. Passo 2: il layout, dalla lista di Zellij (prima il `default_layout`, poi gli altri in ordine alfabetico), filtrabile scrivendo, con `↑`/`↓`, `ctrl+k`/`ctrl+j`; `enter` crea la sessione, `esc` torna al nome. La sessione parte nella directory di default di Zellij. Con il preset di default di Zellij `ctrl+n` apre il resize mode: serve `unbind "Ctrl n"` nei `keybinds` o il preset `unlock-first` |
 | `ctrl+w` | cancella l'ultima parola della query |
 | incolla del terminale | aggiunge il testo alla query (senza a capo e caratteri di controllo) |
 | `esc` | svuota la query; con la query vuota chiude il picker |
@@ -538,6 +539,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | `last` | `session_last_attached` | storico di zeshij: conta solo gli switch fatti con zeshij |
 | Path delle sessioni vive | `session_path` di tmux | solo per le sessioni create da zeshij |
 | `ctrl+x` sulla sessione corrente | kill | rifiutato |
+| Sessione nuova dal picker | non c'è | `ctrl+n`: nome (vuoto = casuale) e layout di Zellij |
 | Preview | `ctrl+o` | `tab` (e `ctrl+o`); messaggio se il pannello è stretto |
 | Dimensione del picker | nel keybinding di tmux (`display-popup -w 50% -h 90%`) | `[tui] width` e `height` in `zeshij.toml` (`130` colonne o `"80%"`) |
 | `[icons]` | `tmux`, `config`, `zoxide`, `tmuxinator` | anche `zellij`, `layout` e `dead` |

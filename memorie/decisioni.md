@@ -879,3 +879,31 @@ alternative scartate, conseguenze.
 4. Dopo il rename riuscito: `RefreshSessions`, `current` aggiornato, e la riga di `/cache/paths`
    passa al nome nuovo (`RecordPath`). Lo storico di `last` non cambia: `pick_last` salta già i
    nomi che non esistono più.
+
+## D38 — Sessione nuova con `ctrl+n` (Fase 21)
+
+1. Tasti (decisi dall'utente): `ctrl+n` = sessione nuova; `ctrl+j`/`ctrl+k` e le frecce muovono
+   il cursore, `ctrl+p` resta su. `ctrl+n` parte solo quando `can_connect()` (liste caricate).
+2. Flusso come `new_session_info.rs` del session-manager di Zellij v0.45.1: passo 1 il nome,
+   passo 2 il layout. Struttura `NewPrompt { name, filter, cursor }`: `filter == None` = passo 1.
+   La riga del prompt e la riga di aiuto cambiano con il passo; un incolla va nel prompt.
+3. Passo 1: `trim`; `/`, `.`, `..` → "Invalid session name: …" con il prompt aperto. Un nome di una
+   sessione viva o EXITED fa `switch_to` (deciso dall'utente, come sesh `connect`): viva = switch,
+   EXITED = resurrezione, corrente = chiude il picker. Nome vuoto = `name: None`, nome casuale di
+   Zellij (provato dal vivo: `arcadian-echidna`).
+4. Passo 2: la lista è `self.layouts` nell'ordine di Zellij. `Layout::list_available_layouts`
+   ordina già con il `default_layout` della config per primo, poi per nome, built-in compresi; il
+   session-manager non riordina. Per questo non c'è una riga "default" in più: sarebbe un doppione.
+   Filtro fuzzy con `matcher::filter` (il session-manager usa lo stesso SkimMatcherV2 e ordina per
+   punteggio). I built-in hanno l'etichetta "(built-in)": un file utente può avere lo stesso nome.
+   I layout con errori non ci sono (Zellij li scarta). Con la lista ancora vuota (primo secondo di
+   una sessione, P18) c'è una sola riga, "default", e la sessione usa il layout di default di Zellij.
+5. Effetto nuovo `Effect::NewSession { name: Option<String>, layout: Option<String>, builtin }`
+   al posto di `Option<String>` nei campi di `Create`/`CreateFromLayout` previsto dal piano: stesso
+   risultato, nessun cambio ai percorsi di creazione esistenti e ai loro test. `main.rs`:
+   `switch_session_with_layout(name, BuiltIn|File, None)`, o `switch_session_with_cwd(name, None)`
+   senza layout. `cwd = None` come il session-manager senza `ctrl+f` (deciso dall'utente). Passa da
+   `launch` (D15): storico, risposta, chiusura; nessun `RecordPath` né `zoxide add` (nessun path).
+6. `scripts/zt.sh`: `unbind "Ctrl n"` nei `keybinds` di test, come la config dell'utente
+   (`clear-defaults=true` senza `Ctrl n`); con il preset di default Zellij lo prende per il resize
+   mode. Il README lo dice.
