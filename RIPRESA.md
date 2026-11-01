@@ -137,6 +137,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 20 | F19.0 | parere esterno (`gpt-bridge:deep-reasoner`, modello GPT, chiesto dall'utente) | Architettura del binario: tre contesti, opzioni A/B/C, rischi | fatto: relay come primo pannello (scartato, P27), storico e liste da proteggere (D35.6), test con `zellij` finto |
 | 21–22 | F19.8 bis | R10 binario (processi, segnali, PTY, pulizia), R11 contratto binario↔plugin e modifiche al plugin (`trinity:reviewer`, chiesti dall'utente: "fai fare una revisione del codice quando hai finito") | Review avversaria in sola lettura | fatto: 13 finding (5 media, 8 bassa), 11 corretti, 1 lasciato, 1 documentato (D36.20); nessun file scritto |
 | 23–25 | F19.8 ter | R12 fix del primo giro, R13 ciclo di vita di `bridge.rs`, R14 documentazione, help e fedeltà a sesh (`trinity:reviewer`, chiesti dall'utente: "fai un altro giro di review") | Secondo giro di review in sola lettura | fatto: 18 finding (1 media, 17 bassa), 13 corretti (D36.21); nessun file scritto nel repository |
+| 26 | F21.3 | R15 `ctrl+n` e fix dell'incolla (`trinity:reviewer`, chiesto dall'utente) | Review avversaria in sola lettura | fatto: 4 finding (1 alta, 3 bassa), 3 corretti, 1 lasciato (D38.7); nessun file scritto |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è

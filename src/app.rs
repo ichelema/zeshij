@@ -1933,6 +1933,8 @@ impl App {
             Some("Session name cannot be empty".to_string())
         } else if new.contains('/') || new == "." || new == ".." {
             Some(format!("Invalid session name: {new}"))
+        } else if new.len() > self.budget {
+            Some(self.too_long())
         } else if self.live.iter().any(|s| s.name == new) || self.dead.iter().any(|s| s.name == new) {
             Some(format!("A session named {new} already exists"))
         } else {
@@ -2002,6 +2004,8 @@ impl App {
         let name = n.name.trim().to_string();
         if name.contains('/') || name == "." || name == ".." {
             self.status = Some(format!("Invalid session name: {name}"));
+        } else if name.len() > self.budget {
+            self.status = Some(self.too_long());
         } else if !name.is_empty() && (self.live.iter().any(|s| s.name == name) || self.dead.iter().any(|s| s.name == name)) {
             let path = self.paths.get(&name).cloned();
             return self.switch_to(name, path, Origin::Picker, true);
@@ -2013,12 +2017,19 @@ impl App {
         Vec::new()
     }
 
-    fn new_prompt_create(&mut self, n: NewPrompt) -> Vec<Effect> {
+    /// Zellij makes the client exit on a socket path past its limit (`naming::name_budget`).
+    fn too_long(&self) -> String {
+        format!("Session name too long (max {} bytes)", self.budget)
+    }
+
+    fn new_prompt_create(&mut self, mut n: NewPrompt) -> Vec<Effect> {
         let name = Some(n.name.trim().to_string()).filter(|s| !s.is_empty());
         let (layout, builtin) = if self.layouts.is_empty() {
             (None, false)
         } else {
             let hits = self.layout_hits(n.filter.as_deref().unwrap_or_default());
+            // A refresh can shorten the list under the cursor.
+            n.cursor = n.cursor.min(hits.len().saturating_sub(1));
             match hits.get(n.cursor).and_then(|h| match h.row {
                 Row::Item(k) => self.layouts.get(k),
                 Row::Alias(_) => None,
@@ -2995,7 +3006,8 @@ mod tests {
         assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "same name: nothing to do");
         assert!(app.rename.is_none());
         app.on_key(&ctrl('r'));
-        for (name, msg) in [("work", "already exists"), ("old", "already exists"), ("a/b", "Invalid session name"), (" ", "cannot be empty")] {
+        let long = "x".repeat(app.budget + 1);
+        for (name, msg) in [("work", "already exists"), ("old", "already exists"), ("a/b", "Invalid session name"), (" ", "cannot be empty"), (long.as_str(), "too long")] {
             app.on_key(&ctrl('u'));
             type_text(&mut app, name);
             assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "{name}");
@@ -3115,11 +3127,12 @@ mod tests {
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
         app.on_key(&ctrl('n'));
-        for name in ["a/b", ".", ".."] {
+        let long = "x".repeat(app.budget + 1);
+        for (name, msg) in [("a/b", "Invalid session name"), (".", "Invalid session name"), ("..", "Invalid session name"), (long.as_str(), "too long")] {
             app.on_key(&ctrl('u'));
-            type_text(&mut app, name);
+            app.on_paste(name);
             assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "{name}");
-            assert_eq!(app.status.as_deref(), Some(format!("Invalid session name: {name}").as_str()));
+            assert!(app.status.as_deref().unwrap_or_default().contains(msg), "{name}: {:?}", app.status);
             assert!(app.new_prompt.is_some(), "{name}: the prompt stays open");
         }
         app.on_key(&ctrl('u'));

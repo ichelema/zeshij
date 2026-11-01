@@ -907,3 +907,11 @@ alternative scartate, conseguenze.
 6. `scripts/zt.sh`: `unbind "Ctrl n"` nei `keybinds` di test, come la config dell'utente
    (`clear-defaults=true` senza `Ctrl n`); con il preset di default Zellij lo prende per il resize
    mode. Il README lo dice.
+7. Review avversaria (R15, `trinity:reviewer`, chiesta dall'utente): 4 finding. F1 (alta) nome di
+   `ctrl+n` oltre `naming::name_budget`: Zellij fa uscire il client (`check_ipc_pipe_length`) →
+   rifiutato con "Session name too long (max N bytes)", prompt aperto; stesso controllo aggiunto a
+   `ctrl+r`. F2 (bassa) cursore oltre la lista dopo un refresh → clamp in `new_prompt_create`.
+   F3 (bassa) con `cwd = None` Zellij usa la `plugin_cwd`, non una "directory di default" → README
+   corretto. F4 (bassa) il filtro dei layout passa da `matcher::mode`: un `#` iniziale è il sigillo
+   dell'index mode e viene tolto; lasciato (nomi di layout con `#` rari). Anche il fix di `on_paste`
+   durante `ctrl+r` (commit `01c8757`): prima il testo andava nella query.
