@@ -260,6 +260,7 @@ layout = "dev"          # ~/.config/zellij/layouts/dev.kdl
 | `enter` | connect alla voce selezionata |
 | `tab` | apre e chiude la preview (anche `ctrl+o` con il preset `unlock-first`) |
 | `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory. Le voci di `zeshij.toml` e i layout non si rimuovono: sono file da cambiare |
+| `ctrl+r` | rinomina la sessione viva selezionata, anche quella corrente: il prompt parte dal nome attuale, `enter` conferma, `esc` annulla, `ctrl+u` svuota. zeshij rifiuta un nome vuoto, con `/`, `.`, `..` o già usato da una sessione viva o EXITED. Le sessioni EXITED, le voci di `zeshij.toml`, i layout e le directory non si rinominano |
 | `ctrl+w` | cancella l'ultima parola della query |
 | incolla del terminale | aggiunge il testo alla query (senza a capo e caratteri di controllo) |
 | `esc` | svuota la query; con la query vuota chiude il picker |

@@ -865,3 +865,17 @@ alternative scartate, conseguenze.
       chiuse normalmente. Dipende dal formato interno di zj-radar 0.11.0: se cambia, la pulizia
       non trova niente e torna il comportamento di P33, senza errori. Test:
       `the_cache_dir_is_zellijs`, `only_the_bridges_radar_presence_goes`.
+
+## D37 — Rinomina delle sessioni con `ctrl+r` (Fase 20)
+
+1. Solo le sessioni vive, corrente compresa (richiesta dell'utente). Le sessioni EXITED, le voci
+   di config, i layout e le directory zoxide danno "Only live Zellij sessions can be renamed".
+2. Un solo percorso per tutte: `run_command(["zellij", "-s", <vecchio>, "action",
+   "rename-session", <nuovo>])`. `rename_session()` del plugin rinomina solo la sessione corrente,
+   e la CLI con `-s` copre anche quella (provato dal vivo: socket e barra di Zellij aggiornati).
+3. Controlli prima del comando, con il prompt che resta aperto: nome vuoto dopo `trim`, `/`,
+   `.`, `..`, nome di una sessione viva o EXITED. Il controllo sui nomi esistenti serve perché
+   Zellij lo fa solo sulle sue cache, che possono essere vuote (zellij-api.md sezione 5, E5b).
+4. Dopo il rename riuscito: `RefreshSessions`, `current` aggiornato, e la riga di `/cache/paths`
+   passa al nome nuovo (`RecordPath`). Lo storico di `last` non cambia: `pick_last` salta già i
+   nomi che non esistono più.

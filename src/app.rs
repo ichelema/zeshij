@@ -144,6 +144,12 @@ struct Confirm {
     yes: bool,
 }
 
+/// The `ctrl+r` prompt: the live session `old` gets the name in `input`.
+struct Rename {
+    old: String,
+    input: String,
+}
+
 #[derive(Default)]
 struct Preview {
     key: Option<String>,
@@ -214,6 +220,7 @@ pub struct App {
     offset: usize,
     status: Option<String>,
     confirm: Option<Confirm>,
+    rename: Option<Rename>,
     preview_on: bool,
     preview: Preview,
 
@@ -375,6 +382,7 @@ impl App {
             offset: 0,
             status: None,
             confirm: None,
+            rename: None,
             preview_on: opts.preview.unwrap_or(false),
             preview: Preview::default(),
             visible: true,
@@ -480,6 +488,7 @@ impl App {
             Some("preview") => self.on_preview(seq, exit, &out, &err),
             Some("pipe-preview") => self.on_pipe_preview(seq, exit, &out, &err),
             Some("zremove") => self.on_zoxide_removed(ctx.get("path").cloned(), exit, &err),
+            Some("rename") => self.on_renamed(ctx.get("old").cloned().unwrap_or_default(), ctx.get("new").cloned().unwrap_or_default(), exit, &err),
             _ => Vec::new(),
         };
         fx.extend(self.sync_preview());
@@ -499,6 +508,10 @@ impl App {
             fx.extend(self.confirm_key(c, key, ctrl));
             return fx;
         }
+        if let Some(r) = self.rename.take() {
+            fx.extend(self.rename_key(r, key, ctrl, alt));
+            return fx;
+        }
         let half = (self.list_rows / 2).max(1) as isize;
         match key.bare_key {
             BareKey::Char('c') if ctrl => fx.extend(self.close()),
@@ -513,6 +526,7 @@ impl App {
             BareKey::Char('u') if ctrl => self.move_cursor(-half),
             BareKey::Char('d') if ctrl => self.move_cursor(half),
             BareKey::Char('x') if ctrl => self.ask_remove(),
+            BareKey::Char('r') if ctrl => self.ask_rename(),
             // Zellij's default preset takes Ctrl o (session mode) first: Tab always gets here.
             BareKey::Tab => self.toggle_preview(),
             BareKey::Char('o') if ctrl => self.toggle_preview(),
@@ -1853,6 +1867,69 @@ impl App {
         }
     }
 
+    fn ask_rename(&mut self) {
+        match self.selected_entry() {
+            Some(e) if e.source == Source::Zellij => self.rename = Some(Rename { input: e.name.clone(), old: e.name }),
+            Some(_) => self.status = Some("Only live Zellij sessions can be renamed".into()),
+            None => {}
+        }
+    }
+
+    fn rename_key(&mut self, mut r: Rename, key: &KeyWithModifier, ctrl: bool, alt: bool) -> Vec<Effect> {
+        match key.bare_key {
+            BareKey::Char('c') if ctrl => return self.close(),
+            BareKey::Esc => return Vec::new(),
+            BareKey::Enter | BareKey::Char('\n') => return self.rename_submit(r),
+            BareKey::Backspace => _ = r.input.pop(),
+            BareKey::Char('u') if ctrl => r.input.clear(),
+            BareKey::Char(c) if !ctrl && !alt => r.input.push(c),
+            _ => {}
+        }
+        self.rename = Some(r);
+        Vec::new()
+    }
+
+    /// Zellij's own checks (`validate_session_name`, `rename-session`) plus the collision check
+    /// it skips with cold caches (zellij-api.md section 5): a clash would orphan the other server.
+    fn rename_submit(&mut self, r: Rename) -> Vec<Effect> {
+        let new = r.input.trim().to_string();
+        if new == r.old {
+            return Vec::new();
+        }
+        let error = if new.is_empty() {
+            Some("Session name cannot be empty".to_string())
+        } else if new.contains('/') || new == "." || new == ".." {
+            Some(format!("Invalid session name: {new}"))
+        } else if self.live.iter().any(|s| s.name == new) || self.dead.iter().any(|s| s.name == new) {
+            Some(format!("A session named {new} already exists"))
+        } else {
+            None
+        };
+        if let Some(e) = error {
+            self.status = Some(e);
+            self.rename = Some(r);
+            return Vec::new();
+        }
+        let argv = ["zellij", "-s", &r.old, "action", "rename-session", &new].map(String::from).to_vec();
+        vec![cmd("rename", argv, &[("old", r.old), ("new", new)])]
+    }
+
+    fn on_renamed(&mut self, old: String, new: String, exit: Option<i32>, err: &str) -> Vec<Effect> {
+        if exit != Some(0) {
+            self.status = Some(format!("Couldn't rename session: {}", first_line(err)));
+            return Vec::new();
+        }
+        if self.current.as_deref() == Some(old.as_str()) {
+            self.current = Some(new.clone());
+        }
+        let mut fx = vec![Effect::RefreshSessions];
+        if let Some(path) = self.paths.remove(&old) {
+            self.paths.insert(new.clone(), path.clone());
+            fx.push(Effect::RecordPath { name: new, path });
+        }
+        fx
+    }
+
     fn on_zoxide_removed(&mut self, path: Option<String>, exit: Option<i32>, err: &str) -> Vec<Effect> {
         if exit == Some(0) {
             self.zoxide.retain(|z| Some(&z.path) != path.as_ref());
@@ -1886,7 +1963,7 @@ impl App {
         lines.truncate(rows - help as usize);
         lines.resize(rows - help as usize, String::new());
         if help {
-            lines.push("\x1b[2m  enter connect · ctrl+x remove · tab preview · esc close\x1b[22m".into());
+            lines.push("\x1b[2m  enter connect · ctrl+x remove · ctrl+r rename · tab preview · esc close\x1b[22m".into());
         }
         lines.truncate(rows);
         if let Some(c) = &self.confirm {
@@ -1940,6 +2017,10 @@ impl App {
     }
 
     fn prompt_line(&self, width: usize) -> String {
+        if let Some(r) = &self.rename {
+            // ponytail: a name wider than the row is cut at the end, cursor included; fine for names.
+            return format!("  \x1b[33mRename {}:\x1b[39m {}\x1b[7m \x1b[27m", ui::visible(&r.old), ui::visible(&r.input));
+        }
         let prompt = ui::visible(&self.config.tui.prompt);
         if self.query.is_empty() {
             return format!("  {prompt}\x1b[7m \x1b[27m\x1b[2m{}\x1b[22m", ui::visible(&self.config.tui.placeholder));
@@ -2742,6 +2823,60 @@ mod tests {
         assert!(app.on_removed("work", Ok(())).contains(&Effect::RefreshSessions));
         app.on_removed("x", Err("boom".into()));
         assert_eq!(app.status.as_deref(), Some("Couldn't remove session: boom"));
+    }
+
+    fn type_text(app: &mut App, text: &str) {
+        text.chars().for_each(|c| _ = app.on_key(&key(c)));
+    }
+
+    #[test]
+    fn ctrl_r_renames_a_live_session_the_current_one_too() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+        app.on_sessions(vec![live("main", true), live("work", false)], vec![DeadSession { name: "old".into(), age_secs: 5 }], Vec::new());
+        app.paths.insert("main".into(), "/p".into());
+        app.on_key(&ctrl('r'));
+        assert!(app.render(20, 80).contains("Rename main:\x1b[39m main\x1b[7m"), "the input starts with the name");
+        assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "same name: nothing to do");
+        assert!(app.rename.is_none());
+        app.on_key(&ctrl('r'));
+        for (name, msg) in [("work", "already exists"), ("old", "already exists"), ("a/b", "Invalid session name"), (" ", "cannot be empty")] {
+            app.on_key(&ctrl('u'));
+            type_text(&mut app, name);
+            assert!(app.on_key(&bare(BareKey::Enter)).is_empty(), "{name}");
+            assert!(app.status.as_deref().unwrap_or_default().contains(msg), "{name}: {:?}", app.status);
+            assert!(app.rename.is_some(), "{name}: the prompt stays open");
+        }
+        app.on_key(&ctrl('u'));
+        type_text(&mut app, "dev");
+        let fx = app.on_key(&bare(BareKey::Enter));
+        let (argv, c) = run_of(&fx, "rename").expect("rename command");
+        assert_eq!(argv, &["zellij", "-s", "main", "action", "rename-session", "dev"]);
+        let c = c.clone();
+        assert!(app.rename.is_none());
+        let fx = app.on_command(Some(0), b"", b"", &c);
+        assert!(fx.contains(&Effect::RefreshSessions), "{fx:?}");
+        assert!(fx.contains(&Effect::RecordPath { name: "dev".into(), path: "/p".into() }), "the path follows the name");
+        assert_eq!(app.current.as_deref(), Some("dev"));
+        app.on_command(Some(1), b"", b"boom\n", &c);
+        assert_eq!(app.status.as_deref(), Some("Couldn't rename session: boom"));
+    }
+
+    #[test]
+    fn ctrl_r_refuses_what_is_not_a_live_session_and_esc_cancels() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true)]);
+        app.on_sessions(vec![live("main", true)], vec![DeadSession { name: "old".into(), age_secs: 5 }], Vec::new());
+        app.on_key(&bare(BareKey::Down));
+        app.on_key(&ctrl('r'));
+        assert!(app.rename.is_none());
+        assert_eq!(app.status.as_deref(), Some("Only live Zellij sessions can be renamed"));
+        app.on_key(&bare(BareKey::Up));
+        app.on_key(&ctrl('r'));
+        type_text(&mut app, "x");
+        assert!(app.on_key(&bare(BareKey::Esc)).is_empty());
+        assert!(app.rename.is_none() && app.query.is_empty(), "esc closes the prompt, the query stays empty");
+        assert!(!app.closed);
     }
 
     #[test]
