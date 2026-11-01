@@ -55,7 +55,7 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
+- **Ultimo passo completato**: F21.3 (fix della review R15, plugin nei dotfiles). Fase 19, F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
   d'integrazione con un `zellij` finto), clippy pulito (workspace e wasm), `zeshij.wasm`
   3 216 064 byte con rustc 1.92. Commit `77792db`, `070a8be`, `9cc1c9c`, `8a529c8` e quello di
   F19.9.
