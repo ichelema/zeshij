@@ -81,8 +81,26 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: nessuno pianificato (Fase 20 completa); in sospeso solo la pubblicazione
-  della release in bozza e il plugin sul PC. Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
+- **Prossimo passo**: Fase 21 (sotto). In sospeso anche la pubblicazione della release in bozza
+  e il plugin sul PC.
+- **Fase 21 — `ctrl+n` nel picker crea una sessione nuova per nome** (richiesta 17, da fare):
+  1. `ctrl+n` apre un prompt come quello di `ctrl+r` (D37: `Rename`, `rename_key`, prompt nella
+     riga della query): `New session: <nome>`, input vuoto, `enter` conferma, `esc` annulla,
+     `backspace` e `ctrl+u` come in `ctrl+r`.
+  2. Nome vuoto dopo `trim`: `switch_session(None)`, e Zellij sceglie un nome casuale
+     `AggettivoNome` (zellij-api.md sezione 3, `commands.rs:672-676,923-935`). Serve un effetto
+     nuovo, oggi `Effect::Switch` vuole un nome.
+  3. Nome dato: stessi controlli di `rename_submit` (`/`, `.`, `..`). Nome di una sessione viva
+     o EXITED: da decidere con l'utente tra connect alla sessione (come sesh `connect`) e rifiuto.
+     Nome nuovo: `Effect::Create` con il layout di default, passando da `launch` (storico,
+     D15). Directory da decidere: `$HOME` o il default di Zellij.
+  4. Conflitto: oggi `ctrl+n` sposta il cursore giù (`src/app.rs`, `'n' | 'j'`, come sesh e
+     fzf). Proposta: `ctrl+n` = nuova sessione; il cursore giù resta su `↓` e `ctrl+j`. Con la
+     config dell'utente (`clear-defaults=true`, `default_mode "locked"`) `ctrl+n` arriva al
+     picker; con il preset di default di Zellij no (README, tabella dei tasti).
+  5. Prima i test (come F20.1), poi codice, riga di aiuto, README (tabella dei tasti e
+     Differenze da sesh), D38 in `decisioni.md`, `task.md`; prova dal vivo con `scripts/zt.sh`;
+     build nei dotfiles come F20.2. Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
   server Zellij reale (P28).
 - **Risposte dell'utente alle domande della Fase 19** (2026-10-31):
   1. Il limite di 20 agenti non vale più: subagenti quando servono, compresa una review
@@ -173,6 +191,8 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
     eseguibile in rust che gestisce le sessioni sia fuori sia dentro zellij", con l'help nel
     binario e i comandi inoltrati al plugin; "preferisco più codice ma evitare quell'effetto"
     (il flash del client visibile); "scrivi il piano per la implementazione" (Fase 19, D35).
+17. "un tasto ctrl+n per creare una nuova sessione per nome, e se il nome lo lascio vuoto crea un
+    nome a caso", "sempre dentro il picker" (Fase 21, da fare).
 
 ## Ambiente
 
