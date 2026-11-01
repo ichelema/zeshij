@@ -102,9 +102,11 @@
   4. Da controllare nel sorgente di Zellij v0.45.1 (`default-plugins/session-manager`) prima di
      scrivere il codice: ordine della lista dei layout, cosa fa con un nome già usato, quale
      directory usa senza `ctrl+f`.
-  5. Ancora da decidere con l'utente: nome di una sessione viva o EXITED (connect o rifiuto);
-     directory della sessione (default di Zellij o `$HOME`). La scelta della directory con il
-     filepicker (`ctrl+f` nel session-manager) resta fuori, salvo richiesta.
+  5. Deciso dall'utente ("1 si, 2 Si", prima opzione di ogni domanda): un nome di una sessione
+     viva o EXITED fa connect alla sessione (viva = switch, EXITED = resurrezione), senza passo
+     del layout, come sesh `connect`; la sessione nuova usa la directory di default di Zellij
+     (nessun `cwd` passato). La scelta della directory con il filepicker (`ctrl+f` nel
+     session-manager) resta fuori, salvo richiesta.
   6. Prima i test (come F20.1), poi codice, README (tabella dei tasti e Differenze da sesh), D38
      in `decisioni.md`, `task.md`; prova dal vivo con `scripts/zt.sh`; build nei dotfiles come
      F20.2.
