@@ -6,8 +6,8 @@
 ## Stato attuale
 
 - **Fase 20** (D37): `ctrl+r` rinomina la sessione viva selezionata, anche la corrente (commit
-  `785d28b`). Plugin `b1e52287…` installato sul PC e nei dotfiles (commit `a02586f`); la VPS
-  `infomaniak` ha ancora il plugin di F19.
+  `785d28b`). Plugin `b1e52287…` installato sulla VPS `infomaniak` (`ov-beb073`, dove gira
+  la sessione) e nei dotfiles (commit `a02586f`); il PC ha ancora il plugin di F19.
 - **Fase corrente**: Fase 19 (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
   completamento, client sottile del plugin dentro e fuori Zellij. **Fase 19 completa**
   (F19.0–F19.11), due giri di review (D36.20, D36.21), P32 risolto (D36.22). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
