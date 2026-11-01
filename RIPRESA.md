@@ -6,9 +6,10 @@
 ## Stato attuale
 
 - **Fase corrente**: Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
-  poi layout; `ctrl+j`/`ctrl+k` muovono il cursore (commit `ae47c60`, 284 test). Plugin
-  `4706760a…` installato sulla VPS `infomaniak` (`ov-beb073`) e nei dotfiles (commit `b0c7214`);
-  backup del `.wasm` di F20 in `~/.claude/tmp/zeshij-install-backup/zeshij.wasm.f20.bak`. Il PC
+  poi layout; `ctrl+j`/`ctrl+k` muovono il cursore (commit `ae47c60`); fix dell'incolla in
+  `ctrl+r` (`01c8757`) e della review R15 (`3f7ce19`, D38.7), 284 test. Plugin `b2d75ab8…`
+  installato sulla VPS `infomaniak` (`ov-beb073`) e nei dotfiles (commit `883d3c9`); backup in
+  `~/.claude/tmp/zeshij-install-backup/zeshij.wasm.f20.bak` e `zeshij.wasm.f21-ae47c60.bak`. Il PC
   ha ancora il plugin di F19: lì serve
   `chezmoi git pull -- --ff-only && chezmoi apply ~/.config/zellij/plugins/zeshij.wasm`.
   Le sessioni Zellij aperte prima usano il `.wasm` vecchio fino alla chiusura.
