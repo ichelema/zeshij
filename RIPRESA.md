@@ -5,11 +5,14 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 20 completa (D37): `ctrl+r` rinomina la sessione viva selezionata,
-  anche la corrente (commit `785d28b`, 279 test). Plugin `b1e52287…` installato sulla VPS
-  `infomaniak` (`ov-beb073`, dove gira la sessione) e nei dotfiles (commit `a02586f`); il PC ha
-  ancora il plugin di F19: lì serve
+- **Fase corrente**: Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
+  poi layout; `ctrl+j`/`ctrl+k` muovono il cursore (commit `ae47c60`, 284 test). Plugin
+  `4706760a…` installato sulla VPS `infomaniak` (`ov-beb073`) e nei dotfiles (commit `b0c7214`);
+  backup del `.wasm` di F20 in `~/.claude/tmp/zeshij-install-backup/zeshij.wasm.f20.bak`. Il PC
+  ha ancora il plugin di F19: lì serve
   `chezmoi git pull -- --ff-only && chezmoi apply ~/.config/zellij/plugins/zeshij.wasm`.
+  Le sessioni Zellij aperte prima usano il `.wasm` vecchio fino alla chiusura.
+- **Fase 20** completa (D37): `ctrl+r` rinomina la sessione viva selezionata (commit `785d28b`).
 - **Fase 19** (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
   completamento, client sottile del plugin dentro e fuori Zellij. **Fase 19 completa**
   (F19.0–F19.11), due giri di review (D36.20, D36.21), P32 risolto (D36.22). Prove dal vivo: `~/.claude/tmp/claude-1001/-Dati-Sviluppo-Progetti-Personali-20261023-zeshij/2e42e71b-857d-4375-bc1d-7a8639080beb/scratchpad/f19-live.mjs` (59 controlli, 2 giri
@@ -81,35 +84,9 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: Fase 21 (sotto). In sospeso anche la pubblicazione della release in bozza
-  e il plugin sul PC.
-- **Fase 21 — `ctrl+n` nel picker crea una sessione nuova, con nome e layout** (richiesta 17,
-  da fare; flusso come la scheda "New session" del session-manager di Zellij):
-  1. Tasti (deciso dall'utente): `ctrl+n` = nuova sessione; cursore con `ctrl+j`/`ctrl+k` e le
-     frecce. `ctrl+p` resta su, come oggi. Cambiare `'n' | 'j'` in `src/app.rs`, la riga di
-     aiuto e la tabella dei tasti del README.
-  2. Passo 1, nome: prompt come `ctrl+r` (D37: `Rename`, `rename_key`, prompt nella riga della
-     query), `New session: <nome>`, input vuoto. `enter` va al passo 2, `esc` annulla,
-     `backspace` e `ctrl+u` come in `ctrl+r`. Controlli di `rename_submit` (`/`, `.`, `..`).
-     Nome vuoto dopo `trim` = nome casuale `AggettivoNome` scelto da Zellij (`name == None`,
-     zellij-api.md sezione 3, `commands.rs:672-676,923-935`).
-  3. Passo 2, layout: la lista mostra i layout di `self.layouts` (built-in e cartella dei
-     layout), filtrabili scrivendo; prima riga "default" = il `default_layout` della config.
-     `enter` crea la sessione, `esc` torna al passo 1. Effetti: con "default"
-     `switch_session_with_cwd`, con un layout `Effect::CreateFromLayout` (D21); il nome diventa
-     `Option<String>` negli effetti di creazione, con `None` per il nome casuale. Passare da
-     `launch` (storico, D15).
-  4. Da controllare nel sorgente di Zellij v0.45.1 (`default-plugins/session-manager`) prima di
-     scrivere il codice: ordine della lista dei layout, cosa fa con un nome già usato, quale
-     directory usa senza `ctrl+f`.
-  5. Deciso dall'utente ("1 si, 2 Si", prima opzione di ogni domanda): un nome di una sessione
-     viva o EXITED fa connect alla sessione (viva = switch, EXITED = resurrezione), senza passo
-     del layout, come sesh `connect`; la sessione nuova usa la directory di default di Zellij
-     (nessun `cwd` passato). La scelta della directory con il filepicker (`ctrl+f` nel
-     session-manager) resta fuori, salvo richiesta.
-  6. Prima i test (come F20.1), poi codice, README (tabella dei tasti e Differenze da sesh), D38
-     in `decisioni.md`, `task.md`; prova dal vivo con `scripts/zt.sh`; build nei dotfiles come
-     F20.2.
+- **Prossimo passo**: nessuna fase pianificata. In sospeso: la pubblicazione della release in
+  bozza (non contiene `ctrl+r` né `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
+  richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
   server Zellij reale (P28).
 - **Risposte dell'utente alle domande della Fase 19** (2026-10-31):
@@ -204,7 +181,7 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
 17. "un tasto ctrl+n per creare una nuova sessione per nome, e se il nome lo lascio vuoto crea un
     nome a caso", "sempre dentro il picker"; poi "mappare ctrl+j e ctrl+k per spostarmi e ctrl+n
     per nuova sessione, e quando si apre nuova sessione mi propone anche il layout da usare come
-    va adesso il gestore di sessioni di Zellij" (Fase 21, da fare).
+    va adesso il gestore di sessioni di Zellij" (Fase 21, D38).
 
 ## Ambiente
 
@@ -212,7 +189,7 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
   `~/.gitconfig` non ha più l'helper di `gh` (P21): push con
   `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`.
 - Dal 2026-10-31 Rust viene da `rustup` (stable, rustc 1.92.0; il pacchetto Arch `rust` 1.99.1
-  non c'è più); target `wasm32-wasip1` aggiunto con `rustup target add`. 279 test PASS (Fase 20).
+  non c'è più); target `wasm32-wasip1` aggiunto con `rustup target add`. 284 test PASS (Fase 21).
   Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
   Test unitari: `cargo test` (nativo).
 - Cartella del progetto: `/Dati/Sviluppo/Progetti/Personali/20261023_zeshij` (`/Dati` è un link
