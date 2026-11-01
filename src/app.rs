@@ -602,6 +602,10 @@ impl App {
             n.cursor = 0;
             return fx;
         }
+        if let Some(r) = &mut self.rename {
+            r.input.push_str(&text);
+            return fx;
+        }
         let q = format!("{}{text}", self.query);
         fx.extend(self.set_query(q, true));
         fx.extend(self.sync_preview());
@@ -3024,7 +3028,9 @@ mod tests {
         assert_eq!(app.status.as_deref(), Some("Only live Zellij sessions can be renamed"));
         app.on_key(&bare(BareKey::Up));
         app.on_key(&ctrl('r'));
-        type_text(&mut app, "x");
+        app.on_paste("x\n");
+        assert!(app.render(20, 80).contains("Rename main:\x1b[39m mainx\x1b[7m"), "a paste goes to the prompt");
+        assert!(app.query.is_empty());
         assert!(app.on_key(&bare(BareKey::Esc)).is_empty());
         assert!(app.rename.is_none() && app.query.is_empty(), "esc closes the prompt, the query stays empty");
         assert!(!app.closed);
