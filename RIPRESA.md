@@ -55,7 +55,9 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F21.5 (plugin `180b672a…` e binario `93027d3c…` della release
+- **Ultimo passo completato**: F22.1 (P34, D39.1: il CLI trova il socket di una sessione nuova
+  anche con Zellij 0.46; `connect` fuori da Zellij da 11,4 s a 1,8 s; 284 test del plugin,
+  24 + 11 del CLI). Prima: F21.5 (plugin `180b672a…` e binario `93027d3c…` della release
   nei dotfiles, commit `c61d247`, al posto di `b2d75ab8…` e `f84605ff…`; applicati sulla VPS).
   F21.4: release `v0.1.0` in bozza rigenerata da `ffde62b` con rustc 1.99.1 (archivio
   `6816f7f6…`). F21.3: fix della review R15, plugin nei dotfiles.
@@ -89,7 +91,8 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: nessuna fase pianificata. In sospeso: la pubblicazione della release in
+- **Prossimo passo**: **Fase 22**, i fix della review R16–R19, uno per sessione: vedi la sezione
+  "Fase 22" qui sotto. Prossimo: **F22.2**. In sospeso: la pubblicazione della release in
   bozza (da `ffde62b`, con `ctrl+r` e `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
   richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
@@ -119,6 +122,155 @@
   (in una nuova sessione la scratchpad cambia: riclona con
   `git clone --depth 1 --branch v0.45.1 https://github.com/zellij-org/zellij`).
 
+## Fase 22 — fix della review R16–R19 (un fix per sessione)
+
+Review di tutto il codice del 2026-11-17 (chiesta dall'utente, agenti 27–30): 4 difetti reali,
+3 casi rari scartati (in fondo). L'utente li corregge **uno per sessione**, nell'ordine
+F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
+
+### Regole di ogni sessione
+
+1. Prendi il primo passo con stato `DA FARE`. Non toccare gli altri.
+2. Rileggi il codice citato: le righe sono quelle di `f4339b2` e possono essere cambiate.
+   Conferma il difetto prima del fix.
+3. Prima il test che fallisce, poi il fix (come F20.1 e F21.1).
+4. Controlli: `cargo test --workspace` e `cargo clippy --workspace --all-targets`; se cambia il
+   plugin, anche clippy per `wasm32-wasip1` e `cargo wasm`.
+5. Prove dal vivo solo con `scripts/zt.sh` (P28). Il server isolato usa lo `zellij` di sistema,
+   ora 0.46.0. `f19-live.mjs` non esiste più (scratchpad cancellata): scrivi la prova nella
+   scratchpad della sessione.
+6. Non copiare `target/` nella scratchpad: è su `/` (20 GB), e R16 l'ha riempito al 100%. Per
+   una build separata usa una cartella sotto `/mnt/data`.
+7. A fine fix:
+   - stato `FATTO` nel passo, con commit e note;
+   - riga F22.x in `memorie/task.md`, problema in `memorie/problemi.md` (da P34), decisioni in
+     `memorie/decisioni.md` (D39.x) se ce ne sono;
+   - "Prossimo passo" in "Stato attuale" → il passo dopo;
+   - riscrivi "Consegna al turno dopo".
+8. Commit solo con il consenso dell'utente. Non toccare dotfiles, VPS e release. Dopo F22.4
+   chiedi all'utente se rigenerare la bozza della release (come F21.4) e aggiornare i dotfiles
+   (come F21.5).
+
+### Consegna al turno dopo
+
+- 2026-11-17 (F22.1, sessione `16be7298`): F22.1 fatto (P34, D39.1), commit e push con il
+  consenso dell'utente. Risposta dell'utente: il
+  README dichiara Zellij 0.45.x o 0.46.x (D39.2). Questo host è la VPS `ov-beb073`, con Zellij
+  0.46.0: il "PC" della review era questo host. Prossimo: **F22.2**. Per F22.2:
+  - `run()` in `cli/src/bridge.rs` ha già `before = socket_names()` prima della pipe e
+    `new_sockets`: basta estendere la condizione `answer.starts_with("creating session ")` alla
+    risposta nuova. Una sessione resuscitata conserva il suo id (`register_session`), ma il suo
+    socket non c'è finché è EXITED: conta come socket nuovo.
+  - In `zellij-server` 0.46.0 il panic di P32 non c'è più (P34): la corsa di F22.2 può far morire
+    la sessione solo con 0.45.x. Il server isolato ha 0.46.0: dal vivo controlla che la sessione
+    resuscitata arrivi, non il panic; per il panic serve uno `zellij` 0.45.1.
+  - Prova dal vivo: `f221-live.sh` nella scratchpad della sessione `16be7298` è un modello
+    (`zt.sh cli`, tempo fino alla risposta, client, bridge, panic nel log).
+
+### F22.1 — Il CLI cerca il socket con il nome della sessione: con Zellij 0.46 aspetta 10 s (FATTO)
+
+- **Dove**: `cli/src/bridge.rs:368-374` (attesa del socket dopo `creating session X`),
+  `cli/src/bridge.rs:269-273` (`create_bridge` → `READY_SESSION`), `cli/src/main.rs:421-438`
+  (`wait_for_quiet_servers`, esenzione del bridge per nome).
+- **Difetto**: il codice cerca `sockets().join(<nome sessione>)`. Zellij 0.46 chiama il socket
+  di una sessione nuova con un id esadecimale: `zellij-utils-0.46.0/src/consts.rs:293`
+  (`new_session_socket_path_in` → `sessions::register_session`; mappa nome → id in
+  `session_index.sqlite`).
+- **Effetto**: fuori da Zellij, ogni `connect`/`mkdir` che crea una sessione aspetta tutti i 10 s
+  di `SWITCH_WAIT`, poi fa un solo controllo di `arrived`. Se il controllo fallisce, il comando
+  esce con 1 (`no client reached the session`). L'esenzione del bridge non vale più: circa
+  300 ms in più a ogni chiamata dopo la creazione del bridge.
+- **Prova**: sul PC `zellij --version` = 0.46.0 (`zellij-git`, installato il 2026-11-10). In
+  `$XDG_RUNTIME_DIR/zellij/contract_version_1/` i socket di `Shell` e `Default` si chiamano
+  `9e6589ead3e0` e `dd72920f1d6a`. Non provato dal vivo.
+- **Fix proposto** (vale per 0.45 e 0.46, senza leggere SQLite):
+  - leggi i nomi della cartella dei socket prima della pipe; dopo `creating session X` aspetta un
+    socket nuovo (assente prima, diverso dal bridge) al posto di `sockets().join(target)`;
+  - in `create_bridge` fai lo stesso confronto prima/dopo `attach --create-background` e metti in
+    `READY_SESSION` il nome del socket nuovo (ripiego: il nome della sessione, se i socket nuovi
+    non sono esattamente uno);
+  - il confronto in una funzione pura, con test come quelli di `quiet_wait`.
+- **Da controllare**: se il panic di P32 (`RemoveClient` senza sessione) c'è ancora in
+  `zellij-server` 0.46 (sorgente non nel registry: `git clone --depth 1 --branch v0.46.0
+  https://github.com/zellij-org/zellij` nella scratchpad); se il plugin compilato con
+  `zellij-tile =0.45.1` funziona tutto sulla 0.46 (non analizzato); la versione di Zellij sulla VPS.
+- **Prova dal vivo**: `scripts/zt.sh cli`, `zeshij connect <cartella nuova>` da fuori Zellij;
+  misura il tempo prima e dopo il fix (atteso circa 1 s, oggi più di 10 s).
+- **Fatto** (2026-11-17, P34, D39): `socket_names`, `new_sockets` (funzione pura, test
+  `a_new_session_is_a_socket_that_was_not_there`), `READY_SESSION` → `READY_SOCKET`,
+  `session_sockets` (solo i file di tipo socket: 0.46 crea anche `.<id>.lock`). Dal vivo
+  (`f221-live.sh`): prima 11,4 s, dopo 1,7–1,8 s; 0 bridge, 0 panic. README: Zellij 0.45.x o
+  0.46.x. Da controllare: P32 assente in `zellij-server` 0.46.0 (crate di crates.io, nessun
+  `unwrap` su `session_data` in `RemoveClient`); plugin con `zellij-tile =0.45.1` su 0.46.0:
+  pipe, permessi, creazione e switch funzionano dal vivo, nessuna analisi completa delle API;
+  Zellij sulla VPS: 0.46.0.
+
+### F22.2 — `connect` a una sessione EXITED da fuori Zellij non aspetta il socket del server nuovo (DA FARE, dopo F22.1)
+
+- **Dove**: `cli/src/bridge.rs:368` (`if answer.starts_with("creating session ")`); risposta del
+  plugin in `src/app.rs:1296` (`switch_to`); la sessione EXITED arriva da `find_session`
+  (`src/app.rs:964-975`).
+- **Difetto**: per una sessione EXITED il plugin risponde `switching to session X`, ma lo switch
+  la resuscita e avvia un server nuovo (E5). Il CLI non aspetta il suo socket e sonda subito con
+  `clients()` ogni 50 ms: è la corsa di P32, che D36.22 ha chiuso solo per `creating session`.
+- **Effetto**: a volte la sessione resuscitata muore (panic `zellij-server/src/lib.rs:1462` in
+  0.45.1) e il comando esce con 1 dopo 10 s. Dedotto dal meccanismo di P32, non provato dal vivo.
+- **Fix proposto**: il plugin risponde `resurrecting session X` per una sessione EXITED;
+  `destination()` (`cli/src/bridge.rs:212`) accetta il prefisso; l'attesa del socket nuovo di
+  F22.1 vale anche per questa risposta. Da aggiornare: `README.md:462` (elenco delle risposte), i
+  test di `app.rs` e di `destination`. Se l'utente non vuole cambiare il testo della risposta,
+  cerca un'altra strada che non sondi prima del socket nuovo.
+- **Prova dal vivo**: in `zt.sh` una sessione EXITED (come S5 in `memorie/test.md`:
+  `save-session`, poi `Ctrl q`), poi `zeshij connect <sessione>` da fuori, 10 volte; nessun
+  `panicked` in `scripts/zt.sh log`.
+
+### F22.3 — Ctrl-C su `zeshij` fuori da Zellij non ferma il ciclo o lo script che lo chiama (DA FARE)
+
+- **Dove**: `cli/src/bridge.rs:157-162` (thread di `guard_signals`).
+- **Difetto**: dopo `cleanup()` il thread esce con `std::process::exit(128 + n)`. La shell vede
+  un'uscita normale (130), non una morte per segnale, e continua il ciclo. Il commento alla riga
+  144 promette invece "end the run as the signal would".
+- **Prova** (2026-11-17, zsh interattivo in un pty, un figlio che fa come il binario): con
+  `exit(130)` il ciclo `for i in 1 2 3` arriva alla fine; con il segnale rilanciato si ferma al
+  primo Ctrl-C. Lo stesso vale per bash.
+- **Fix proposto**: dopo `cleanup()`, rimetti `SigHandler::SigDfl` per quel segnale e mandalo a
+  sé stessi (`nix::sys::signal::kill(Pid::this(), sig)`); `exit(128 + n)` resta come ripiego.
+- **Test**: in `cli/tests/`, con lo `zellij` finto che resta appeso su
+  `attach --create-background` (nuova variabile `FAKE_*`): manda SIGINT al binario e controlla
+  `status.signal() == Some(2)`. Prova dal vivo solo con `zt.sh cli` (P28).
+
+### F22.4 — Nel picker una query con `/` non trova le sessioni nominate con `∕` (DA FARE)
+
+- **Dove**: `src/matcher.rs:180-188` (`searchable`), `FilterOptions` (`src/matcher.rs:59`),
+  `filter_opts` (`src/app.rs:859`).
+- **Difetto**: `naming::zellij_session_name` scrive `/` come `session_separator` (default `∕`,
+  U+2215). Il filtro confronta la query così com'è: né `/` né lo spazio di `separator_aware`
+  corrispondono a `∕`.
+- **Effetto**: la sessione `repo∕sub` (namer git su una sottocartella del repo, oppure
+  `dir_length` ≥ 2) non compare se scrivi `repo/sub` o `o/s`. Con `hide_duplicates` è già tolta
+  anche la riga zoxide o `[[session]]` con lo stesso path: non resta nessuna riga. Con sesh la
+  query trova la sessione. Provato da R18 con un test nativo.
+- **Fix proposto**: normalizza nello stesso modo la query e il nome. Se `session_separator` è un
+  solo carattere, quel carattere diventa `/` (con `separator_aware` diventa spazio, come `/`).
+  Nuovo campo in `FilterOptions` (per esempio `separator: Option<char>`), riempito da
+  `self.opts.session_separator` in `filter_opts`; `None` in `src/app.rs:2052` e nei test. La
+  sostituzione è carattere per carattere: le posizioni dell'evidenziazione restano valide.
+- **Attenzione**: non normalizzare solo il nome: con `session_separator = "_"` la query `my_app`
+  non troverebbe più `my_app`. Un separatore di più caratteri resta com'è, con un commento
+  `ponytail:`.
+- **Test**: `repo∕sub` trovato da `repo/sub` e da `o/s`, con `separator_aware` falso e vero; con
+  il separatore `_` la query `my_app` trova ancora `my_app`.
+
+### Scartati come rari (non correggere salvo richiesta)
+
+- `src/app.rs:1285-1290`: `connect` verso la sessione corrente chiude l'istanza nascosta anche
+  con altre pipe in coda, che ricevono `zeshij: closed`. Serve una pipe simultanea durante
+  l'avvio dell'istanza.
+- `src/sources.rs:233`: la blacklist confronta il nome con `∕` delle sessioni vive, mentre le
+  voci `[[session]]` hanno `/`.
+- `src/sources.rs:298`: con due `[[session]]` con lo stesso `path` e icone diverse, zeshij prende
+  la prima icona e sesh l'ultima.
+
 ## Budget agenti
 
 Limite dell'utente fino alla Fase 19: **20 agenti in totale**, tutti usati (20 = parere esterno
@@ -143,10 +295,13 @@ Le Fasi 14–18 non hanno usato agenti.
 | 21–22 | F19.8 bis | R10 binario (processi, segnali, PTY, pulizia), R11 contratto binario↔plugin e modifiche al plugin (`trinity:reviewer`, chiesti dall'utente: "fai fare una revisione del codice quando hai finito") | Review avversaria in sola lettura | fatto: 13 finding (5 media, 8 bassa), 11 corretti, 1 lasciato, 1 documentato (D36.20); nessun file scritto |
 | 23–25 | F19.8 ter | R12 fix del primo giro, R13 ciclo di vita di `bridge.rs`, R14 documentazione, help e fedeltà a sesh (`trinity:reviewer`, chiesti dall'utente: "fai un altro giro di review") | Secondo giro di review in sola lettura | fatto: 18 finding (1 media, 17 bassa), 13 corretti (D36.21); nessun file scritto nel repository |
 | 26 | F21.3 | R15 `ctrl+n` e fix dell'incolla (`trinity:reviewer`, chiesto dall'utente) | Review avversaria in sola lettura | fatto: 4 finding (1 alta, 3 bassa), 3 corretti, 1 lasciato (D38.7); nessun file scritto |
+| 27–30 | Fase 22 | R16 `app.rs`, R17 sources/config/paths/history, R18 naming/layout/commands/main/format/matcher/ui, R19 CLI e script (`trinity:reviewer` su Opus, chiesti dall'utente: "fai la review del codice") | Review di tutto il codice in sola lettura, solo casi realistici | fatto: 4 difetti reali → F22.1–F22.4, 3 rari scartati; nessun file scritto nel repository; R16 ha riempito `/` con copie di `target/` nella scratchpad (copie cancellate) |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è
 fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): non conta.
+Nella Fase 22 un primo lancio dei 4 reviewer si è fermato subito per il limite d'uso del modello
+Fable: non conta; il secondo lancio è girato su Opus.
 
 ## Come riprendere
 
@@ -189,6 +344,9 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
     nome a caso", "sempre dentro il picker"; poi "mappare ctrl+j e ctrl+k per spostarmi e ctrl+n
     per nuova sessione, e quando si apre nuova sessione mi propone anche il layout da usare come
     va adesso il gestore di sessioni di Zellij" (Fase 21, D38).
+18. "fai la review del codice e verifica se ci sono bug", solo casi che possono capitare davvero;
+    poi "mettili tutti nel file ripresa e lo fixo uno alla volta in sessioni separate, ogni
+    ripresa ne fixa uno, e lascia le istruzioni per il turno dopo" (Fase 22).
 
 ## Ambiente
 
@@ -204,7 +362,9 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
   Test unitari: `cargo test` (nativo).
 - Cartella del progetto: `/Dati/Sviluppo/Progetti/Personali/20261023_zeshij` (`/Dati` è un link
   a `/mnt/data`).
-- zellij 0.45.1, tmux 3.8 (reinstallato il 2026-10-31 con `sudo -A pacman -S tmux`: mancava),
+- zellij 0.46.0 dal 2026-11-10 (pacchetto `zellij-git` 0.44.1.r209.gd06f87a-1; prima 0.45.1):
+  i socket delle sessioni nuove hanno un id esadecimale, non il nome (F22.1).
+- tmux 3.8 (reinstallato il 2026-10-31 con `sudo -A pacman -S tmux`: mancava),
   zoxide 0.10.0, fzf 0.74.5, go 1.27.3, git, gh, bun, mise,
   python 3.13 (mise).
 - `sudo` chiede la password: le installazioni di sistema le fa l'utente.

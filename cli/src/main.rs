@@ -13,7 +13,8 @@ use nix::unistd::Pid;
 use std::io::{self, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
-use std::path::PathBuf;
+use std::os::unix::fs::FileTypeExt;
+use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,9 +32,9 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// this get none, for at most `QUIET_MAX`.
 const QUIET: Duration = Duration::from_millis(300);
 const QUIET_MAX: Duration = Duration::from_secs(3);
-/// The bridge of this run, made with `attach --create-background`, which sends the first client
-/// message itself: initialized when the command returns, so no need to wait for it.
-pub static READY_SESSION: OnceLock<String> = OnceLock::new();
+/// The socket name of this run's bridge, made with `attach --create-background`, which sends the
+/// first client message itself: initialized when the command returns, so no need to wait for it.
+pub static READY_SOCKET: OnceLock<String> = OnceLock::new();
 /// A probe answers in milliseconds; one stuck on a server that is shutting down (P32) must not
 /// hold the polling loops for long.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -418,17 +419,22 @@ pub fn sockets() -> PathBuf {
     socket_dir(|k| std::env::var(k).ok(), nix::unistd::getuid().as_raw())
 }
 
+/// The session sockets in `dir`, as Zellij's `get_sessions` (`is_ipc_socket`): 0.46 puts a
+/// `.<id>.lock` file next to each.
+pub fn session_sockets(dir: &Path) -> impl Iterator<Item = std::fs::DirEntry> {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_socket()))
+}
+
 /// Every zellij command connects to every server (`get_sessions` → `assert_socket`), and a
 /// connection that ends before a new server's first client makes it panic (`RemoveClient` with no
 /// session, `zellij-server/src/lib.rs:1462`): that session never starts and its client waits
 /// forever (P32). The servers this binary makes start this way all the time.
 pub fn wait_for_quiet_servers() {
     let dir = sockets();
-    let ready = READY_SESSION.get();
+    let ready = READY_SOCKET.get();
     let end = Instant::now() + QUIET_MAX;
     while Instant::now() < end {
-        let entries = std::fs::read_dir(&dir).into_iter().flatten().flatten();
-        let ages = entries
+        let ages = session_sockets(&dir)
             .filter(|e| ready.is_none_or(|r| e.file_name().to_str() != Some(r.as_str())))
             .filter_map(|e| e.metadata().ok()?.modified().ok()?.elapsed().ok());
         match quiet_wait(ages) {
@@ -631,6 +637,18 @@ mod tests {
         assert_eq!(dir(&[("ZELLIJ_SOCKET_DIR", "/s"), ("XDG_RUNTIME_DIR", "/run/user/1001")]), PathBuf::from("/s/contract_version_1"));
         assert_eq!(dir(&[("XDG_RUNTIME_DIR", "/run/user/1001")]), PathBuf::from("/run/user/1001/zellij/contract_version_1"));
         assert_eq!(dir(&[("ZELLIJ_SOCKET_DIR", ""), ("XDG_RUNTIME_DIR", "relative")]), std::env::temp_dir().join("zellij-1001/contract_version_1"));
+    }
+
+    #[test]
+    fn only_sockets_are_sessions() {
+        let dir = std::env::temp_dir().join(format!("zeshij-sock-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("app")).unwrap();
+        let _listener = std::os::unix::net::UnixListener::bind(dir.join("cb3d1347ff18")).unwrap();
+        std::fs::write(dir.join(".cb3d1347ff18.lock"), "").unwrap();
+        let names: Vec<_> = session_sockets(&dir).map(|e| e.file_name()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(names, ["cb3d1347ff18"], "0.46 puts a lock file next to each socket");
+        assert_eq!(session_sockets(&dir).count(), 0, "no dir");
     }
 
     #[test]

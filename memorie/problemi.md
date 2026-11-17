@@ -452,3 +452,26 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   Prova nello stesso ambiente isolato: RADAR del bridge partito (file `zj-radar.923155.*`), file
   di presenza del bridge assente subito dopo, barra di `main` senza il bridge a 30 e 70 s
   (con il binario vecchio la riga compariva dopo circa 40 s).
+
+## P34 — Con Zellij 0.46 il CLI aspetta 10 s dopo `creating session` (RISOLTO, D39.1)
+
+- **Sintomo** (review R19, 2026-11-17): fuori da Zellij ogni `connect` o `mkdir` che crea una
+  sessione dura più di 10 s.
+- **Causa**: Zellij 0.46 chiama il socket di una sessione nuova con un id esadecimale di 12
+  caratteri (`zellij-utils-0.46.0/src/consts.rs`, `new_session_socket_path_in` →
+  `sessions::register_session`); la mappa nome → id è in `session_index.sqlite`, nella cache di
+  Zellij. Una sessione resuscitata conserva il suo id. Il CLI aspettava
+  `sockets().join(<nome>)`, che non nasce mai: l'attesa durava tutti i 10 s di `SWITCH_WAIT`.
+  Anche l'esenzione del bridge in `wait_for_quiet_servers` confrontava il nome. In più 0.46 crea
+  accanto a ogni socket un file `.<id>.lock`, 1 ms prima del socket: contato come socket, faceva
+  ripiegare `create_bridge` sul nome e teneva l'attesa di 300 ms (visto con `strace`: 293,7 ms
+  di pausa prima del fantasma).
+- **Prova** (2026-11-17, VPS `ov-beb073`, Zellij 0.46.0, server isolato di `zt.sh`, script
+  `f221-live.sh` nella scratchpad della sessione `16be7298`): prima del fix 11,4 s per
+  `connect <cartella nuova>` (2 su 2); socket `11f984cdf673` e `28fc6b270a63`.
+- **Fix** (D39.1): confronto dei nomi dei socket prima e dopo; solo i file di tipo socket.
+- **Esito**: dopo il fix 1,7–1,8 s (3 su 3, due giri), client nella sessione, 0 bridge
+  rimasti, 0 panic; con `strace` il fantasma parte 34 ms dopo il server del bridge (prima 327 ms).
+- **P32 su 0.46.0**: in `zellij-server-0.46.0/src/lib.rs` `RemoveClient` non fa più `unwrap()`
+  su `session_data` (`remove_client_and_flush_forwards`): il panic non c'è più. L'attesa di
+  `wait_for_quiet_servers` resta per 0.45.x.

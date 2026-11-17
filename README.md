@@ -35,7 +35,7 @@ come `zeshij.toml` (vedi [zeshij.toml](#zeshijtoml)).
 
 ## Requisiti
 
-- Zellij 0.45.x. Il plugin è compilato con `zellij-tile =0.45.1`.
+- Zellij 0.45.x o 0.46.x. Il plugin è compilato con `zellij-tile =0.45.1`.
 - `sh` e `cat` (zeshij legge `zeshij.toml` e controlla le directory con comandi di shell).
 - Opzionali: `zoxide` (sorgente zoxide e `zoxide add` dopo ogni connect), `zellij` nel `PATH`
   (preview delle sessioni vive), `git` (nomi di sessione dal repository).
@@ -605,11 +605,11 @@ Non portati, con il motivo:
   massimo 2 s, perché servono i tuoi layout; gli altri comandi rispondono subito, e in quel
   momento la lista può non avere la sessione corrente. Per il CLI fuori da Zellij la sessione
   ponte è sempre nuova: questi comandi costano circa 1 s, gli altri circa 0,15 s.
-- **Sessione appena nata.** In Zellij 0.45.1 un comando `zellij` lanciato nell'istante in cui
-  nasce una sessione può farne andare in panic il server: la sessione non parte e il suo
-  terminale resta vuoto. Il CLI `zeshij` aspetta che le sessioni nuove abbiano almeno 300 ms
-  prima di ogni sua chiamata; altri script che chiamano `zellij` in quel momento possono ancora
-  causarlo.
+- **Sessione appena nata.** In Zellij 0.45.1 (non in 0.46.0) un comando `zellij` lanciato
+  nell'istante in cui nasce una sessione può farne andare in panic il server: la sessione non
+  parte e il suo terminale resta vuoto. Il CLI `zeshij` aspetta che le sessioni nuove abbiano
+  almeno 300 ms prima di ogni sua chiamata; altri script che chiamano `zellij` in quel momento
+  possono ancora causarlo.
 - **CLI fuori da Zellij.** Ogni comando apre e chiude una sessione ponte: le shell del tuo
   `default_layout` partono e si chiudono, e un plugin che mostra le sessioni (per esempio una
   barra delle sessioni) può vederla per un attimo. `root` senza path non funziona fuori da

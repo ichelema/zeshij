@@ -915,3 +915,19 @@ alternative scartate, conseguenze.
    corretto. F4 (bassa) il filtro dei layout passa da `matcher::mode`: un `#` iniziale è il sigillo
    dell'index mode e viene tolto; lasciato (nomi di layout con `#` rari). Anche il fix di `on_paste`
    durante `ctrl+r` (commit `01c8757`): prima il testo andava nella query.
+
+## D39 — Fix della review R16–R19 (Fase 22)
+
+1. F22.1 (P34): il CLI trova il socket di una sessione nuova per confronto tra i nomi della
+   cartella dei socket prima e dopo (`new_sockets`, funzione pura in `cli/src/bridge.rs`). Dopo
+   `creating session X` aspetta un socket assente prima della pipe. `create_bridge` mette in
+   `READY_SOCKET` (prima `READY_SESSION`) l'unico socket nuovo, oppure il nome del bridge se i
+   socket nuovi non sono esattamente uno. Vale per 0.45 (socket = nome) e per 0.46 (socket = id).
+   Contano solo i file di tipo socket (`session_sockets`, come `is_ipc_socket` di Zellij), anche
+   in `wait_for_quiet_servers`: 0.46 crea un file `.<id>.lock` accanto a ogni socket.
+   Scartato: leggere `session_index.sqlite` (dipendenza SQLite e formato interno di Zellij).
+   Limite (commento `ponytail:`): una sessione creata da un altro processo nello stesso istante
+   conta come quella attesa; allora una sonda può arrivare prima del socket vero (P32, solo 0.45).
+2. README "Requisiti": Zellij 0.45.x o 0.46.x (deciso dall'utente, a condizione che la prova dal
+   vivo su 0.46.0 passasse: passata). Nota "Sessione appena nata": il panic vale per 0.45.1, non
+   per 0.46.0.

@@ -13,8 +13,8 @@
 
 use crate::commands::BRIDGE_PREFIX;
 use crate::{
-    PERMISSION_HINT, Pipe, READY_SESSION, deliver, fail, fail_zellij, probe, sockets, wait_for_quiet_servers, zellij,
-    zellij_shielded,
+    PERMISSION_HINT, Pipe, READY_SOCKET, deliver, fail, fail_zellij, probe, session_sockets, sockets,
+    wait_for_quiet_servers, zellij, zellij_shielded,
 };
 use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
@@ -264,12 +264,29 @@ fn open_pty(size: &Winsize) -> io::Result<OpenptyResult> {
     Ok(pty)
 }
 
+/// The names of the session sockets.
+fn socket_names() -> Vec<String> {
+    session_sockets(&sockets()).filter_map(|e| e.file_name().into_string().ok()).collect()
+}
+
+/// The sockets in `now` that were not in `before`: sessions started in between. Zellij 0.45 names
+/// a socket after its session, 0.46 after an id (`sessions::register_session`).
+fn new_sockets(before: &[String], now: Vec<String>) -> Vec<String> {
+    now.into_iter().filter(|s| !before.contains(s)).collect()
+}
+
 /// The bridge, with the default layout (P27). `--create-background` sends the first client
 /// message in the same connection: the new server can't get a probe before it (P32).
 fn create_bridge(name: &str) -> Result<(), ExitCode> {
+    let before = socket_names();
     match zellij(&args(&["attach", "--create-background", name])) {
         Ok(Some(out)) if out.status.success() => {
-            let _ = READY_SESSION.set(name.to_string());
+            // A single new socket is the bridge's; else, as in 0.45, the socket has its name.
+            let socket = match new_sockets(&before, socket_names()).as_slice() {
+                [one] => one.clone(),
+                _ => name.to_string(),
+            };
+            let _ = READY_SOCKET.set(socket);
             Ok(())
         }
         Ok(Some(out)) => {
@@ -345,6 +362,7 @@ pub fn run(pipe: &Pipe) -> ExitCode {
         cleanup();
         return fail(&format!("the bridge session {name} has no client after {} s", CLIENT_WAIT.as_secs()));
     }
+    let before = socket_names();
     let mut argv = args(&["--session", &name]);
     argv.extend(pipe.argv());
     let out = match zellij(&argv) {
@@ -368,8 +386,10 @@ pub fn run(pipe: &Pipe) -> ExitCode {
     if answer.starts_with("creating session ") {
         // The ghost is starting that server now: a probe between our socket check and the
         // probe's own connections could still hit it (P32), so first its socket, then the quiet.
-        let socket = sockets().join(target);
-        wait_until(SWITCH_WAIT, || socket.exists());
+        // Zellij 0.46 names that socket by an id: any socket that wasn't there before the pipe.
+        // ponytail: a session another process starts meanwhile counts too; to tell them apart,
+        // read the name → id map in Zellij's session_index.sqlite.
+        wait_until(SWITCH_WAIT, || !new_sockets(&before, socket_names()).is_empty());
     }
     if !wait_until(deadline.saturating_duration_since(Instant::now()), || arrived(clients(&name), clients(target))) {
         cleanup();
@@ -531,6 +551,17 @@ mod tests {
         for none in ["zeshij: no connection found for 'nope'\n", "already in session x\n", "creating session \n", ""] {
             assert_eq!(destination(none), None, "{none}");
         }
+    }
+
+    #[test]
+    fn a_new_session_is_a_socket_that_was_not_there() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let before = names(&["9e6589ead3e0", "zeshij-bridge-7-1"]);
+        assert_eq!(new_sockets(&before, names(&["9e6589ead3e0", "zeshij-bridge-7-1", "dd72920f1d6a"])), ["dd72920f1d6a"], "0.46: an id");
+        assert_eq!(new_sockets(&before, names(&["proj", "9e6589ead3e0", "zeshij-bridge-7-1"])), ["proj"], "0.45: the name");
+        assert!(new_sockets(&before, before.clone()).is_empty(), "not started yet");
+        assert!(new_sockets(&before, names(&["9e6589ead3e0"])).is_empty(), "a session that ended is no new one");
+        assert_eq!(new_sockets(&[], names(&["a", "b"])), ["a", "b"]);
     }
 
     #[test]
