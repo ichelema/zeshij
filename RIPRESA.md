@@ -55,10 +55,11 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F21.4 (release `v0.1.0` in bozza rigenerata da `ffde62b` con
-  rustc 1.99.1: archivio `6816f7f6…`, plugin `180b672a…`, binario `93027d3c…`; gli stessi
-  file nei dotfiles, commit `c61d247`, al posto di `b2d75ab8…` e `f84605ff…`).
-  F21.3 (fix della review R15, plugin nei dotfiles). Fase 19, F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
+- **Ultimo passo completato**: F21.5 (plugin `180b672a…` e binario `93027d3c…` della release
+  nei dotfiles, commit `c61d247`, al posto di `b2d75ab8…` e `f84605ff…`; applicati sulla VPS).
+  F21.4: release `v0.1.0` in bozza rigenerata da `ffde62b` con rustc 1.99.1 (archivio
+  `6816f7f6…`). F21.3: fix della review R15, plugin nei dotfiles.
+- **Storico dei passi** (Fasi 14–19): F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
   d'integrazione con un `zellij` finto), clippy pulito (workspace e wasm), `zeshij.wasm`
   3 216 064 byte con rustc 1.92. Commit `77792db`, `070a8be`, `9cc1c9c`, `8a529c8` e quello di
   F19.9.
@@ -150,12 +151,13 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
 ## Come riprendere
 
 1. Leggi questo file fino in fondo.
-2. Leggi [PLAN.md](PLAN.md): le checkbox mostrano cosa è fatto.
+2. Leggi [PLAN.md](PLAN.md): le checkbox mostrano cosa è fatto fino alla Fase 19. Le Fasi 20 e
+   21 sono solo in `memorie/task.md` e `memorie/decisioni.md` (D37, D38).
 3. Leggi [memorie/INDEX.md](memorie/INDEX.md), poi `problemi.md` e `decisioni.md`.
 4. Controlla lo stato reale:
-   - `git -C /mnt/data/Sviluppo/Progetti/zesh log --oneline | head`
+   - `git -C /mnt/data/Sviluppo/Progetti/Personali/20261023_zeshij log --oneline | head`
    - `ls /usr/lib/rustlib/` (serve `wasm32-wasip1` per la build)
-   - `cargo test` nella radice del progetto, quando il crate esiste
+   - `cargo test` nella radice del progetto e `cargo test -p zeshij-cli`
 5. Riprendi dal "Prossimo passo" qui sopra.
 
 ## Richieste dell'utente (fonte di verità)
