@@ -7,11 +7,12 @@
 
 - **Fase corrente**: Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
   poi layout; `ctrl+j`/`ctrl+k` muovono il cursore (commit `ae47c60`); fix dell'incolla in
-  `ctrl+r` (`01c8757`) e della review R15 (`3f7ce19`, D38.7), 284 test. Plugin `b2d75ab8…`
-  installato sulla VPS `infomaniak` (`ov-beb073`) e nei dotfiles (commit `883d3c9`); backup in
-  `~/.claude/tmp/zeshij-install-backup/zeshij.wasm.f20.bak` e `zeshij.wasm.f21-ae47c60.bak`. Il PC
-  ha ancora il plugin di F19: lì serve
-  `chezmoi git pull -- --ff-only && chezmoi apply ~/.config/zellij/plugins/zeshij.wasm`.
+  `ctrl+r` (`01c8757`) e della review R15 (`3f7ce19`, D38.7), 284 test. Plugin `180b672a…` e
+  binario `93027d3c…` della release (F21.4) installati sulla VPS `infomaniak` (`ov-beb073`) e nei
+  dotfiles (commit `c61d247`); backup in `~/.claude/tmp/zeshij-install-backup/`
+  (`zeshij.wasm.f20.bak`, `zeshij.wasm.f21-ae47c60.bak`, `zeshij.wasm.f21-3f7ce19.bak`,
+  `zeshij.bin.d2872fb.bak`). Il PC ha ancora il plugin di F19: lì serve
+  `chezmoi git pull -- --ff-only && chezmoi apply ~/.config/zellij/plugins/zeshij.wasm ~/.local/bin/zeshij`.
   Le sessioni Zellij aperte prima usano il `.wasm` vecchio fino alla chiusura.
 - **Fase 20** completa (D37): `ctrl+r` rinomina la sessione viva selezionata (commit `785d28b`).
 - **Fase 19** (PLAN.md, D35, D36): eseguibile `zeshij` con help, man e
@@ -55,8 +56,8 @@
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
 - **Ultimo passo completato**: F21.4 (release `v0.1.0` in bozza rigenerata da `ffde62b` con
-  rustc 1.99.1: archivio `6816f7f6…`, plugin `180b672a…`, binario `93027d3c…`; i file dei
-  dotfiles restano `b2d75ab8…` e `f84605ff…`: stesso sorgente, compilatore diverso).
+  rustc 1.99.1: archivio `6816f7f6…`, plugin `180b672a…`, binario `93027d3c…`; gli stessi
+  file nei dotfiles, commit `c61d247`, al posto di `b2d75ab8…` e `f84605ff…`).
   F21.3 (fix della review R15, plugin nei dotfiles). Fase 19, F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
   d'integrazione con un `zellij` finto), clippy pulito (workspace e wasm), `zeshij.wasm`
   3 216 064 byte con rustc 1.92. Commit `77792db`, `070a8be`, `9cc1c9c`, `8a529c8` e quello di
