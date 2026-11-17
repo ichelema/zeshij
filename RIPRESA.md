@@ -21,12 +21,11 @@
   page, completamento e plugin nei dotfiles (commit `cd28bb3`, poi binario con il fix di P33 in
   `ae59804`; funzione zsh tolta, backup in `~/.claude/tmp/zeshij-install-backup/`), applicati
   sul PC e sulla VPS `infomaniak` (stesso backup sulla VPS; lì `man` non è installato).
-  F19.11: `scripts/release.sh`, release `v0.1.0` in bozza su GitHub (target `d2872fb`, con il
-  fix di P33; URL provvisorio
-  https://github.com/ichelema/zeshij/releases/tag/untagged-71de9f372d625e024e3c; il tag nasce
-  alla pubblicazione; asset scaricato e sha256 uguale al locale). P33 (bridge visibili nella
-  barra di zj-radar per 5 minuti) risolto (D36.24). La bozza va pubblicata
-  dall'utente; non contiene `ctrl+r` (Fase 20).
+  F19.11: `scripts/release.sh`, release `v0.1.0` in bozza su GitHub (il tag nasce alla
+  pubblicazione). F21.4 (2026-11-17): bozza rigenerata da `ffde62b`, con le Fasi 20 e 21; URL
+  provvisorio https://github.com/ichelema/zeshij/releases/tag/untagged-d524933f446a20b1c29f;
+  asset scaricato e sha256 uguale al locale. P33 (bridge visibili nella
+  barra di zj-radar per 5 minuti) risolto (D36.24). La bozza va pubblicata dall'utente.
   Le sessioni Zellij aperte prima dell'installazione usano il `.wasm` vecchio fino alla chiusura.
   Build del CLI: `cargo build -p zeshij-cli` → `target/debug/zeshij`. Attenzione: `cargo build`
   nella radice compila il plugin nativo con lo stesso nome e sovrascrive quel file
@@ -55,7 +54,10 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F21.3 (fix della review R15, plugin nei dotfiles). Fase 19, F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
+- **Ultimo passo completato**: F21.4 (release `v0.1.0` in bozza rigenerata da `ffde62b` con
+  rustc 1.99.1: archivio `6816f7f6…`, plugin `180b672a…`, binario `93027d3c…`; i file dei
+  dotfiles restano `b2d75ab8…` e `f84605ff…`: stesso sorgente, compilatore diverso).
+  F21.3 (fix della review R15, plugin nei dotfiles). Fase 19, F19.9. Test: 276 del plugin, 28 del CLI (18 unit, 10
   d'integrazione con un `zellij` finto), clippy pulito (workspace e wasm), `zeshij.wasm`
   3 216 064 byte con rustc 1.92. Commit `77792db`, `070a8be`, `9cc1c9c`, `8a529c8` e quello di
   F19.9.
@@ -86,7 +88,7 @@
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
 - **Prossimo passo**: nessuna fase pianificata. In sospeso: la pubblicazione della release in
-  bozza (non contiene `ctrl+r` né `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
+  bozza (da `ffde62b`, con `ctrl+r` e `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
   richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
   server Zellij reale (P28).
@@ -192,6 +194,9 @@ fermato due volte senza lavoro (30 token, nessun tool: collegamento LiteLLM): no
   `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`.
 - Dal 2026-10-31 Rust viene da `rustup` (stable, rustc 1.92.0; il pacchetto Arch `rust` 1.99.1
   non c'è più); target `wasm32-wasip1` aggiunto con `rustup target add`. 284 test PASS (Fase 21).
+  Sulla VPS `ov-beb073` (2026-11-17) `rustup` non c'è: Rust viene dai pacchetti Arch `rust` e
+  `rust-wasm` 1:1.99.1-4 (aggiornati il 2026-11-13); con rustc 1.99.1 passano 284 test del
+  plugin e 33 del CLI. Un compilatore diverso cambia lo sha256 di `.wasm` e binario.
   Build: `cargo wasm` → `target/wasm32-wasip1/release/zeshij.wasm`.
   Test unitari: `cargo test` (nativo).
 - Cartella del progetto: `/Dati/Sviluppo/Progetti/Personali/20261023_zeshij` (`/Dati` è un link
