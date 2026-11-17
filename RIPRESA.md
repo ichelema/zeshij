@@ -153,8 +153,8 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-17 (F22.1, sessione `16be7298`): F22.1 fatto (P34, D39.1), commit e push con il
-  consenso dell'utente. Risposta dell'utente: il
+- 2026-11-17 (F22.1, sessione `16be7298`): F22.1 fatto (P34, D39.1), commit `38dfc17` e push con
+  il consenso dell'utente. Risposta dell'utente: il
   README dichiara Zellij 0.45.x o 0.46.x (D39.2). Questo host è la VPS `ov-beb073`, con Zellij
   0.46.0: il "PC" della review era questo host. Prossimo: **F22.2**. Per F22.2:
   - `run()` in `cli/src/bridge.rs` ha già `before = socket_names()` prima della pipe e
@@ -203,7 +203,7 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   0.46.x. Da controllare: P32 assente in `zellij-server` 0.46.0 (crate di crates.io, nessun
   `unwrap` su `session_data` in `RemoveClient`); plugin con `zellij-tile =0.45.1` su 0.46.0:
   pipe, permessi, creazione e switch funzionano dal vivo, nessuna analisi completa delle API;
-  Zellij sulla VPS: 0.46.0.
+  Zellij sulla VPS: 0.46.0. Commit `38dfc17`.
 
 ### F22.2 — `connect` a una sessione EXITED da fuori Zellij non aspetta il socket del server nuovo (DA FARE, dopo F22.1)
 
