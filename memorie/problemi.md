@@ -518,3 +518,19 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   5 su 6, con ritardo 0 `LOOP-RC 1 1`. Fix finale: 10 su 10, il ciclo si ferma al giro 1, 0
   bridge, 0 panic. Regressioni `f221-live.sh` e `f222-live.sh`: 3 su 3 ciascuna. Stessi
   risultati dopo i fix della review R20.
+
+## P37 — Nel picker una query con `/` non trova le sessioni nominate con `∕` (RISOLTO, D39.5)
+
+- **Sintomo** (review R18, 2026-11-17): la sessione viva `repo∕sub` (namer git su una
+  sottocartella del repo, oppure `dir_length` ≥ 2) non compare con la query `repo/sub` o `o/s`.
+  Con `hide_duplicates` la riga zoxide o `[[session]]` con lo stesso path è già tolta: non
+  resta nessuna riga. Con sesh la query trova la sessione.
+- **Causa**: `naming::zellij_session_name` scrive `/` come `session_separator` (default `∕`,
+  U+2215). `searchable` (`src/matcher.rs`) confrontava query e nome senza conoscere il
+  separatore: né `/` né lo spazio di `separator_aware` corrispondono a `∕`.
+- **Fix** (D39.5): il separatore di un solo carattere conta come `/`, nella query e nel nome;
+  dopo la review R21 anche nel modo alias (`/repo/s`), mai negli alias.
+- **Prova** (2026-11-18, VPS `ov-beb073`, Zellij 0.46.0, server isolato di `zt.sh`, script
+  `f224-live.sh` nella scratchpad della sessione `4095125f`): picker con `Alt s`, query
+  `repo/sub` e `o/s`. Plugin della release (`180b672a…`): nessuna riga `repo∕sub` (FAIL atteso).
+  Plugin nuovo: la riga `> repo∕sub` per entrambe le query, 2 giri su 2, 0 panic.

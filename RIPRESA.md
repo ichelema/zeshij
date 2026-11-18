@@ -5,7 +5,8 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
+- **Fase corrente**: Fase 22 completa (F22.1–F22.4, D39), il commit di F22.4 aspetta il
+  consenso dell'utente. Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
   poi layout; `ctrl+j`/`ctrl+k` muovono il cursore (commit `ae47c60`); fix dell'incolla in
   `ctrl+r` (`01c8757`) e della review R15 (`3f7ce19`, D38.7), 284 test. Plugin `180b672a…` e
   binario `93027d3c…` della release (F21.4) installati sulla VPS `infomaniak` (`ov-beb073`) e nei
@@ -55,7 +56,10 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.3 (P36, D39.4: dopo un segnale il binario rimuove il bridge e
+- **Ultimo passo completato**: F22.4 (P37, D39.5: nel picker il `session_separator` di un solo
+  carattere conta come `/`, nella query e nel nome, anche nel modo alias; review R21: 3 finding
+  bassa, corretti; 290 test del plugin, 25 + 12 del CLI; dal vivo 3 su 3, la release
+  `180b672a…` FAIL). Prima: F22.3 (P36, D39.4: dopo un segnale il binario rimuove il bridge e
   muore per lo stesso segnale, anche dal thread principale; 285 test del plugin, 25 + 12 del
   CLI; dal vivo 10 su 10). Prima: F22.2 (P35, D39.3: risposta `resurrecting session X` per una
   sessione EXITED, il CLI aspetta il socket del server resuscitato; 285 test del plugin, 25 + 11
@@ -94,8 +98,9 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: **Fase 22**, i fix della review R16–R19, uno per sessione: vedi la sezione
-  "Fase 22" qui sotto. Prossimo: **F22.4**. In sospeso: la pubblicazione della release in
+- **Prossimo passo**: la **Fase 22** è completa. Prima il commit di F22.4, solo con il consenso
+  dell'utente; poi chiedi all'utente se rigenerare la bozza della release (come F21.4) e
+  aggiornare i dotfiles (come F21.5), regola 8 della sezione "Fase 22". In sospeso: la pubblicazione della release in
   bozza (da `ffde62b`, con `ctrl+r` e `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
   richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
@@ -156,25 +161,17 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-18 (F22.3, sessione `619cc107`): F22.3 fatto (P36, D39.4), commit `ced11ca` e push
-  con il consenso dell'utente. Il fix va oltre la proposta della review: il
-  rilancio è in `cleanup()`, non solo nel thread dei segnali (la prova dal vivo ha trovato
-  l'uscita 1, P36 causa 2). Review R20 su Sonnet, chiesta dall'utente: 3 finding bassa, corretti
-  (D39.4). Cartelle lasciate dal revisore: `/mnt/data/review-f223-target` (177 MB) e
-  `/mnt/data/review-f223-tmp`, cancellate con il consenso dell'utente. Prossimo:
-  **F22.4**, solo plugin (niente CLI). Per F22.4:
-  - `FilterOptions` è in `src/matcher.rs:59` (campi `alias_prefix`, `separator_aware`);
-    `searchable` in `src/matcher.rs:180`, usata per la query (riga 119) e per il nome (riga
-    128); `filter_opts` in `src/app.rs:859`; `FilterOptions { alias_prefix: None, … }` in
-    `src/app.rs:2054`; `session_separator` in `src/config.rs:552` (default
-    `DEFAULT_SESSION_SEPARATOR`).
-  - Cambia il plugin: controlli anche con clippy per `wasm32-wasip1` e `cargo wasm`.
-  - Prova dal vivo: picker in `zt.sh start` (`Alt s`), una sessione `repo∕sub`, query `repo/sub`
-    e `o/s` con `zt.sh keys`, schermo con `zt.sh screen`. `f223-live.sh` e `loop.sh` sono nella
-    scratchpad della sessione `619cc107`; `f221-live.sh` e `f222-live.sh` in quelle di
-    `16be7298` e `ab36ca39`.
-  - Dopo F22.4: chiedi all'utente se rigenerare la bozza della release (F21.4) e aggiornare i
-    dotfiles (F21.5), regola 8.
+- 2026-11-18 (F22.4, sessione `4095125f`): F22.4 fatto (P37, D39.5), modifiche in
+  `src/matcher.rs`, `src/app.rs` e nelle memorie, **senza commit**: il commit aspetta il
+  consenso dell'utente (regola 8). La Fase 22 è completa. Per il turno dopo:
+  - se il commit non c'è ancora: `git status`, poi `cargo test --workspace` e il commit con il
+    consenso dell'utente (`fix: ... (F22.4, D39.5)`), push con l'helper di `gh` (sezione
+    "Ambiente");
+  - chiedi all'utente se rigenerare la bozza della release (come F21.4, `scripts/release.sh`) e
+    aggiornare i dotfiles (come F21.5); la VPS ha ancora il plugin `180b672a…` della release;
+  - questo host è la VPS `ov-beb073`, rustc 1.99.1 dai pacchetti Arch;
+  - `f224-live.sh` è nella scratchpad della sessione `4095125f`; `f223-live.sh` e `loop.sh` in
+    quella di `619cc107`; `f221-live.sh` e `f222-live.sh` in quelle di `16be7298` e `ab36ca39`.
 
 ### F22.1 — Il CLI cerca il socket con il nome della sessione: con Zellij 0.46 aspetta 10 s (FATTO)
 
@@ -265,7 +262,7 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   vuoto. Stessi risultati dal vivo dopo i fix. Commit `ced11ca` e push con il consenso
   dell'utente.
 
-### F22.4 — Nel picker una query con `/` non trova le sessioni nominate con `∕` (DA FARE)
+### F22.4 — Nel picker una query con `/` non trova le sessioni nominate con `∕` (FATTO)
 
 - **Dove**: `src/matcher.rs:180-188` (`searchable`), `FilterOptions` (`src/matcher.rs:59`),
   `filter_opts` (`src/app.rs:859`).
@@ -286,6 +283,19 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   `ponytail:`.
 - **Test**: `repo∕sub` trovato da `repo/sub` e da `o/s`, con `separator_aware` falso e vero; con
   il separatore `_` la query `my_app` trova ancora `my_app`.
+- **Fatto** (2026-11-18, P37, D39.5): `FilterOptions::separator`, `searchable` riceve le opzioni
+  e cambia il separatore in `/` prima di `separator_aware`; `filter_opts` lo riempie solo con un
+  separatore di un solo carattere (commento `ponytail:`). Test
+  `slash_in_the_query_matches_the_session_separator` (anche le posizioni),
+  `an_ascii_session_separator_still_matches_itself` e, nel picker,
+  `a_slash_in_the_query_finds_a_session_named_with_the_separator`: prima del fix 3 FAIL. 288 test
+  del plugin, 25 + 12 del CLI, clippy pulito (workspace e wasm), `cargo wasm` (3 049 262 byte,
+  rustc 1.99.1). Dal vivo (`f224-live.sh`, sessione `4095125f`): 2 su 2 PASS, plugin della
+  release `180b672a…` FAIL. README non cambiato (non descrive il confronto). Review R21 (agente
+  32, Sonnet, effort max, chiesta dall'utente): 3 finding bassa, tutti corretti (D39.5): il modo
+  alias legge il separatore come `/` nei nomi (`slashed`, `/repo/s` trova `repo∕sub`), test del
+  separatore `::` per il limite `ponytail:`, `architettura.md`. Dopo i fix: 290 test del plugin,
+  clippy pulito (workspace e wasm), `zeshij.wasm` 3 050 107 byte, `f224-live.sh` PASS.
 
 ### Scartati come rari (non correggere salvo richiesta)
 
@@ -323,6 +333,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 26 | F21.3 | R15 `ctrl+n` e fix dell'incolla (`trinity:reviewer`, chiesto dall'utente) | Review avversaria in sola lettura | fatto: 4 finding (1 alta, 3 bassa), 3 corretti, 1 lasciato (D38.7); nessun file scritto |
 | 27–30 | Fase 22 | R16 `app.rs`, R17 sources/config/paths/history, R18 naming/layout/commands/main/format/matcher/ui, R19 CLI e script (`trinity:reviewer` su Opus, chiesti dall'utente: "fai la review del codice") | Review di tutto il codice in sola lettura, solo casi realistici | fatto: 4 difetti reali → F22.1–F22.4, 3 rari scartati; nessun file scritto nel repository; R16 ha riempito `/` con copie di `target/` nella scratchpad (copie cancellate) |
 | 31 | F22.3 | R20 fix dei segnali (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review e usa Sonnet Effort Max") | Review avversaria in sola lettura del changeset di F22.3 | fatto: 3 finding bassa, tutti corretti (D39.4); nessun file scritto nel repository; cartelle `/mnt/data/review-f223-target` e `/mnt/data/review-f223-tmp` lasciate fuori dal repository, poi cancellate con il consenso dell'utente |
+| 32 | F22.4 | R21 fix del separatore nel picker (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review con Sonnet effort max") | Review avversaria in sola lettura del changeset di F22.4 | fatto: 3 finding bassa, tutti corretti (D39.5); nessun file scritto nel repository; cartelle `/mnt/data/review-f224-src`, `/mnt/data/review-f224-target` (1,6 GB) e il file `/mnt/data/review-f224-build.log` lasciati fuori dal repository |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è

@@ -59,6 +59,8 @@ pub struct Hit {
 pub struct FilterOptions {
     pub alias_prefix: Option<char>,
     pub separator_aware: bool,
+    /// `session_separator` when it is one character: Zellij names have it where paths have `/`.
+    pub separator: Option<char>,
 }
 
 /// sesh `aliasFilterQuery` / `indexFilterQuery`: the mode and the query after the sigil.
@@ -75,14 +77,15 @@ pub fn mode<'a>(raw: &'a str, opts: &FilterOptions) -> (Mode, &'a str) {
 /// sesh `filterFor`. Normal and index mode: empty query = every candidate in list order; a query
 /// that is exactly an alias (case-insensitive, raw, never separator-normalized) = that one row
 /// (first listed candidate with that alias, else `Row::Alias`); otherwise fuzzy matches
-/// (case-insensitive; with `separator_aware` `-` `_` `/` `\` count as spaces on both sides),
+/// (case-insensitive; the session separator counts as `/`, and with `separator_aware`
+/// `-` `_` `/` `\` count as spaces, on both sides),
 /// best first, ties in list order. Alias mode = sesh `filterAliases`: candidates with an alias
 /// in list order plus unlisted aliases sorted by alias; first those whose alias the query
-/// prefixes, then those whose name contains the query.
+/// prefixes, then those whose name contains the query (the session separator counts as `/`).
 pub fn filter(items: &[Candidate], aliases: &[AliasDef], raw: &str, opts: &FilterOptions) -> Vec<Hit> {
     match mode(raw, opts) {
-        (Mode::Alias, query) => filter_aliases(items, aliases, query),
-        (_, query) => filter_sessions(items, aliases, query, opts.separator_aware),
+        (Mode::Alias, query) => filter_aliases(items, aliases, query, opts.separator),
+        (_, query) => filter_sessions(items, aliases, query, opts),
     }
 }
 
@@ -104,7 +107,7 @@ fn find_alias<'a>(aliases: &'a [AliasDef<'a>], query: &str) -> Option<(usize, &'
 }
 
 /// sesh `filterSessions` + `rankMatches`.
-fn filter_sessions(items: &[Candidate], aliases: &[AliasDef], pattern: &str, separator_aware: bool) -> Vec<Hit> {
+fn filter_sessions(items: &[Candidate], aliases: &[AliasDef], pattern: &str, opts: &FilterOptions) -> Vec<Hit> {
     if pattern.is_empty() {
         return (0..items.len()).map(|i| plain(Row::Item(i), 0)).collect();
     }
@@ -116,7 +119,7 @@ fn filter_sessions(items: &[Candidate], aliases: &[AliasDef], pattern: &str, sep
             .map_or(Row::Alias(j), Row::Item);
         return vec![plain(row, chip_len(Some(def.alias), pattern))];
     }
-    let needle = searchable(pattern, separator_aware);
+    let needle = searchable(pattern, opts);
     let needle_len = needle.chars().count();
     let mut ranked: Vec<_> = items
         .iter()
@@ -125,7 +128,7 @@ fn filter_sessions(items: &[Candidate], aliases: &[AliasDef], pattern: &str, sep
             // One matcher per name: a reused one keeps stale matrix cells that can change the
             // next score, and `use_cache(false)` panics in fuzzy-matcher 0.3.7.
             let matcher = SkimMatcherV2::default().ignore_case();
-            let (score, positions) = matcher.fuzzy_indices(&searchable(c.name, separator_aware), &needle)?;
+            let (score, positions) = matcher.fuzzy_indices(&searchable(c.name, opts), &needle)?;
             // sesh docks up to 5 points for unmatched characters; on skim's finer scale that
             // would override real differences, so here length only breaks ties.
             let unmatched = c.name.chars().count().saturating_sub(needle_len).min(MAX_UNMATCHED);
@@ -137,8 +140,9 @@ fn filter_sessions(items: &[Candidate], aliases: &[AliasDef], pattern: &str, sep
     ranked.into_iter().map(|(_, hit)| hit).collect()
 }
 
-/// sesh `aliasCandidates` + `filterAliases`.
-fn filter_aliases(items: &[Candidate], aliases: &[AliasDef], query: &str) -> Vec<Hit> {
+/// sesh `aliasCandidates` + `filterAliases`. Names read the session separator as `/`, aliases
+/// stay raw.
+fn filter_aliases(items: &[Candidate], aliases: &[AliasDef], query: &str, separator: Option<char>) -> Vec<Hit> {
     let listed: HashSet<String> = items.iter().filter_map(|c| c.alias).map(str::to_lowercase).collect();
     let mut unlisted: Vec<_> = aliases
         .iter()
@@ -153,11 +157,12 @@ fn filter_aliases(items: &[Candidate], aliases: &[AliasDef], query: &str) -> Vec
         .filter_map(|(i, c)| Some((Row::Item(i), c.alias.filter(|a| !a.is_empty())?, c.name)))
         .chain(unlisted.into_iter().map(|(_, j, a)| (Row::Alias(j), a.alias, a.target)));
     let q = query.to_lowercase();
+    let q_name = slashed(query, separator).to_lowercase();
     let (mut by_alias, mut by_name) = (Vec::new(), Vec::new());
     for (row, alias, name) in candidates {
         if alias.to_lowercase().starts_with(&q) {
             by_alias.push(plain(row, query.chars().count()));
-        } else if !q.is_empty() && name.to_lowercase().contains(&q) {
+        } else if !q.is_empty() && slashed(name, separator).to_lowercase().contains(&q_name) {
             by_name.push(plain(row, 0));
         }
     }
@@ -175,16 +180,24 @@ fn chip_len(alias: Option<&str>, query: &str) -> usize {
     }
 }
 
-/// sesh `normalizeSeparators` when `separator_aware`, plus non-ASCII letters lowercased, since
-/// skim's `ignore_case` only folds ASCII. Char for char, so positions also index `s`.
-fn searchable(s: &str, separator_aware: bool) -> String {
-    s.chars()
+/// The session separator read as `/`, on both sides: `repo/sub` finds `repo∕sub`, and with
+/// `_` as separator `my_app` still finds `my_app`. Then sesh `normalizeSeparators` when
+/// `separator_aware`, plus non-ASCII letters lowercased, since skim's `ignore_case` only folds
+/// ASCII. Char for char, so positions also index `s`.
+fn searchable(s: &str, opts: &FilterOptions) -> String {
+    slashed(s, opts.separator)
+        .chars()
         .map(|c| match c {
-            '-' | '_' | '/' | '\\' if separator_aware => ' ',
+            '-' | '_' | '/' | '\\' if opts.separator_aware => ' ',
             c if c.is_ascii() => c,
             c => c.to_lowercase().next().unwrap_or(c),
         })
         .collect()
+}
+
+/// `s` with the session separator back to `/`, char for char.
+fn slashed(s: &str, separator: Option<char>) -> String {
+    s.chars().map(|c| if Some(c) == separator { '/' } else { c }).collect()
 }
 
 fn plain(row: Row, chip_len: usize) -> Hit {
@@ -203,7 +216,7 @@ mod tests {
     /// that only contain it.
     const LONG_NAMES: [&str; 4] =
         ["~/c/sesh", "~/c/re/sesh", "~/c/sesh/w/411", "sesh/w/423 — Add opt-in preview pane to the picker TUI"];
-    const OPTS: FilterOptions = FilterOptions { alias_prefix: Some('/'), separator_aware: false };
+    const OPTS: FilterOptions = FilterOptions { alias_prefix: Some('/'), separator_aware: false, separator: None };
     const AWARE: FilterOptions = FilterOptions { separator_aware: true, ..OPTS };
 
     /// Candidates tagged with the alias that targets them, like sesh `aliasByName`.
@@ -284,9 +297,9 @@ mod tests {
             ("no separators", "no separators"),
             ("", ""),
         ] {
-            assert_eq!(searchable(input, true), expected);
+            assert_eq!(searchable(input, &AWARE), expected);
         }
-        assert_eq!(searchable("a-b_c/d\\e", false), "a-b_c/d\\e");
+        assert_eq!(searchable("a-b_c/d\\e", &OPTS), "a-b_c/d\\e");
     }
 
     #[test]
@@ -305,6 +318,26 @@ mod tests {
     fn separator_aware_pattern_normalization() {
         let (items, _) = model(&SESSIONS, &[]);
         assert!(names(&items, &[], "my-project", &AWARE).contains(&"my-project"));
+    }
+
+    #[test]
+    fn slash_in_the_query_matches_the_session_separator() {
+        let (items, _) = model(&["repo\u{2215}sub", "notes"], &[]);
+        for aware in [false, true] {
+            let opts = FilterOptions { separator_aware: aware, separator: Some('\u{2215}'), ..OPTS };
+            assert_eq!(names(&items, &[], "repo/sub", &opts), ["repo\u{2215}sub"], "aware {aware}");
+            assert_eq!(names(&items, &[], "o/s", &opts), ["repo\u{2215}sub"], "aware {aware}");
+            let hit = &filter(&items, &[], "o/s", &opts)[0];
+            assert_eq!(hit.positions, [3, 4, 5], "aware {aware}: positions index the name");
+        }
+    }
+
+    #[test]
+    fn an_ascii_session_separator_still_matches_itself() {
+        let (items, _) = model(&["my_app", "my/app", "notes"], &[]);
+        let opts = FilterOptions { separator: Some('_'), ..OPTS };
+        assert_eq!(names(&items, &[], "my_app", &opts), ["my_app", "my/app"]);
+        assert_eq!(names(&items, &[], "my/app", &opts), ["my_app", "my/app"]);
     }
 
     #[test]
@@ -504,6 +537,19 @@ mod tests {
     fn alias_mode_falls_back_to_session_name() {
         let (items, aliases) = model(&SESSIONS, &TEST_ALIASES);
         assert_eq!(filter(&items, &aliases, "/project", &OPTS), [plain(Row::Item(0), 0)]);
+    }
+
+    #[test]
+    fn alias_mode_reads_the_session_separator_as_slash_in_names_only() {
+        let (items, aliases) = model(&["repo\u{2215}sub", "notes"], &[("rs", "repo\u{2215}sub", false)]);
+        let opts = FilterOptions { separator: Some('\u{2215}'), ..OPTS };
+        for raw in ["/repo/s", "/o/s"] {
+            assert_eq!(names(&items, &aliases, raw, &opts), ["repo\u{2215}sub"], "{raw}");
+        }
+        let (items, aliases) = model(&["my_app"], &[("a_b", "my_app", false)]);
+        let opts = FilterOptions { separator: Some('_'), ..OPTS };
+        assert_eq!(filter(&items, &aliases, "/a_b", &opts), [plain(Row::Item(0), 3)], "aliases stay raw");
+        assert_eq!(names(&items, &aliases, "/my/app", &opts), ["my_app"]);
     }
 
     #[test]

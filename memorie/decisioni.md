@@ -967,3 +967,20 @@ alternative scartate, conseguenze.
      esecuzioni, R20 finding 2); stderr vuoto; lo `zellij` finto resta appeso con `FAKE_HANG`.
      La finestra prima dell'`exec` non ha un test: serve uno `zellij` finto a stati (R20 l'ha
      provata così, fuori dal repository).
+5. F22.4 (P37): nuovo campo `FilterOptions::separator: Option<char>`, riempito in
+   `filter_opts` con `session_separator` solo se è un solo carattere; `None` per i layout di
+   `ctrl+n`. `searchable` cambia quel carattere in `/` nella query e nel nome, prima della
+   regola di `separator_aware` (con `separator_aware` diventa spazio, come `/`). La
+   sostituzione è carattere per carattere: le posizioni dell'evidenziazione restano valide.
+   - Scartato: normalizzare solo il nome. Con `session_separator = "_"` la query `my_app` non
+     troverebbe più `my_app`. Effetto accettato del confronto simmetrico: con `_` come
+     separatore, `my/app` e `my_app` si trovano a vicenda.
+   - Limite (commento `ponytail:`): un separatore di più caratteri non conta come `/`; la query
+     deve scriverlo.
+   - Alias sempre confrontati crudi. Dopo la review R21 (finding 1) anche il modo alias (`/`
+     iniziale) legge il separatore come `/`, solo nel nome e nella parte della query confrontata
+     con il nome (`slashed`): `/repo/s` trova `repo∕sub` come in sesh, e l'alias `a_b` resta
+     trovato da `/a_b` con il separatore `_`.
+   - Review R21 (Sonnet, effort max, chiesta dall'utente): 3 finding bassa, tutti corretti: il
+     modo alias (sopra), il test `a_separator_of_more_characters_is_not_read_as_a_slash` per il
+     limite `ponytail:` (prima nessun test lo fissava), `memorie/reference/architettura.md`.

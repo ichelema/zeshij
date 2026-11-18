@@ -860,6 +860,11 @@ impl App {
         FilterOptions {
             alias_prefix: self.config.tui.alias_prefix(),
             separator_aware: self.config.separator_aware,
+            // ponytail: a separator of more characters is not read as `/`, the query must spell
+            // it; normalize strings, not chars, if anyone configures one.
+            separator: Some(self.opts.session_separator.as_str())
+                .filter(|s| s.chars().count() == 1)
+                .and_then(|s| s.chars().next()),
         }
     }
 
@@ -2051,7 +2056,7 @@ impl App {
     /// filtered as in its session manager.
     fn layout_hits(&self, filter: &str) -> Vec<Hit> {
         let items: Vec<Candidate> = self.layouts.iter().map(|l| Candidate { name: &l.name, alias: None }).collect();
-        matcher::filter(&items, &[], filter, &FilterOptions { alias_prefix: None, separator_aware: false })
+        matcher::filter(&items, &[], filter, &FilterOptions { alias_prefix: None, separator_aware: false, separator: None })
     }
 
     fn on_zoxide_removed(&mut self, path: Option<String>, exit: Option<i32>, err: &str) -> Vec<Effect> {
@@ -3009,6 +3014,30 @@ mod tests {
 
     fn type_text(app: &mut App, text: &str) {
         text.chars().for_each(|c| _ = app.on_key(&key(c)));
+    }
+
+    #[test]
+    fn a_separator_of_more_characters_is_not_read_as_a_slash() {
+        let mut app = new_app_with(&[("session_separator", "::")], &[]);
+        boot(&mut app, None, "", vec![live("main", true), live("repo::sub", false)]);
+        for (query, found) in [("repo::sub", true), ("o::s", true), ("repo/sub", false)] {
+            type_text(&mut app, query);
+            let shown: Vec<String> = app.hits.iter().filter_map(|h| app.hit_entry(h)).map(|e| e.name).collect();
+            assert_eq!(shown == ["repo::sub"], found, "{query}: {shown:?}");
+            app.on_key(&bare(BareKey::Esc));
+        }
+    }
+
+    #[test]
+    fn a_slash_in_the_query_finds_a_session_named_with_the_separator() {
+        let mut app = new_app();
+        boot(&mut app, None, "", vec![live("main", true), live("repo\u{2215}sub", false)]);
+        for query in ["repo/sub", "o/s"] {
+            type_text(&mut app, query);
+            let shown: Vec<String> = app.hits.iter().filter_map(|h| app.hit_entry(h)).map(|e| e.name).collect();
+            assert_eq!(shown, ["repo\u{2215}sub"], "{query}");
+            app.on_key(&bare(BareKey::Esc));
+        }
     }
 
     #[test]

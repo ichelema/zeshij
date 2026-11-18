@@ -171,11 +171,12 @@ completo; qui c'è la mappa.
 ### `matcher.rs` (agente)
 
 - `filter(&[Candidate { name, alias }], &[AliasDef { alias, target, auto_connect }], raw,
-  &FilterOptions { alias_prefix, separator_aware }) -> Vec<Hit { row: Row::{Item(i), Alias(i)},
+  &FilterOptions { alias_prefix, separator_aware, separator }) -> Vec<Hit { row: Row::{Item(i), Alias(i)},
   positions, chip_len }>`; `mode(raw, opts) -> (Mode::{Normal, Alias, Index}, query)`;
   `exact_alias(aliases, raw, opts) -> Option<&AliasDef>`. `app.rs` passa solo alias non vuoti.
 - Regole di sesh `tui.go:819-937`: alias esatto = unica riga; sigillo alias (default `/`); `#`
-  = index mode; `separator_aware`; ranking: punteggio skim decrescente, poi meno caratteri non
+  = index mode; `separator_aware`; `separator` (il `session_separator` di un solo carattere)
+  conta come `/` nella query e nei nomi, mai negli alias (F22.4, D39.5); ranking: punteggio skim decrescente, poi meno caratteri non
   abbinati (al massimo 5 contano), poi ordine di lista.
 - Motore: `fuzzy_matcher::skim::SkimMatcherV2` (come il session-manager), un matcher nuovo per
   candidato: con la cache condivisa i punteggi cambiano e `use_cache(false)` va in panic (0.3.7).
