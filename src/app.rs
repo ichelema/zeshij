@@ -1293,7 +1293,9 @@ impl App {
         if let (true, Some(p)) = (zoxide_add, &path) {
             fx.push(cmd("zadd", self.frecency(|f| &f.add_command, "zoxide add -- {}", p), &[]));
         }
-        fx.extend(self.reply(&origin, Ok(format!("switching to session {name}"))));
+        // Not live: an EXITED session, which the switch resurrects with a new server (F22.2).
+        let verb = if self.live.iter().any(|s| s.name == name) { "switching to" } else { "resurrecting" };
+        fx.extend(self.reply(&origin, Ok(format!("{verb} session {name}"))));
         fx.extend(self.unblock_all());
         fx.push(Effect::Switch { name });
         fx.extend(self.close());
@@ -2743,6 +2745,20 @@ mod tests {
                 _ => None,
             })
             .expect("CliOutput")
+    }
+
+    /// F22.2: the switch resurrects an EXITED session with a new server, whose socket the binary
+    /// waits for, as for a session it creates.
+    #[test]
+    fn connect_to_an_exited_session_answers_resurrecting() {
+        for (target, want) in [("work", "switching to session work\n"), ("old", "resurrecting session old\n")] {
+            let mut app = new_app();
+            boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
+            app.on_sessions(vec![live("main", true), live("work", false)], vec![DeadSession { name: "old".into(), age_secs: 5 }], Vec::new());
+            let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(&format!("connect {target}")), &no_args());
+            assert!(fx.contains(&Effect::Switch { name: target.into() }), "{fx:?}");
+            assert_eq!(cli_text(&fx), want);
+        }
     }
 
     const BRIDGE: &str = "zeshij-bridge-7-1";

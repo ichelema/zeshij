@@ -207,16 +207,21 @@ fn clients(session: &str) -> Option<usize> {
 }
 
 /// Where the ghost goes, from the plugin's answer (`app.rs`, `launch` and `switch_to`):
-/// `creating session X`, `creating session X (window W is not defined in config)` or
-/// `switching to session X`. Names may contain spaces.
+/// `creating session X`, `creating session X (window W is not defined in config)`,
+/// `switching to session X` or `resurrecting session X`. Names may contain spaces.
 fn destination(answer: &str) -> Option<&str> {
     let line = answer.lines().next()?;
-    let name = line.strip_prefix("creating session ").or_else(|| line.strip_prefix("switching to session "))?;
+    let name = ["creating session ", "switching to session ", "resurrecting session "].iter().find_map(|p| line.strip_prefix(p))?;
     let name = name
         .strip_suffix(" is not defined in config)")
         .and_then(|n| n.rsplit_once(" (window "))
         .map_or(name, |(n, _)| n);
     (!name.is_empty()).then_some(name)
+}
+
+/// Whether the ghost's move starts a server: a new session, or an EXITED one it resurrects.
+fn starts_server(answer: &str) -> bool {
+    answer.starts_with("creating session ") || answer.starts_with("resurrecting session ")
 }
 
 /// The ghost is in the target: it left the bridge and the target is live with a client. A new
@@ -383,7 +388,7 @@ pub fn run(pipe: &Pipe) -> ExitCode {
         return deliver(&out);
     };
     let deadline = Instant::now() + SWITCH_WAIT;
-    if answer.starts_with("creating session ") {
+    if starts_server(&answer) {
         // The ghost is starting that server now: a probe between our socket check and the
         // probe's own connections could still hit it (P32), so first its socket, then the quiet.
         // Zellij 0.46 names that socket by an id: any socket that wasn't there before the pipe.
@@ -544,6 +549,7 @@ mod tests {
     fn the_destination_is_read_from_the_answer() {
         assert_eq!(destination("creating session proj\n"), Some("proj"));
         assert_eq!(destination("switching to session alpha∕src\n"), Some("alpha∕src"));
+        assert_eq!(destination("resurrecting session old\n"), Some("old"));
         assert_eq!(destination("creating session my proj\n"), Some("my proj"), "config names may have spaces");
         assert_eq!(destination("creating session web (window git is not defined in config)\n"), Some("web"));
         assert_eq!(destination("creating session a (b) (window x (y) is not defined in config)\n"), Some("a (b)"));
@@ -551,6 +557,13 @@ mod tests {
         for none in ["zeshij: no connection found for 'nope'\n", "already in session x\n", "creating session \n", ""] {
             assert_eq!(destination(none), None, "{none}");
         }
+    }
+
+    #[test]
+    fn a_created_or_resurrected_session_starts_a_server() {
+        assert!(starts_server("creating session proj\n"));
+        assert!(starts_server("resurrecting session old\n"), "F22.2: an EXITED session gets a new server");
+        assert!(!starts_server("switching to session work\n"));
     }
 
     #[test]

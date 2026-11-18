@@ -475,3 +475,22 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
 - **P32 su 0.46.0**: in `zellij-server-0.46.0/src/lib.rs` `RemoveClient` non fa più `unwrap()`
   su `session_data` (`remove_client_and_flush_forwards`): il panic non c'è più. L'attesa di
   `wait_for_quiet_servers` resta per 0.45.x.
+
+## P35 — `connect` a una sessione EXITED da fuori Zellij sonda prima del socket nuovo (RISOLTO, D39.3)
+
+- **Sintomo** (review R19, 2026-11-17): dedotto dal meccanismo di P32, non visto dal vivo. Con
+  Zellij 0.45.x la sessione resuscitata può morire (panic `zellij-server/src/lib.rs:1462`) e il
+  comando esce con 1 dopo 10 s.
+- **Causa**: per una sessione EXITED il plugin rispondeva `switching to session X`, come per una
+  sessione viva. Lo switch resuscita la sessione con un server nuovo (E5), ma il CLI aspettava il
+  socket nuovo solo dopo `creating session` (D36.22, D39.1): sondava subito con `list-clients`.
+- **Fix** (D39.3): risposta `resurrecting session X` e attesa del socket nuovo anche per lei.
+- **Prova** (2026-11-17, VPS `ov-beb073`, Zellij 0.46.0, server isolato di `zt.sh`, script
+  `f222-live.sh` nella scratchpad della sessione `ab36ca39`): 10 giri su 10 con
+  `resurrecting session f222-dead` in 1,7–2,7 s, un client nella sessione, 0 bridge, 0 panic. Su
+  0.46.0 il panic non c'è (P34): la prova controlla che la sessione resuscitata arrivi in tempo.
+  Regressione `f221-live.sh`: 3 su 3, 1,7–1,8 s.
+- **Nota per le prove**: con 0.46.0 una sessione creata con `attach --create-background` e senza
+  client non ha dati di resurrezione dopo 2 s, anche con `serialization_interval 1`:
+  `kill-session` la toglie dalla lista. Prima serve `zellij -s <nome> action save-session`. Una
+  sessione con lo stesso nome riprende lo stesso id del socket.

@@ -459,7 +459,8 @@ messaggio: `zellij pipe --plugin zeshij --name connect -- <target>` e
 `zellij pipe --plugin zeshij --name last`.
 
 L'esito del comando arriva sullo stdout di `zellij pipe` (per esempio
-`switching to session x`, `creating session x`, `zeshij: no connection found for 'x'`). Il
+`switching to session x`, `resurrecting session x` per una sessione EXITED, `creating session x`,
+`zeshij: no connection found for 'x'`). Il
 codice di uscita è sempre 0: un plugin non può cambiarlo. Controlla il testo, che negli errori
 inizia con `zeshij:`.
 

@@ -931,3 +931,13 @@ alternative scartate, conseguenze.
 2. README "Requisiti": Zellij 0.45.x o 0.46.x (deciso dall'utente, a condizione che la prova dal
    vivo su 0.46.0 passasse: passata). Nota "Sessione appena nata": il panic vale per 0.45.1, non
    per 0.46.0.
+3. F22.2 (P35): per una sessione che non è viva (quindi EXITED) `switch_to` risponde
+   `resurrecting session X` al posto di `switching to session X`. Il CLI accetta il prefisso in
+   `destination` e aspetta il socket nuovo dopo `creating session` e dopo `resurrecting session`
+   (`starts_server`, funzione pura in `cli/src/bridge.rs`). Una sessione EXITED non ha socket: il
+   socket del server resuscitato conta come socket nuovo, con l'id conservato (0.46) o con il
+   nome (0.45). Il plugin controlla la lista delle sessioni vive, non quella EXITED:
+   `get_resurrectable_sessions` di `zellij-utils` non toglie i nomi vivi, e un nome vivo con la
+   risposta `resurrecting` farebbe aspettare al CLI tutti i 10 s di `SWITCH_WAIT`. Scartato:
+   lasciare il testo e decidere nel CLI, che conosce il nome della sessione solo dalla risposta
+   del plugin e servirebbe un'altra chiamata a Zellij. README: risposta nell'elenco degli esiti.

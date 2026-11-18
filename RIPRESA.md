@@ -55,9 +55,10 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.1 (P34, D39.1: il CLI trova il socket di una sessione nuova
-  anche con Zellij 0.46; `connect` fuori da Zellij da 11,4 s a 1,8 s; 284 test del plugin,
-  24 + 11 del CLI). Prima: F21.5 (plugin `180b672a…` e binario `93027d3c…` della release
+- **Ultimo passo completato**: F22.2 (P35, D39.3: risposta `resurrecting session X` per una
+  sessione EXITED, il CLI aspetta il socket del server resuscitato; 285 test del plugin, 25 + 11
+  del CLI; dal vivo 10 su 10). Prima: F22.1 (P34, D39.1: il CLI trova il socket di una sessione
+  nuova anche con Zellij 0.46; `connect` fuori da Zellij da 11,4 s a 1,8 s). Prima: F21.5 (plugin `180b672a…` e binario `93027d3c…` della release
   nei dotfiles, commit `c61d247`, al posto di `b2d75ab8…` e `f84605ff…`; applicati sulla VPS).
   F21.4: release `v0.1.0` in bozza rigenerata da `ffde62b` con rustc 1.99.1 (archivio
   `6816f7f6…`). F21.3: fix della review R15, plugin nei dotfiles.
@@ -92,7 +93,7 @@
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
 - **Prossimo passo**: **Fase 22**, i fix della review R16–R19, uno per sessione: vedi la sezione
-  "Fase 22" qui sotto. Prossimo: **F22.2**. In sospeso: la pubblicazione della release in
+  "Fase 22" qui sotto. Prossimo: **F22.3**. In sospeso: la pubblicazione della release in
   bozza (da `ffde62b`, con `ctrl+r` e `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
   richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
@@ -153,19 +154,19 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-17 (F22.1, sessione `16be7298`): F22.1 fatto (P34, D39.1), commit `38dfc17` e push con
-  il consenso dell'utente. Risposta dell'utente: il
-  README dichiara Zellij 0.45.x o 0.46.x (D39.2). Questo host è la VPS `ov-beb073`, con Zellij
-  0.46.0: il "PC" della review era questo host. Prossimo: **F22.2**. Per F22.2:
-  - `run()` in `cli/src/bridge.rs` ha già `before = socket_names()` prima della pipe e
-    `new_sockets`: basta estendere la condizione `answer.starts_with("creating session ")` alla
-    risposta nuova. Una sessione resuscitata conserva il suo id (`register_session`), ma il suo
-    socket non c'è finché è EXITED: conta come socket nuovo.
-  - In `zellij-server` 0.46.0 il panic di P32 non c'è più (P34): la corsa di F22.2 può far morire
-    la sessione solo con 0.45.x. Il server isolato ha 0.46.0: dal vivo controlla che la sessione
-    resuscitata arrivi, non il panic; per il panic serve uno `zellij` 0.45.1.
-  - Prova dal vivo: `f221-live.sh` nella scratchpad della sessione `16be7298` è un modello
-    (`zt.sh cli`, tempo fino alla risposta, client, bridge, panic nel log).
+- 2026-11-17 (F22.2, sessione `ab36ca39`): F22.2 fatto (P35, D39.3). Il testo della risposta
+  per una sessione EXITED è cambiato in `resurrecting session X` (fix proposto, applicato senza
+  domanda: l'utente può chiedere un'altra strada). Prossimo: **F22.3**. Per F22.3:
+  - `guard_signals` è in `cli/src/bridge.rs:147-164`: il thread fa `cleanup()` e poi
+    `std::process::exit(128 + n)`. `nix` è già una dipendenza del CLI (`sigaction`, `kill`, `Pid`
+    già importati in `bridge.rs`).
+  - Lo `zellij` finto di `cli/tests/inside.rs` risponde con `FAKE_STDOUT`, `FAKE_STDERR`,
+    `FAKE_RC` e `FAKE_NO_SESSION`, sempre subito. Per il test serve una variabile nuova che lo
+    tenga appeso su `attach --create-background` (per esempio `exec sleep 30`). Il percorso fuori
+    da Zellij parte senza `ZELLIJ` (`fake.run(false, …)`).
+  - Prove dal vivo: `f222-live.sh` e `f221-live.sh` nelle scratchpad delle sessioni `ab36ca39` e
+    `16be7298` sono modelli (`zt.sh cli`, risposta, client, bridge, panic). Per Ctrl-C:
+    `zt.sh keys` con `ZT_TARGET=c` manda `C-c` alla sessione tmux `c` di `zt.sh cli`.
 
 ### F22.1 — Il CLI cerca il socket con il nome della sessione: con Zellij 0.46 aspetta 10 s (FATTO)
 
@@ -205,7 +206,7 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   pipe, permessi, creazione e switch funzionano dal vivo, nessuna analisi completa delle API;
   Zellij sulla VPS: 0.46.0. Commit `38dfc17`.
 
-### F22.2 — `connect` a una sessione EXITED da fuori Zellij non aspetta il socket del server nuovo (DA FARE, dopo F22.1)
+### F22.2 — `connect` a una sessione EXITED da fuori Zellij non aspetta il socket del server nuovo (FATTO)
 
 - **Dove**: `cli/src/bridge.rs:368` (`if answer.starts_with("creating session ")`); risposta del
   plugin in `src/app.rs:1296` (`switch_to`); la sessione EXITED arriva da `find_session`
@@ -223,6 +224,12 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 - **Prova dal vivo**: in `zt.sh` una sessione EXITED (come S5 in `memorie/test.md`:
   `save-session`, poi `Ctrl q`), poi `zeshij connect <sessione>` da fuori, 10 volte; nessun
   `panicked` in `scripts/zt.sh log`.
+- **Fatto** (2026-11-17, P35, D39.3): `switch_to` risponde `resurrecting session X` se la
+  sessione non è viva; `destination` accetta il prefisso; `starts_server` decide l'attesa del
+  socket nuovo. Test `connect_to_an_exited_session_answers_resurrecting` e
+  `a_created_or_resurrected_session_starts_a_server`. Dal vivo (`f222-live.sh`, sessione
+  `ab36ca39`): 10 su 10 in 1,7–2,7 s, 0 bridge, 0 panic; regressione `f221-live.sh` 3 su 3.
+  README: elenco delle risposte. Commit da fare con il consenso dell'utente.
 
 ### F22.3 — Ctrl-C su `zeshij` fuori da Zellij non ferma il ciclo o lo script che lo chiama (DA FARE)
 
