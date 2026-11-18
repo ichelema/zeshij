@@ -32,16 +32,15 @@ const PERMISSIONS: &[PermissionType] = &[
 ];
 
 fn session_data(info: SessionInfo) -> SessionData {
-    let panes = capture_panes(&info.tabs, &info.panes);
     let mut tabs = info.tabs;
     tabs.sort_by_key(|t| t.position);
     SessionData {
         name: info.name,
         is_current: info.is_current_session,
         active_tab: tabs.iter().position(|t| t.active),
+        panes: tabs.iter().map(|t| capture_panes(t, &info.panes)).collect(),
         tabs: tabs.into_iter().map(|t| t.name).collect(),
         age_secs: info.creation_time.as_secs(),
-        panes,
         clients: info.connected_clients,
     }
 }
@@ -65,15 +64,10 @@ fn layout_data(info: &LayoutInfo) -> Option<LayoutData> {
 }
 
 /// sesh previews a session with `tmux capture-pane -t <session>`, the active pane of the active
-/// window. Here the whole active tab, as tmux `choose-tree` draws a window (D34): its tiled
-/// terminals, only the fullscreen one when a pane is fullscreen. Plugins are skipped: their
-/// screens are empty (P3). A session without clients has no active tab: its first tab is used.
-/// ponytail: Zellij attaches to the last active tab, which `SessionInfo` does not expose; right
-/// for one-tab sessions. ponytail: floating panes are left out; overlay them if users miss them.
-fn capture_panes(tabs: &[TabInfo], manifest: &PaneManifest) -> Vec<ui::PaneBox> {
-    let Some(tab) = tabs.iter().find(|t| t.active).or_else(|| tabs.iter().min_by_key(|t| t.position)) else {
-        return Vec::new();
-    };
+/// window. Here a whole tab, as tmux `choose-tree` draws a window (D34): its tiled terminals,
+/// only the fullscreen one when a pane is fullscreen. Plugins are skipped: their screens are
+/// empty (P3). ponytail: floating panes are left out; overlay them if users miss them.
+fn capture_panes(tab: &TabInfo, manifest: &PaneManifest) -> Vec<ui::PaneBox> {
     let tiled: Vec<&PaneInfo> =
         manifest.panes.get(&tab.position).into_iter().flatten().filter(|p| !p.is_plugin && !p.is_suppressed && !p.is_floating).collect();
     let shown = match tiled.iter().find(|p| p.is_fullscreen) {
@@ -116,7 +110,9 @@ impl State {
                     }
                     Err(e) => eprintln!("zeshij: get_session_list: {e}"),
                 },
-                Effect::Switch { name } => switch_session(Some(&name)),
+                // As Zellij's session manager: the tab position, or `None` for the tab Zellij picks.
+                Effect::Switch { name, tab } => switch_session_with_focus(&name, tab, None),
+                Effect::GoToTab(position) => go_to_tab(position as u32),
                 Effect::Create { name, cwd, kdl: None } => {
                     switch_session_with_cwd(Some(&name), Some(PathBuf::from(cwd)))
                 }
@@ -256,18 +252,15 @@ mod tests {
         panes.iter().map(|p| p.id).collect()
     }
 
-    /// Tab 0 (inactive) has a focused terminal 50 that must never be captured.
+    /// Tab 0 has a focused terminal 50 that must never be captured with tab 1.
     fn pick(panes: Vec<PaneInfo>) -> Vec<ui::PaneBox> {
-        let tabs = [
-            TabInfo { position: 0, ..Default::default() },
-            TabInfo { position: 1, active: true, are_floating_panes_visible: true, ..Default::default() },
-        ];
+        let tab = TabInfo { position: 1, active: true, are_floating_panes_visible: true, ..Default::default() };
         let manifest = PaneManifest { panes: HashMap::from([(0, vec![pane(50, true, false, false)]), (1, panes)]) };
-        capture_panes(&tabs, &manifest)
+        capture_panes(&tab, &manifest)
     }
 
     #[test]
-    fn the_preview_captures_the_tiled_terminals_of_the_active_tab() {
+    fn the_preview_captures_the_tiled_terminals_of_a_tab() {
         let zeshij = pane(9, true, true, true);
         let right = PaneInfo { pane_x: 123, pane_y: 1, pane_columns: 122, pane_rows: 26, ..pane(2, true, false, false) };
         let got = pick(vec![pane(1, false, false, false), right, zeshij.clone(), pane(3, true, true, false)]);
@@ -293,13 +286,14 @@ mod tests {
     }
 
     #[test]
-    fn a_session_without_clients_shows_its_first_tab() {
-        // No client = no active tab; each tab keeps its focused pane (session_info on disk).
-        let tabs = [TabInfo { position: 1, ..Default::default() }, TabInfo { position: 0, ..Default::default() }];
-        let manifest = PaneManifest {
+    fn each_tab_has_its_panes_in_tab_order() {
+        // D40: a sub-row previews its tab; the index in `tabs` is the tab position.
+        let tabs = vec![TabInfo { position: 1, ..Default::default() }, TabInfo { position: 0, ..Default::default() }];
+        let panes = PaneManifest {
             panes: HashMap::from([(0, vec![pane(3, false, false, false), pane(4, true, false, false)]), (1, vec![pane(8, true, false, false)])]),
         };
-        assert_eq!(ids(&capture_panes(&tabs, &manifest)), [3, 4]);
+        let s = session_data(SessionInfo { tabs, panes, ..Default::default() });
+        assert_eq!(s.panes.iter().map(|p| ids(p)).collect::<Vec<_>>(), [vec![3, 4], vec![8]]);
     }
 
     #[test]

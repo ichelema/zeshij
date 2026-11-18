@@ -133,7 +133,7 @@ completo; qui c'è la mappa.
 ### `sources.rs` (agente)
 
 - `Source { Zellij, Dead, Config, Zoxide, Layout }` + `tag()`; `SessionData { name, is_current,
-  tabs: Vec<String>, age_secs, panes: Vec<ui::PaneBox> }` (`panes` = terminali affiancati della tab da catturare, D20, D34) (`age_secs` = `SessionInfo.creation_time`, un'età);
+  tabs: Vec<String>, age_secs, panes: Vec<Vec<ui::PaneBox>>, clients, active_tab }` (`tabs` in ordine di `position`, l'indice è la position; `panes` = terminali affiancati di ogni tab, D20, D34, D40) (`age_secs` = `SessionInfo.creation_time`, un'età);
   `DeadSession { name, age_secs }`; `ZoxideItem { score, path }`; `LayoutData { name, tabs,
   builtin }` (D21).
 - `Entry { source, name, path: Option<String>, score, alias, alias_auto_connect, icon,
@@ -439,13 +439,15 @@ layout {
 ```
   > query▏                                        riga 0: prompt + input (placeholder dim)
   stato giallo / vuoto                            riga 1
-> ● 󰆍 dotfiles  nvim git +1                       righe: cursore, icona, chip alias, nome, tab
+> ● 󰆍 dotfiles  nvim                              righe: cursore, icona, chip alias, nome, tab corrente
+      ├ nvim                                      sotto-righe: le tab di una sessione viva con 2+ tab (D40)
+      └ git
     ~/c/project
   ──────────────────────────                      separatore di gruppo (opzionale)
   ⏎ connect · ^x remove · tab preview · esc       ultima riga: aiuto (se rows ≥ 8)
 ```
 
-Tasti di sesh (`tui.go:544-606`): `enter` connect; `esc` chiude (zeshij: prima svuota la query);
+Tasti di sesh (`tui.go:544-606`): `enter` connect (su una riga di tab, D40: `switch_session_with_focus` con la tab, nella sessione corrente `go_to_tab`); il cursore percorre anche le sotto-righe (`App.tab`, `selectable`), che con una query non ci sono; `esc` chiude (zeshij: prima svuota la query);
 `ctrl+c` chiude; `up`/`ctrl+p`/`ctrl+k`, `down`/`ctrl+n`/`ctrl+j`; `ctrl+u`/`ctrl+d` mezza
 pagina; `ctrl+x` rimozione con conferma (viva → kill; EXITED → delete; zoxide →
 `remove_command`; config e layout → messaggio; **sessione corrente → rifiutata con un messaggio**, perché
@@ -462,7 +464,7 @@ larga del prompt mostra la coda, con `…` e il cursore; prompt, placeholder e q
 `h`/`l` cambiano bottone; `ctrl+c` chiude il picker.
 
 Preview: viva, e ogni riga config o layout con il nome di una sessione viva (sesh
-`Preview(name)`, D22) → miniatura della tab attiva (D34): un comando `sh` esegue `zellij -s <s> action dump-screen
+`Preview(name)`, D22) → miniatura della tab attiva, o della tab di una sotto-riga (D34, D40): un comando `sh` esegue `zellij -s <s> action dump-screen
 --pane-id terminal_<id> --ansi` per ogni pannello scelto da `capture_panes` nel guscio (D20) e
 chiude ogni schermo con RS; il picker tiene gli schermi in `Preview.tab` e li compone con
 `ui::thumbnail` a ogni render, la pipe in scala 1:1; se la cattura fallisce o è vuota, nome, path e tab da `SessionInfo`; layout → nome e tab dai metadati di

@@ -50,12 +50,12 @@ pub struct SessionData {
     pub name: String,
     /// The session this plugin instance runs in.
     pub is_current: bool,
-    /// Tab names, in tab order.
+    /// Tab names, in tab order: the index is Zellij's tab position (contiguous from 0).
     pub tabs: Vec<String>,
     /// Seconds since the session was created (`SessionInfo.creation_time`, an age).
     pub age_secs: u64,
-    /// Tiled terminal panes of the tab the preview draws (the active one).
-    pub panes: Vec<crate::ui::PaneBox>,
+    /// Tiled terminal panes of each tab, as `tabs`: the preview's thumbnail (D34).
+    pub panes: Vec<Vec<crate::ui::PaneBox>>,
     /// `SessionInfo.connected_clients` (sesh `Attached` in `list --json`).
     pub clients: usize,
     /// Index in `tabs` of the active tab; `None` without clients (P16).

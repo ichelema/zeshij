@@ -13,10 +13,13 @@
 > - Restano 2 casi rari scartati dalla review (sezione "Scartati come rari", in fondo alla
 >   Fase 22): correggili solo se l'utente lo chiede.
 > - Cose in sospeso che non sono fix: plugin e binario sul PC (comando `chezmoi` qui sotto); la
->   release `v0.1.0` non ha il plugin di F22.7 (aggiornala solo su richiesta); l'idea del
->   filepicker `ctrl+f`.
+>   release `v0.1.0` non ha il plugin di F22.7 né la Fase 23 (aggiornala solo su richiesta); il
+>   plugin della Fase 23 non è nei dotfiles (solo su richiesta); l'idea del filepicker `ctrl+f`.
 
-- **Fase corrente**: Fase 22 completa (F22.1–F22.8, D39): fix di F22.4 nel commit `46d0ad1`,
+- **Fase corrente**: Fase 23 completa (F23.1–F23.6, D40): le tab delle sessioni vive come
+  sotto-righe del picker (sezione "Fase 23" qui sotto). Plugin `b0b271bf…` (3 054 354 byte) solo
+  in `target/`: dotfiles, VPS e release non toccati.
+  Fase 22 completa (F22.1–F22.8, D39): fix di F22.4 nel commit `46d0ad1`,
   fix di F22.7 (blacklist) nel commit `f28d7ff`. F22.8: il plugin di `f28d7ff` (`372be0f7…`)
   è nei dotfiles (commit `98da091`) e installato sulla VPS; la release `v0.1.0` **non** lo
   contiene (l'utente ha chiesto solo i dotfiles), il binario non cambia (`10822fe7…`); backup
@@ -79,7 +82,10 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.8 (plugin di `f28d7ff` nei dotfiles, commit `98da091`).
+- **Ultimo passo completato**: F23.6 (README, D40, registri, commit). Prima: F23.5 (299 test del
+  plugin, 25 + 12 del CLI, 6 mutazioni prese; dal vivo `f23-live.sh` nella scratchpad della
+  sessione `53b4ab00`, 10 su 10 PASS, plugin di F22.8 9 FAIL su 10). Prima: F22.8 (plugin di
+  `f28d7ff` nei dotfiles, commit `98da091`).
   Prima: F22.7 (P38, D39.6: la blacklist prova anche il nome con il separatore riportato a `/`;
   292 test del plugin; dal vivo PASS, release FAIL; commit `f28d7ff`). Prima: F22.6 (dotfiles con i file della release aggiornata, commit
   `f764c35`). Prima: F22.5 (asset della `v0.1.0` sostituiti dalla build di `46d0ad1`, note
@@ -353,6 +359,29 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   voci `[[session]]` hanno `/`.~~ Corretto su richiesta dell'utente: F22.7 (P38, D39.6).
 - `src/sources.rs:298`: con due `[[session]]` con lo stesso `path` e icone diverse, zeshij prende
   la prima icona e sesh l'ultima.
+
+## Fase 23 — le tab delle sessioni vive come sotto-righe nel picker (D40)
+
+Chiesta dall'utente il 2026-11-18 (sessione `53b4ab00`). Scelte dell'utente: 1 A, 2 sì, 3 sì.
+
+1. Una sessione viva con 2 o più tab mostra sotto il nome una riga per tab (`├`/`└`), sempre
+   aperte (A, non `→`/`←`). Con 1 tab resta una riga sola. Con una query la lista resta piatta.
+2. Enter su una riga di tab: `switch_session_with_focus(nome, Some(position), None)`; nella
+   sessione corrente `go_to_tab(position)` e chiusura del picker (come il session-manager di
+   Zellij, `default-plugins/session-manager/src/main.rs:1068-1085`, v0.45.1).
+3. Il testo grigio a destra del nome (`show_windows`) mostra solo la tab corrente (con 1 tab:
+   quella; senza client e con 2+ tab: niente, P16).
+4. La preview di una riga di tab è la miniatura di quella tab: il guscio cattura i pannelli di
+   ogni tab. Il refresh della lista conserva la tab selezionata.
+5. `ctrl+x` e `ctrl+r` su una riga di tab agiscono sulla sessione. CLI (`list`, `connect`) non
+   cambia.
+
+Passi (tutti FATTO): F23.1 guscio · F23.2 cursore · F23.3 render · F23.4 connect e preview ·
+F23.5 test e prova dal vivo · F23.6 documenti, commit e push (dotfiles solo su richiesta).
+Rileggendo il diff: il ramo `├` finiva sotto il chip dell'alias, non sotto il nome; corretto
+con `badges` (test `icons_and_alias_chips_keep_the_branch_under_the_name`, fallito con la
+mutazione). Prova dal vivo: `bash <scratchpad 53b4ab00>/f23-live.sh` (con `ZT_WASM=…` per un
+altro plugin).
 
 ## Budget agenti
 

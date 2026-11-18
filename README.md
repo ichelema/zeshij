@@ -257,7 +257,7 @@ layout = "dev"          # ~/.config/zellij/layouts/dev.kdl
 | testo | filtra la lista (fuzzy) |
 | `↑` / `ctrl+k`, `↓` / `ctrl+j` | sposta il cursore (anche `ctrl+p` su, solo con il preset `unlock-first`) |
 | `ctrl+u` / `ctrl+d` | mezza pagina su / giù |
-| `enter` | connect alla voce selezionata |
+| `enter` | connect alla voce selezionata; su una riga di tab apre la sessione su quella tab (nella sessione corrente cambia solo la tab) |
 | `tab` | apre e chiude la preview (anche `ctrl+o` con il preset `unlock-first`) |
 | `ctrl+x` | rimuove la voce, con conferma: kill della sessione viva, cancellazione di quella EXITED, `zoxide remove` della directory. Le voci di `zeshij.toml` e i layout non si rimuovono: sono file da cambiare |
 | `ctrl+r` | rinomina la sessione viva selezionata, anche quella corrente: il prompt parte dal nome attuale, `enter` conferma, `esc` annulla, `ctrl+u` svuota. zeshij rifiuta un nome vuoto, con `/`, `.`, `..`, troppo lungo per il socket di Zellij o già usato da una sessione viva o EXITED. Le sessioni EXITED, le voci di `zeshij.toml`, i layout e le directory non si rinominano |
@@ -274,6 +274,11 @@ Nella conferma: `y` conferma, `n`/`q`/`esc` annulla, `enter` sceglie il bottone 
 
 Note:
 
+- Una sessione viva con 2 o più tab mostra sotto il nome una riga per ogni tab (`├`, `└`), come
+  `tmux choose-tree`; una sessione con 1 tab resta una riga sola. Con una query la lista resta
+  piatta. `ctrl+x` e `ctrl+r` su una riga di tab agiscono sulla sessione. Con
+  `[tui] show_windows = true` a destra del nome c'è solo la tab corrente; una sessione senza
+  client con più tab non ne mostra nessuna: Zellij non dice quale tab era aperta.
 - Il preset di default di Zellij usa `Ctrl o`, `Ctrl p`, `Ctrl n` (e `Ctrl b g h q s t`) per
   le sue modalità: questi tasti non arrivano mai al plugin. Per questo la preview è su `tab`.
 - La preview compare solo se il pannello è largo almeno `[tui] preview_min_width` colonne
@@ -287,7 +292,8 @@ Note:
   e i plugin non compaiono. zeshij cattura ogni pannello con `zellij action dump-screen`: serve
   `zellij` nel `PATH`. Se la cattura non riesce, la preview mostra nome, path e tab della
   sessione. Per una sessione senza client con più tab zeshij mostra la prima tab: Zellij non
-  dice quale tab era aperta per ultima.
+  dice quale tab era aperta per ultima. La preview di una riga di tab è la miniatura di
+  quella tab.
 - Per vedere di più nella miniatura allarga il pannello: con `width = "95%"` e
   `height = "90%"` la preview occupa quasi tutto lo schermo.
 - Dopo il resize di un pannello `dump-screen` può unire due righe in una (P26 in
@@ -549,6 +555,7 @@ zellij pipe --plugin zeshij -- "connect ${sel%%$'\t'*}"
 | `picker` con flag (`-c`, `-q`, `--preview`…) | opzioni del picker | non supportati: il picker usa le opzioni del plugin |
 | Comandi `[frecency]` di default | `zoxide query {}` ecc. | `zoxide query -- {}` ecc.: un target che inizia con `-` non diventa un'opzione |
 | Output della preview | tutto | prime 500 righe, ognuna di al massimo 4096 byte |
+| Tab delle sessioni vive nel picker | i nomi delle finestre accanto al nome (`show_windows`) | una riga per tab sotto la sessione (con 2 o più tab), `enter` apre quella tab; accanto al nome solo la tab corrente |
 | Preview di una sessione viva | lo schermo del pannello attivo (`tmux capture-pane`) | la miniatura della tab attiva: tutti i pannelli affiancati, in scala, con le loro ultime righe |
 | `preview -w` | ristampa la preview di una sessione tmux ogni `--interval`, quando cambia | un solo frame: usa `watch -c` |
 | `preview_command` di `[[wildcard]]` | ignorato nelle preview (`sesh preview` e picker) | usato nelle preview delle voci e delle directory che la wildcard copre, prima di `[default_session]` |

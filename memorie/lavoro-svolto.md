@@ -241,3 +241,13 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
 - Installazione anche sulla VPS `infomaniak` (dotfiles, solo i target di zeshij).
 - P33: i bridge comparivano per 5 minuti nella barra di zj-radar delle altre sessioni; fix
   `forget_radar` nel binario (D36.24), provato nell'ambiente isolato.
+
+## 2026-11-18 — Fase 23: le tab delle sessioni vive come sotto-righe del picker (D40)
+
+- Piano discusso con l'utente (scelte: sotto-righe sempre aperte, testo a destra = tab
+  corrente, preview della tab selezionata).
+- Guscio: pannelli di ogni tab, `switch_session_with_focus` e `go_to_tab`. Picker: cursore
+  sulle sotto-righe, render con `├`/`└`, enter sulla tab, preview della tab, refresh che
+  conserva la tab.
+- 7 test nuovi, 5 mutazioni prese, prova dal vivo `f23-live.sh` 10 su 10; README e
+  `architettura.md` aggiornati.

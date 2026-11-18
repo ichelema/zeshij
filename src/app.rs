@@ -41,7 +41,10 @@ pub enum Effect {
     RunCommand { argv: Vec<String>, ctx: BTreeMap<String, String> },
     /// `get_session_list()`, then [`App::on_sessions`].
     RefreshSessions,
-    Switch { name: String },
+    /// `tab`: the position of the tab to show (`switch_session_with_focus`), else Zellij picks.
+    Switch { name: String, tab: Option<usize> },
+    /// `go_to_tab`: a tab of the current session.
+    GoToTab(usize),
     /// `kdl: None` = `switch_session_with_cwd`, else `switch_session_with_layout`.
     Create { name: String, cwd: String, kdl: Option<String> },
     /// `switch_session_with_layout` with `LayoutInfo::BuiltIn(layout)` when `builtin`, else
@@ -234,6 +237,8 @@ pub struct App {
     hits: Vec<Hit>,
     query: String,
     cursor: usize,
+    /// The sub-row of `cursor` (D40): the position of one of its tabs, `None` = the entry's row.
+    tab: Option<usize>,
     offset: usize,
     status: Option<String>,
     confirm: Option<Confirm>,
@@ -397,6 +402,7 @@ impl App {
             hits: Vec::new(),
             query: opts.query.clone(),
             cursor: 0,
+            tab: None,
             offset: 0,
             status: None,
             confirm: None,
@@ -911,6 +917,8 @@ impl App {
             (0..self.hits.len()).find(|&i| self.hit_entry(&self.hits[i]).map(|e| e.key()) == Some(k.clone()))
         });
         self.cursor = found.unwrap_or(self.cursor).min(self.hits.len().saturating_sub(1));
+        // The refresh keeps the selected tab of the same session, if it still has it.
+        self.tab = self.tab.filter(|&t| found.is_some() && t < self.sub_tabs(self.cursor));
     }
 
     fn set_query(&mut self, q: String, by_key: bool) -> Vec<Effect> {
@@ -919,14 +927,31 @@ impl App {
         }
         self.query = q;
         self.cursor = 0;
+        self.tab = None;
         self.offset = 0;
         self.refilter(None);
         if by_key { self.schedule_alias() } else { Vec::new() }
     }
 
     fn move_cursor(&mut self, delta: isize) {
-        let last = self.hits.len().saturating_sub(1) as isize;
-        self.cursor = (self.cursor as isize + delta).clamp(0, last) as usize;
+        let rows = self.selectable();
+        let at = rows.iter().position(|r| *r == (self.cursor, self.tab)).unwrap_or(0) as isize;
+        if let Some(&(cursor, tab)) = rows.get((at + delta).clamp(0, rows.len().saturating_sub(1) as isize) as usize) {
+            (self.cursor, self.tab) = (cursor, tab);
+        }
+    }
+
+    /// The tabs a hit lists under its row (D40): a live session with 2 or more, without a query.
+    fn sub_tabs(&self, i: usize) -> usize {
+        let Some(Hit { row: Row::Item(k), .. }) = self.hits.get(i).filter(|_| self.query.is_empty()) else {
+            return 0;
+        };
+        self.entries.get(*k).filter(|e| e.source == Source::Zellij && e.tabs.len() > 1).map_or(0, |e| e.tabs.len())
+    }
+
+    /// The rows the cursor stops on, in list order: each hit, then its tabs.
+    fn selectable(&self) -> Vec<(usize, Option<usize>)> {
+        (0..self.hits.len()).flat_map(|i| std::iter::once((i, None)).chain((0..self.sub_tabs(i)).map(move |t| (i, Some(t))))).collect()
     }
 
     fn hit_entry(&self, hit: &Hit) -> Option<Entry> {
@@ -945,6 +970,14 @@ impl App {
 
     fn selected_key(&self) -> Option<String> {
         self.selected_entry().map(|e| e.key())
+    }
+
+    /// The selected row: the entry's key, with the tab of a sub-row.
+    fn preview_key(&self) -> Option<String> {
+        self.selected_key().map(|k| match self.tab {
+            Some(t) => format!("{k}#{t}"),
+            None => k,
+        })
     }
 
     /// The row of a `[[session]]` that is not listed (sesh `configItem`).
@@ -991,15 +1024,16 @@ impl App {
         if !self.can_connect() {
             return Vec::new();
         }
-        match self.selected_entry() {
-            Some(e) => self.connect_entry(e, Origin::Picker, None),
-            None => Vec::new(),
+        match (self.selected_entry(), self.tab) {
+            (Some(e), Some(tab)) => self.switch_to(e.name, e.path, Origin::Picker, true, Some(tab)),
+            (Some(e), None) => self.connect_entry(e, Origin::Picker, None),
+            (None, _) => Vec::new(),
         }
     }
 
     fn connect_entry(&mut self, e: Entry, origin: Origin, command: Option<String>) -> Vec<Effect> {
         match e.source {
-            Source::Zellij | Source::Dead => self.switch_to(e.name, e.path, origin, true),
+            Source::Zellij | Source::Dead => self.switch_to(e.name, e.path, origin, true, None),
             Source::Config => {
                 let Some(raw) = e.config_index.and_then(|i| self.config.sessions.get(i)).map(|s| s.name.clone()) else {
                     return self.fail(&origin, format!("no [[session]] named {}", e.name));
@@ -1007,7 +1041,7 @@ impl App {
                 match naming::zellij_session_name(&raw, &self.opts.session_separator, self.budget) {
                     Err(m) => self.fail(&origin, m),
                     Ok(name) => match self.find_session(&name) {
-                        Some(existing) => self.switch_to(existing, e.path, origin, true),
+                        Some(existing) => self.switch_to(existing, e.path, origin, true, None),
                         None => {
                             let path = e.path.unwrap_or_else(|| self.home.clone());
                             self.create(name, path, e.config_index, command, origin)
@@ -1029,7 +1063,7 @@ impl App {
         match naming::zellij_session_name(&layout, &self.opts.session_separator, self.budget) {
             Err(m) => self.fail(&origin, m),
             Ok(name) => match self.find_session(&name) {
-                Some(existing) => self.switch_to(existing, None, origin, false),
+                Some(existing) => self.switch_to(existing, None, origin, false, None),
                 None => {
                     let home = self.home.clone();
                     self.create_from_layout(name, home, &layout, None, origin)
@@ -1087,7 +1121,7 @@ impl App {
         let existing = if exact(&target) { Some(target.clone()) } else { as_zellij.filter(|z| exact(z)) };
         if let Some(name) = existing {
             let path = self.paths.get(&name).cloned();
-            return self.switch_to(name, path, origin, true);
+            return self.switch_to(name, path, origin, true, None);
         }
         if self.layouts.iter().any(|l| !l.builtin && l.name == target) {
             return self.connect_layout(target, origin);
@@ -1131,7 +1165,7 @@ impl App {
         match history::pick_last(&self.history, &current, exists, &self.blacklist, &self.opts.session_separator)
             .map(String::from)
         {
-            Some(name) => self.switch_to(name, None, origin, false),
+            Some(name) => self.switch_to(name, None, origin, false, None),
             None => self.fail(&origin, "no last session found".into()),
         }
     }
@@ -1213,7 +1247,7 @@ impl App {
                 match named {
                     Err(e) => self.fail(&p.origin, e),
                     Ok(name) => match self.find_session(&name) {
-                        Some(existing) => self.switch_to(existing, Some(path), p.origin, true),
+                        Some(existing) => self.switch_to(existing, Some(path), p.origin, true, None),
                         None => self.create(name, path, None, p.command, p.origin),
                     },
                 }
@@ -1287,10 +1321,12 @@ impl App {
         self.current.clone().filter(|c| !is_bridge(c)).map(|left| Effect::RecordHistory { left })
     }
 
-    /// Effects of moving this client to an existing session, in the order of D15.
-    fn switch_to(&mut self, name: String, path: Option<String>, origin: Origin, zoxide_add: bool) -> Vec<Effect> {
+    /// Effects of moving this client to an existing session, in the order of D15; `tab` = the
+    /// position of the tab to show (D40), else the one Zellij picks.
+    fn switch_to(&mut self, name: String, path: Option<String>, origin: Origin, zoxide_add: bool, tab: Option<usize>) -> Vec<Effect> {
         if self.current.as_deref() == Some(name.as_str()) {
             let mut fx = self.reply(&origin, Ok(format!("already in session {name}")));
+            fx.extend(tab.map(Effect::GoToTab));
             if origin == Origin::Picker || !self.interacted {
                 fx.extend(self.close());
             }
@@ -1304,7 +1340,7 @@ impl App {
         let verb = if self.live.iter().any(|s| s.name == name) { "switching to" } else { "resurrecting" };
         fx.extend(self.reply(&origin, Ok(format!("{verb} session {name}"))));
         fx.extend(self.unblock_all());
-        fx.push(Effect::Switch { name });
+        fx.push(Effect::Switch { name, tab });
         fx.extend(self.close());
         fx
     }
@@ -1694,7 +1730,7 @@ impl App {
         if self.closed || !self.preview_fits() {
             return Vec::new();
         }
-        let key = self.selected_key();
+        let key = self.preview_key();
         if key == self.preview.key {
             return Vec::new();
         }
@@ -1715,10 +1751,10 @@ impl App {
         let Some(e) = self.selected_entry() else {
             return Vec::new();
         };
-        if Some(e.key()) != self.preview.key {
+        if self.preview_key() != self.preview.key {
             return Vec::new();
         }
-        match self.preview_job(&e) {
+        match self.preview_job(&e, self.tab) {
             PreviewJob::Text(text) => {
                 let keys = if e.source == Source::Dead { "\n\nenter: resurrect\nctrl+x: delete" } else { "" };
                 self.preview.text = Some(text + keys);
@@ -1732,8 +1768,8 @@ impl App {
         }
     }
 
-    /// sesh `Previewer.Preview` for one entry (`previewer/previewer.go`).
-    fn preview_job(&self, e: &Entry) -> PreviewJob {
+    /// sesh `Previewer.Preview` for one entry (`previewer/previewer.go`); `tab` = a sub-row (D40).
+    fn preview_job(&self, e: &Entry, tab: Option<usize>) -> PreviewJob {
         let path = e.path.clone();
         let shown_path = path.as_deref().map(|p| paths::shorten_home(p, &self.home));
         // sesh `Preview(name)` tries its tmux strategy first, for every row
@@ -1748,13 +1784,19 @@ impl App {
         };
         // Every pane of the tab, as tmux `choose-tree` previews a window (D34): one command dumps
         // them in order, each screen followed by RS; the session name is an argument, not code.
-        let live = live_name.and_then(|n| self.live.iter().find(|s| s.name == n)).filter(|s| !s.panes.is_empty());
-        if let Some(s) = live {
+        // The tab of the sub-row, else the active one; without clients there is none: the first
+        // (D20, P16). ponytail: Zellij attaches to the last active tab, which `SessionInfo` does
+        // not expose; right for one-tab sessions.
+        let live = live_name.and_then(|n| self.live.iter().find(|s| s.name == n)).and_then(|s| {
+            let panes = s.panes.get(tab.or(s.active_tab).unwrap_or(0)).filter(|p| !p.is_empty())?;
+            Some((s, panes))
+        });
+        if let Some((s, panes)) = live {
             let dump = "s=$1; shift; for p; do zellij -s \"$s\" action dump-screen --pane-id \"terminal_$p\" --ansi || exit; printf '\\036'; done";
             let mut argv = ["sh", "-c", dump, "sh", &s.name].map(String::from).to_vec();
-            argv.extend(s.panes.iter().map(|p| p.id.to_string()));
+            argv.extend(panes.iter().map(|p| p.id.to_string()));
             let fallback = Some(tabs_card(&s.name, shown_path.as_deref(), &s.tabs));
-            return PreviewJob::Run { argv, fallback, panes: s.panes.clone() };
+            return PreviewJob::Run { argv, fallback, panes: panes.clone() };
         }
         match e.source {
             Source::Layout => {
@@ -1820,7 +1862,7 @@ impl App {
             self.pending = Some(Pending { seq, origin, command: None, step: Step::PreviewDir { path } });
             return vec![cmd("probe", argv, &[("seq", seq.to_string())])];
         };
-        let job = self.preview_job(&e);
+        let job = self.preview_job(&e, None);
         self.run_pipe_preview(job, origin)
     }
 
@@ -2017,7 +2059,7 @@ impl App {
             self.status = Some(self.too_long());
         } else if !name.is_empty() && (self.live.iter().any(|s| s.name == name) || self.dead.iter().any(|s| s.name == name)) {
             let path = self.paths.get(&name).cloned();
-            return self.switch_to(name, path, Origin::Picker, true);
+            return self.switch_to(name, path, Origin::Picker, true, None);
         } else {
             n.filter = Some(String::new());
             n.cursor = 0;
@@ -2218,9 +2260,10 @@ impl App {
             let msg = if self.query.is_empty() { "" } else { "  \x1b[2mNo matches\x1b[22m" };
             return vec![msg.to_string()];
         }
-        // Display rows: hit indices, with `None` for a group separator (sesh `buildRows`).
+        // Display rows: hit indices with a tab of a sub-row (D40), `None` for a group separator
+        // (sesh `buildRows`).
         let separate = self.config.tui.group_separator && self.query.is_empty();
-        let mut rows: Vec<Option<usize>> = Vec::with_capacity(self.hits.len());
+        let mut rows: Vec<Option<(usize, Option<usize>)>> = Vec::with_capacity(self.hits.len());
         let mut last_group = None;
         for (i, hit) in self.hits.iter().enumerate() {
             let group = match hit.row {
@@ -2231,9 +2274,10 @@ impl App {
                 rows.push(None);
             }
             last_group = group;
-            rows.push(Some(i));
+            rows.push(Some((i, None)));
+            rows.extend((0..self.sub_tabs(i)).map(|t| Some((i, Some(t)))));
         }
-        let cursor_row = rows.iter().position(|r| *r == Some(self.cursor)).unwrap_or(0);
+        let cursor_row = rows.iter().position(|r| *r == Some((self.cursor, self.tab))).unwrap_or(0);
         if cursor_row < self.offset {
             self.offset = cursor_row;
         } else if cursor_row >= self.offset + list_rows {
@@ -2245,11 +2289,27 @@ impl App {
         rows.iter()
             .skip(self.offset)
             .take(list_rows)
-            .map(|r| match r {
+            .map(|r| match *r {
                 None => format!("  \x1b[90m{}\x1b[39m", "─".repeat(width.saturating_sub(2))),
-                Some(i) => self.row_line(*i, width, icons, icon_w, index_mode),
+                Some((i, None)) => self.row_line(i, width, icons, icon_w, index_mode),
+                Some((i, Some(t))) => self.tab_line(i, t, width, icons, icon_w),
             })
             .collect()
+    }
+
+    /// A tab under its session's row (D40): the branch under the name, then the tab name.
+    fn tab_line(&self, i: usize, t: usize, width: usize, icons: bool, icon_w: usize) -> String {
+        let Some(e) = self.hits.get(i).and_then(|h| match h.row {
+            Row::Item(k) => self.entries.get(k),
+            Row::Alias(_) => None,
+        }) else {
+            return String::new();
+        };
+        let mark = if (i, Some(t)) == (self.cursor, self.tab) { "\x1b[1;32m> \x1b[22;39m" } else { "  " };
+        let branch = if t + 1 == e.tabs.len() { '└' } else { '├' };
+        let name = e.tabs.get(t).map(|n| ui::visible(n)).unwrap_or_default();
+        let indent = " ".repeat(ui::display_width(&self.badges(e, 0, icons, icon_w)));
+        ui::truncate(&format!("{mark}{indent}\x1b[90m{branch}\x1b[39m {name}"), width)
     }
 
     /// The `ctrl+n` layout step: the cursor row stays in view, without a scroll offset.
@@ -2290,29 +2350,41 @@ impl App {
             .fold(1, usize::max)
     }
 
-    fn row_line(&self, i: usize, width: usize, icons: bool, icon_w: usize, index_mode: bool) -> String {
-        let hit = &self.hits[i];
-        let Some(e) = self.hit_entry(hit) else {
-            return String::new();
-        };
-        let mut s = String::from(if i == self.cursor { "\x1b[1;32m> \x1b[22;39m" } else { "  " });
-        if index_mode {
-            s.push_str(&if i < 9 { format!("\x1b[34m{} \x1b[39m", i + 1) } else { "  ".into() });
-        }
+    /// What a row shows before the name: the icon cell and the alias chip.
+    fn badges(&self, e: &Entry, chip_len: usize, icons: bool, icon_w: usize) -> String {
+        let mut s = String::new();
         if icons {
             let g = self.glyphs.get(e.source);
             s.push_str(&ui::icon_cell(e.icon.as_deref(), &g.icon, g.color, icon_w));
         }
         if let Some(a) = &e.alias {
-            s.push_str(&ui::alias_chip(&ui::visible(a), hit.chip_len, icons));
+            s.push_str(&ui::alias_chip(&ui::visible(a), chip_len, icons));
         }
+        s
+    }
+
+    fn row_line(&self, i: usize, width: usize, icons: bool, icon_w: usize, index_mode: bool) -> String {
+        let hit = &self.hits[i];
+        let Some(e) = self.hit_entry(hit) else {
+            return String::new();
+        };
+        let mut s = String::from(if i == self.cursor && self.tab.is_none() { "\x1b[1;32m> \x1b[22;39m" } else { "  " });
+        if index_mode {
+            s.push_str(&if i < 9 { format!("\x1b[34m{} \x1b[39m", i + 1) } else { "  ".into() });
+        }
+        s.push_str(&self.badges(&e, hit.chip_len, icons, icon_w));
         s.push_str(&ui::highlight(&ui::visible(&e.name), &hit.positions, "\x1b[1;32m", "\x1b[22;39m"));
         if e.source == Source::Dead && !icons {
             s.push_str("\x1b[2m (exited)\x1b[22m");
         }
-        if self.config.tui.show_windows && !e.tabs.is_empty() {
-            let tabs: Vec<String> = e.tabs.iter().map(|t| ui::visible(t)).collect();
-            let w = ui::windows_text(&tabs, width.saturating_sub(ui::display_width(&s)));
+        // D40: only the current tab, the sub-rows list them all; without clients a session with
+        // more tabs has none (P16).
+        let current = match &e.tabs[..] {
+            [one] => Some(one),
+            tabs => self.live.iter().find(|l| l.name == e.name).and_then(|l| tabs.get(l.active_tab?)),
+        };
+        if let Some(tab) = current.filter(|_| self.config.tui.show_windows) {
+            let w = ui::windows_text(&[ui::visible(tab)], width.saturating_sub(ui::display_width(&s)));
             if !w.is_empty() {
                 s.push_str(&format!("\x1b[90m{w}\x1b[39m"));
             }
@@ -2411,7 +2483,7 @@ mod tests {
                 Effect::CliUnblock(id) => {
                     blocked.remove(id);
                 }
-                Effect::Switch { .. } | Effect::Create { .. } | Effect::CreateFromLayout { .. } | Effect::NewSession { .. } | Effect::Close => {
+                Effect::Switch { .. } | Effect::GoToTab(_) | Effect::Create { .. } | Effect::CreateFromLayout { .. } | Effect::NewSession { .. } | Effect::Close => {
                     assert!(blocked.is_empty(), "{e:?} with blocked pipes {blocked:?} in {fx:?}")
                 }
                 _ => {}
@@ -2455,7 +2527,7 @@ mod tests {
         let fx = boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
         assert_effect_order(&[first, fx.clone()].concat());
         let out = position(&fx, |e| matches!(e, Effect::CliOutput { .. }));
-        let switch = position(&fx, |e| *e == Effect::Switch { name: "work".into() });
+        let switch = position(&fx, |e| *e == Effect::Switch { name: "work".into(), tab: None });
         let history = position(&fx, |e| *e == Effect::RecordHistory { left: "main".into() });
         assert!(history < out && out < switch);
         assert_eq!(fx.last(), Some(&Effect::Close));
@@ -2493,7 +2565,7 @@ mod tests {
         boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
         app.on_key(&bare(BareKey::Down));
         let fx = app.on_key(&bare(BareKey::Enter));
-        assert!(fx.contains(&Effect::Switch { name: "work".into() }));
+        assert!(fx.contains(&Effect::Switch { name: "work".into(), tab: None }));
         assert_eq!(fx.last(), Some(&Effect::Close));
         assert_effect_order(&fx);
     }
@@ -2586,7 +2658,7 @@ mod tests {
         let mut app = new_app();
         boot_with_layouts(&mut app, None, vec![live("main", true), live("dev", false)]);
         let fx = app.on_pipe(Origin::Message, "connect", Some("dev"), &no_args());
-        assert!(fx.contains(&Effect::Switch { name: "dev".into() }), "{fx:?}");
+        assert!(fx.contains(&Effect::Switch { name: "dev".into(), tab: None }), "{fx:?}");
         // `list -i` puts the glyph in front; `connect` takes it away again.
         let mut app = new_app();
         boot_with_layouts(&mut app, None, vec![live("main", true)]);
@@ -2663,7 +2735,7 @@ mod tests {
     fn rows_named_like_a_live_session_preview_its_screen() {
         // sesh `Preview(name)` tries the tmux strategy first, for every row (previewer.go).
         let mut app = new_app_with(&[("preview", "true")], &[]);
-        let work = SessionData { panes: vec![pane_at(3, 0)], ..live("work", false) };
+        let work = SessionData { panes: vec![vec![pane_at(3, 0)]], ..live("work", false) };
         boot(&mut app, Some("[[session]]\nname = \"work\"\npath = \"/srv/work\"\n"), "", vec![live("main", true), work]);
         app.render(40, 160);
         app.on_key(&bare(BareKey::Down));
@@ -2709,7 +2781,7 @@ mod tests {
         let mut app = new_app();
         boot(&mut app, Some("[[session]]\nname = \"a/b\"\npath = \"/x\"\n"), "", vec![live("main", true), live("a\u{2215}b", false)]);
         let fx = app.on_pipe(Origin::Message, "connect", Some("a/b"), &no_args());
-        assert!(fx.contains(&Effect::Switch { name: "a\u{2215}b".into() }), "{fx:?}");
+        assert!(fx.contains(&Effect::Switch { name: "a\u{2215}b".into(), tab: None }), "{fx:?}");
     }
 
     #[test]
@@ -2763,7 +2835,7 @@ mod tests {
             boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
             app.on_sessions(vec![live("main", true), live("work", false)], vec![DeadSession { name: "old".into(), age_secs: 5 }], Vec::new());
             let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(&format!("connect {target}")), &no_args());
-            assert!(fx.contains(&Effect::Switch { name: target.into() }), "{fx:?}");
+            assert!(fx.contains(&Effect::Switch { name: target.into(), tab: None }), "{fx:?}");
             assert_eq!(cli_text(&fx), want);
         }
     }
@@ -2977,7 +3049,7 @@ mod tests {
         boot(&mut app, None, "", vec![live("main", true), live("w", false)]);
         app.on_key(&key('x'));
         let fx = app.on_pipe(Origin::Cli("r".into()), "z", Some("connect w"), &no_args());
-        assert!(fx.contains(&Effect::Switch { name: "w".into() }));
+        assert!(fx.contains(&Effect::Switch { name: "w".into(), tab: None }));
         assert!(app.on_pipe(Origin::Cli("r".into()), "z", None, &no_args()).is_empty(), "same pipe: stdin lines");
     }
 
@@ -2986,7 +3058,7 @@ mod tests {
         let mut app = new_app_with(&[], &["main", "gone", "work"]);
         boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
         let fx = app.on_pipe(Origin::Message, "last", None, &no_args());
-        assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{fx:?}");
+        assert!(fx.contains(&Effect::Switch { name: "work".into(), tab: None }), "{fx:?}");
         assert!(run_of(&fx, "zadd").is_none(), "sesh last does not touch zoxide");
 
         let mut app = new_app();
@@ -3163,7 +3235,7 @@ mod tests {
             app.on_key(&ctrl('n'));
             type_text(&mut app, name);
             let fx = app.on_key(&bare(BareKey::Enter));
-            assert_eq!(fx.contains(&Effect::Switch { name: name.into() }), switch, "{name}: {fx:?}");
+            assert_eq!(fx.contains(&Effect::Switch { name: name.into(), tab: None }), switch, "{name}: {fx:?}");
             assert!(!fx.iter().any(|e| matches!(e, Effect::NewSession { .. })), "{name}: no layout step");
             assert_eq!(fx.last(), Some(&Effect::Close), "{name}");
         }
@@ -3328,7 +3400,7 @@ mod tests {
         let mut app = new_app_with(&[], &["work"]);
         app.on_pipe(Origin::Cli("q".into()), "last", None, &no_args());
         let fx = boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
-        assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{fx:?}");
+        assert!(fx.contains(&Effect::Switch { name: "work".into(), tab: None }), "{fx:?}");
     }
 
     #[test]
@@ -3437,7 +3509,7 @@ mod tests {
             let mut app = new_app();
             boot(&mut app, None, "", vec![live("main", true), live("work", false)]);
             let fx = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args());
-            assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{payload}: {fx:?}");
+            assert!(fx.contains(&Effect::Switch { name: "work".into(), tab: None }), "{payload}: {fx:?}");
         }
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
@@ -3487,7 +3559,7 @@ mod tests {
         let fx = app.on_command(Some(0), sub.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
         let seq = run_of(&fx, "probe").expect("probe of the root").1["seq"].clone();
         let last = app.on_command(Some(0), top.as_bytes(), b"", &ctx("probe", &[("seq", &seq)]));
-        assert!(last.contains(&Effect::Switch { name: "nu".into() }), "{last:?}");
+        assert!(last.contains(&Effect::Switch { name: "nu".into(), tab: None }), "{last:?}");
     }
 
     #[test]
@@ -3498,7 +3570,7 @@ mod tests {
         let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("connect -r work"), &no_args());
         let seq = run_of(&first, "probe").expect("probe").1["seq"].clone();
         let fx = app.on_command(Some(naming::NOT_A_DIRECTORY_EXIT), b"", b"", &ctx("probe", &[("seq", &seq)]));
-        assert!(fx.contains(&Effect::Switch { name: "work".into() }), "{fx:?}");
+        assert!(fx.contains(&Effect::Switch { name: "work".into(), tab: None }), "{fx:?}");
         // A directory outside git: the chain on the directory.
         let mut app = new_app();
         boot(&mut app, None, "", vec![live("main", true)]);
@@ -3661,7 +3733,7 @@ mod tests {
     /// Selects `work` (second row) with the preview open and fires the debounce timer.
     fn preview_of_work(panes: Vec<ui::PaneBox>) -> (App, Vec<Effect>) {
         let mut app = new_app_with(&[("preview", "true")], &[]);
-        let work = SessionData { panes, tabs: vec!["editor".into(), "logs".into()], ..live("work", false) };
+        let work = SessionData { panes: vec![panes], tabs: vec!["editor".into(), "logs".into()], ..live("work", false) };
         boot(&mut app, None, "", vec![live("main", true), work]);
         app.render(40, 160);
         app.on_key(&bare(BareKey::Down));
@@ -3734,8 +3806,8 @@ mod tests {
                    [[wildcard]]\npattern = \"~/code/*\"\npreview_command = \"eza {}\"\n";
         let sessions = vec![
             live("main", true),
-            SessionData { panes: vec![pane_at(7, 0), pane_at(8, 10)], tabs: vec!["editor".into(), "logs".into()], ..live("work", false) },
-            SessionData { panes: vec![pane_at(9, 0)], ..live("secret", false) },
+            SessionData { panes: vec![vec![pane_at(7, 0), pane_at(8, 10)]], tabs: vec!["editor".into(), "logs".into()], ..live("work", false) },
+            SessionData { panes: vec![vec![pane_at(9, 0)]], ..live("secret", false) },
         ];
         boot(&mut app, Some(cfg), "1 /home/u/z\n", sessions.clone());
         let layouts = vec![LayoutData { name: "dev".into(), tabs: vec!["build".into()], builtin: false }];
@@ -3872,5 +3944,134 @@ mod tests {
                 assert!(out.contains("Kill session?"), "{rows}x{cols}: the question is always visible\n{out}");
             }
         }
+    }
+
+    // ---- tabs as sub-rows (D40) ------------------------------------------------------------
+
+    fn plain(s: &str) -> String {
+        Regex::new("\x1b\\[[0-9;]*m").unwrap().replace_all(s, "").into_owned()
+    }
+
+    fn down(app: &mut App, times: usize) {
+        for _ in 0..times {
+            app.on_key(&bare(BareKey::Down));
+        }
+    }
+
+    fn at(app: &App) -> (Option<String>, Option<usize>) {
+        (app.selected_key(), app.tab)
+    }
+
+    /// `main` (current, tabs `a` `b`, on `b`), `work` (`editor` `git` `logs`, on `git`; panes 7, 8,
+    /// 9, one per tab), `solo` (one tab, no client); `show_windows` on.
+    fn tabbed_app(options: &[(&str, &str)]) -> App {
+        tabbed_app_with(options, "")
+    }
+
+    /// [`tabbed_app`] with more `zeshij.toml`.
+    fn tabbed_app_with(options: &[(&str, &str)], config: &str) -> App {
+        let mut app = new_app_with(options, &[]);
+        let s = |name: &str, current, tabs: &[&str], active| SessionData {
+            tabs: tabs.iter().map(|t| t.to_string()).collect(),
+            active_tab: active,
+            ..live(name, current)
+        };
+        let panes = vec![vec![pane_at(7, 0)], vec![pane_at(8, 0)], vec![pane_at(9, 0)]];
+        let work = SessionData { panes, ..s("work", false, &["editor", "git", "logs"], Some(1)) };
+        boot(&mut app, Some(&format!("[tui]\nshow_windows = true\n{config}")), "", vec![s("main", true, &["a", "b"], Some(1)), work, s("solo", false, &["only"], None)]);
+        app
+    }
+
+    #[test]
+    fn sessions_with_more_tabs_list_them_under_their_row() {
+        let mut app = tabbed_app(&[]);
+        let screen = plain(&app.render(20, 60));
+        let rows: Vec<&str> = screen.lines().skip(HEADER_ROWS).take(8).map(str::trim_end).collect();
+        // Right of the name only the current tab: one tab is the current one.
+        assert_eq!(rows, ["> main b", "  ├ a", "  └ b", "  work git", "  ├ editor", "  ├ git", "  └ logs", "  solo only"]);
+        down(&mut app, 5);
+        let screen = plain(&app.render(20, 60));
+        assert!(screen.lines().any(|l| l.trim_end() == "> ├ git"), "{screen}");
+        for (rows, cols) in [(3, 5), (6, 9), (12, 14)] {
+            assert!(app.render(rows, cols).lines().all(|l| ui::display_width(l) <= cols), "{rows}x{cols}");
+        }
+    }
+
+    #[test]
+    fn icons_and_alias_chips_keep_the_branch_under_the_name() {
+        let alias = "[[session]]\nname = \"main\"\npath = \"/m\"\nalias = \"mm\"\n";
+        for (icons, config) in [("true", ""), ("true", alias), ("false", alias)] {
+            let mut app = tabbed_app_with(&[("icons", icons)], config);
+            let screen = plain(&app.render(20, 60));
+            let rows: Vec<&str> = screen.lines().skip(HEADER_ROWS).take(2).collect();
+            let name = rows[0].find("main").unwrap();
+            let branch = rows[1].find('├').map(|b| ui::display_width(&rows[1][..b]));
+            assert_eq!(branch, Some(ui::display_width(&rows[0][..name])), "icons {icons}, {config:?}: {rows:?}");
+        }
+    }
+
+    #[test]
+    fn enter_on_a_tab_opens_the_session_on_that_tab() {
+        let mut app = tabbed_app(&[]);
+        down(&mut app, 3);
+        assert_eq!(at(&app), (Some("zellij:work".into()), None));
+        down(&mut app, 5);
+        assert_eq!(at(&app), (Some("zellij:solo".into()), None), "one tab: no sub-row; the end stops the cursor");
+        app.on_key(&bare(BareKey::Up));
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(2)));
+        app.on_key(&ctrl('x'));
+        assert_eq!(app.confirm.as_ref().map(|c| c.entry.name.as_str()), Some("work"), "ctrl+x asks about the session");
+        app.on_key(&bare(BareKey::Esc));
+        let fx = app.on_key(&bare(BareKey::Enter));
+        assert!(fx.contains(&Effect::Switch { name: "work".into(), tab: Some(2) }), "{fx:?}");
+        assert_eq!(fx.last(), Some(&Effect::Close));
+        assert_effect_order(&fx);
+    }
+
+    #[test]
+    fn a_tab_of_the_current_session_is_shown_in_place() {
+        let mut app = tabbed_app(&[]);
+        down(&mut app, 1);
+        let fx = app.on_key(&bare(BareKey::Enter));
+        let moves: Vec<&Effect> = fx.iter().filter(|e| matches!(e, Effect::Switch { .. } | Effect::GoToTab(_) | Effect::Close)).collect();
+        assert_eq!(moves, [&Effect::GoToTab(0), &Effect::Close]);
+    }
+
+    #[test]
+    fn a_query_lists_the_sessions_without_their_tabs() {
+        let mut app = tabbed_app(&[]);
+        down(&mut app, 2);
+        type_text(&mut app, "o");
+        let screen = plain(&app.render(20, 60));
+        assert!(!screen.contains('├') && !screen.contains('└'), "{screen}");
+        assert_eq!(app.tab, None);
+        down(&mut app, 1);
+        assert_eq!(app.tab, None);
+    }
+
+    #[test]
+    fn a_refresh_keeps_the_selected_tab() {
+        let mut app = tabbed_app(&[]);
+        down(&mut app, 5);
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(1)));
+        let sessions = app.live.clone();
+        app.on_sessions(sessions.clone(), Vec::new(), Vec::new());
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(1)));
+        let fewer = sessions.into_iter().map(|s| if s.name == "work" { SessionData { tabs: vec!["editor".into()], ..s } } else { s }).collect();
+        app.on_sessions(fewer, Vec::new(), Vec::new());
+        assert_eq!(at(&app), (Some("zellij:work".into()), None), "the tab is gone: back to the session's row");
+    }
+
+    #[test]
+    fn a_tab_row_previews_that_tab() {
+        let mut app = tabbed_app(&[("preview", "true")]);
+        app.render(40, 160);
+        let capture = |app: &mut App, keys: usize| {
+            down(app, keys);
+            let fx: Vec<Effect> = (0..keys + 1).flat_map(|_| app.on_timer(PREVIEW_DEBOUNCE_SECS)).collect();
+            run_of(&fx, "preview").map(|(argv, _)| argv[3..].to_vec())
+        };
+        assert_eq!(capture(&mut app, 3).unwrap(), ["sh", "work", "8"], "the session's row: its current tab");
+        assert_eq!(capture(&mut app, 3).unwrap(), ["sh", "work", "9"], "a tab row: that tab");
     }
 }
