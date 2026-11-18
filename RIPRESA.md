@@ -5,6 +5,17 @@
 
 ## Stato attuale
 
+> **Fix da risolvere: nessuno** (controllato il 2026-11-18, dopo il commit `38e1d2c`).
+> - Fase 22: tutti i passi sono `FATTO` (F22.1–F22.8). Nessun passo `DA FARE`.
+> - `memorie/problemi.md`: nessun problema `APERTO`. P3, P4, P5 e P10 (`AGGIRATO`), P7
+>   (`MITIGATO`), P11 e P12 (`LIMITE`) sono limiti di Zellij con un workaround già attivo, non
+>   difetti del codice.
+> - Restano 2 casi rari scartati dalla review (sezione "Scartati come rari", in fondo alla
+>   Fase 22): correggili solo se l'utente lo chiede.
+> - Cose in sospeso che non sono fix: plugin e binario sul PC (comando `chezmoi` qui sotto); la
+>   release `v0.1.0` non ha il plugin di F22.7 (aggiornala solo su richiesta); l'idea del
+>   filepicker `ctrl+f`.
+
 - **Fase corrente**: Fase 22 completa (F22.1–F22.8, D39): fix di F22.4 nel commit `46d0ad1`,
   fix di F22.7 (blacklist) nel commit `f28d7ff`. F22.8: il plugin di `f28d7ff` (`372be0f7…`)
   è nei dotfiles (commit `98da091`) e installato sulla VPS; la release `v0.1.0` **non** lo
