@@ -5,7 +5,11 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 22 completa (F22.1–F22.6, D39): fix di F22.4 nel commit `46d0ad1`.
+- **Fase corrente**: Fase 22 completa (F22.1–F22.8, D39): fix di F22.4 nel commit `46d0ad1`,
+  fix di F22.7 (blacklist) nel commit `f28d7ff`. F22.8: il plugin di `f28d7ff` (`372be0f7…`)
+  è nei dotfiles (commit `98da091`) e installato sulla VPS; la release `v0.1.0` **non** lo
+  contiene (l'utente ha chiesto solo i dotfiles), il binario non cambia (`10822fe7…`); backup
+  `zeshij.wasm.46d0ad1.bak`.
   La release `v0.1.0` è pubblicata dall'utente (2026-11-17, tag su `ffde62b`); il 2026-11-18,
   per scelta dell'utente, i suoi asset sono stati sostituiti con `--clobber` dalla build di
   `46d0ad1` (F22.5: archivio `202e19f9…`, plugin `8e8e4715…`, binario `10822fe7…`), il tag
@@ -64,9 +68,9 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.7 (P38, D39.6: la blacklist prova anche il nome con il
-  separatore riportato a `/`; 292 test del plugin; dal vivo PASS, release FAIL; commit da fare
-  con il consenso dell'utente). Prima: F22.6 (dotfiles con i file della release aggiornata, commit
+- **Ultimo passo completato**: F22.8 (plugin di `f28d7ff` nei dotfiles, commit `98da091`).
+  Prima: F22.7 (P38, D39.6: la blacklist prova anche il nome con il separatore riportato a `/`;
+  292 test del plugin; dal vivo PASS, release FAIL; commit `f28d7ff`). Prima: F22.6 (dotfiles con i file della release aggiornata, commit
   `f764c35`). Prima: F22.5 (asset della `v0.1.0` sostituiti dalla build di `46d0ad1`, note
   aggiornate, download controllato con `sha256sum -c`). Prima: F22.4 (P37, D39.5: nel picker il `session_separator` di un solo
   carattere conta come `/`, nella query e nel nome, anche nel modo alias; review R21: 3 finding
@@ -177,7 +181,11 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   (`gh release upload --clobber`, note con sha nuovi, Zellij 0.45.x o 0.46.x e una riga
   "Asset aggiornati il 2026-11-18" con il commit). Dotfiles: commit `f764c35` con push, applicati
   solo i due target sulla VPS. Per il turno dopo:
-  - nessun passo aperto nella Fase 22;
+  - nessun passo aperto nella Fase 22; dopo F22.4–F22.6 l'utente ha chiesto anche F22.7 (caso
+    scartato della blacklist, commit `f28d7ff`) e F22.8 (solo dotfiles, commit `98da091`): i
+    dotfiles hanno un plugin (`372be0f7…`) più nuovo di quello della release (`8e8e4715…`);
+  - nel sorgente chezmoi ci sono modifiche dell'utente in sospeso in
+    `dot_claude/mods/jev-skill-suggestion/` (5 file): non toccarle;
   - le cartelle lasciate da R21 (`/mnt/data/review-f224-*`) e il download di controllo della
     release (`/mnt/data/dl-v010.*`) sono state cancellate con il consenso dell'utente;
   - questo host è la VPS `ov-beb073`, rustc 1.99.1 dai pacchetti Arch;
@@ -322,7 +330,8 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   e un caso nuovo in `last_skips_current_missing_and_blacklisted`: prima del fix 3 FAIL. 292
   test del plugin, 25 + 12 del CLI, clippy pulito (workspace e wasm). Dal vivo (`bl-live.sh`,
   sessione `4095125f`): plugin nuovo PASS, plugin della release `8e8e4715…` FAIL (`bl∕x` in
-  `list -t`). Commit da fare con il consenso dell'utente.
+  `list -t`). Commit `f28d7ff` con push, con il consenso dell'utente. F22.8: plugin nei
+  dotfiles (commit `98da091`), non nella release.
 
 ### Scartati come rari (non correggere salvo richiesta)
 
