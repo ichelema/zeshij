@@ -12,15 +12,20 @@
 >   difetti del codice.
 > - Restano 2 casi rari scartati dalla review (sezione "Scartati come rari", in fondo alla
 >   Fase 22): correggili solo se l'utente lo chiede.
-> - Cose in sospeso che non sono fix: plugin e binario sul PC (comando `chezmoi` qui sotto); la
+> - Cose in sospeso che non sono fix: sul PC forse il binario (`chezmoi apply
+>   ~/.local/bin/zeshij`; il plugin l'utente l'ha aggiornato, vedi "Fase corrente"); la
 >   release `v0.1.0` non ha il plugin di F22.7 né la Fase 23 (aggiornala solo su richiesta);
 >   l'idea del filepicker `ctrl+f`.
 
-- **Fase corrente**: Fase 23 completa (F23.1–F23.6, D40): le tab delle sessioni vive come
+- **Fase corrente**: Fase 23 completa (F23.1–F23.8, D40): le tab delle sessioni vive come
   sotto-righe del picker (sezione "Fase 23" qui sotto), con la review R22 (F23.7). F23.8: il
   plugin di `907c29c` (`2960cb28…`, 3 054 398 byte) è nei dotfiles (commit `8b83c67`) e
-  installato sulla VPS (chiesto dall'utente); backup `zeshij.wasm.f28d7ff.bak`. Release `v0.1.0`
-  e PC non aggiornati; il binario non cambia (`10822fe7…`).
+  installato sulla VPS (chiesto dall'utente); backup `zeshij.wasm.f28d7ff.bak`. PC: l'utente
+  dice di averlo aggiornato il 2026-11-18 con
+  `chezmoi git pull -- --ff-only && chezmoi apply ~/.config/zellij/plugins/zeshij.wasm` (non
+  controllato da qui). Quel comando non applica `~/.local/bin/zeshij`: se il PC non ha ancora il
+  binario `10822fe7…` (F22.6), serve `chezmoi apply ~/.local/bin/zeshij`. Il binario non cambia
+  nella Fase 23. Release `v0.1.0` non aggiornata.
   Fase 22 completa (F22.1–F22.8, D39): fix di F22.4 nel commit `46d0ad1`,
   fix di F22.7 (blacklist) nel commit `f28d7ff`. F22.8: il plugin di `f28d7ff` (`372be0f7…`)
   è nei dotfiles (commit `98da091`) e installato sulla VPS; la release `v0.1.0` **non** lo
