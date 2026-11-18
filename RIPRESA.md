@@ -176,10 +176,8 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   "Asset aggiornati il 2026-11-18" con il commit). Dotfiles: commit `f764c35` con push, applicati
   solo i due target sulla VPS. Per il turno dopo:
   - nessun passo aperto nella Fase 22;
-  - cartelle fuori dal repository da cancellare con il consenso dell'utente:
-    `/mnt/data/review-f224-src`, `/mnt/data/review-f224-target` (1,6 GB),
-    `/mnt/data/review-f224-build.log` (lasciati da R21) e `/mnt/data/dl-v010.*` (download di
-    controllo della release);
+  - le cartelle lasciate da R21 (`/mnt/data/review-f224-*`) e il download di controllo della
+    release (`/mnt/data/dl-v010.*`) sono state cancellate con il consenso dell'utente;
   - questo host è la VPS `ov-beb073`, rustc 1.99.1 dai pacchetti Arch;
   - `f224-live.sh`, `f221-dist.sh` e `f222-dist.sh` (copie con il binario di `dist/`) sono nella
     scratchpad della sessione `4095125f`; `f223-live.sh` e `loop.sh` in quella di `619cc107`;
@@ -345,7 +343,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 26 | F21.3 | R15 `ctrl+n` e fix dell'incolla (`trinity:reviewer`, chiesto dall'utente) | Review avversaria in sola lettura | fatto: 4 finding (1 alta, 3 bassa), 3 corretti, 1 lasciato (D38.7); nessun file scritto |
 | 27–30 | Fase 22 | R16 `app.rs`, R17 sources/config/paths/history, R18 naming/layout/commands/main/format/matcher/ui, R19 CLI e script (`trinity:reviewer` su Opus, chiesti dall'utente: "fai la review del codice") | Review di tutto il codice in sola lettura, solo casi realistici | fatto: 4 difetti reali → F22.1–F22.4, 3 rari scartati; nessun file scritto nel repository; R16 ha riempito `/` con copie di `target/` nella scratchpad (copie cancellate) |
 | 31 | F22.3 | R20 fix dei segnali (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review e usa Sonnet Effort Max") | Review avversaria in sola lettura del changeset di F22.3 | fatto: 3 finding bassa, tutti corretti (D39.4); nessun file scritto nel repository; cartelle `/mnt/data/review-f223-target` e `/mnt/data/review-f223-tmp` lasciate fuori dal repository, poi cancellate con il consenso dell'utente |
-| 32 | F22.4 | R21 fix del separatore nel picker (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review con Sonnet effort max") | Review avversaria in sola lettura del changeset di F22.4 | fatto: 3 finding bassa, tutti corretti (D39.5); nessun file scritto nel repository; cartelle `/mnt/data/review-f224-src`, `/mnt/data/review-f224-target` (1,6 GB) e il file `/mnt/data/review-f224-build.log` lasciati fuori dal repository |
+| 32 | F22.4 | R21 fix del separatore nel picker (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review con Sonnet effort max") | Review avversaria in sola lettura del changeset di F22.4 | fatto: 3 finding bassa, tutti corretti (D39.5); nessun file scritto nel repository; cartelle `/mnt/data/review-f224-src`, `/mnt/data/review-f224-target` (1,6 GB) e il file `/mnt/data/review-f224-build.log` lasciati fuori dal repository, poi cancellati con il consenso dell'utente |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è
