@@ -31,11 +31,12 @@ pub fn pick_last<'a>(
     current: &str,
     exists: impl Fn(&str) -> bool,
     blacklist: &[Regex],
+    separator: &str,
 ) -> Option<&'a str> {
     history
         .iter()
         .map(String::as_str)
-        .find(|h| *h != current && exists(h) && !is_blacklisted(blacklist, h))
+        .find(|h| *h != current && exists(h) && !is_blacklisted(blacklist, h, separator))
 }
 
 pub fn parse_paths(text: &str) -> Vec<(String, String)> {
@@ -123,9 +124,12 @@ mod tests {
         let h = v(&["cur", "gone", "scratch-1", "work", "old"]);
         let exists = |n: &str| n != "gone";
         let bl = crate::config::compile_blacklist(&["^scratch-.*".into()]);
-        assert_eq!(pick_last(&h, "cur", exists, &bl), Some("work"));
-        assert_eq!(pick_last(&h, "cur", exists, &[]), Some("scratch-1"));
-        assert_eq!(pick_last(&v(&["cur"]), "cur", exists, &[]), None);
-        assert_eq!(pick_last(&[], "cur", exists, &[]), None);
+        assert_eq!(pick_last(&h, "cur", exists, &bl, "\u{2215}"), Some("work"));
+        assert_eq!(pick_last(&h, "cur", exists, &[], "\u{2215}"), Some("scratch-1"));
+        assert_eq!(pick_last(&v(&["cur"]), "cur", exists, &[], "\u{2215}"), None);
+        assert_eq!(pick_last(&[], "cur", exists, &[], "\u{2215}"), None);
+        let h = v(&["cur", "w\u{2215}scratch", "work"]);
+        let bl = crate::config::compile_blacklist(&["^w/scratch$".into()]);
+        assert_eq!(pick_last(&h, "cur", exists, &bl, "\u{2215}"), Some("work"), "the separator reads as /");
     }
 }

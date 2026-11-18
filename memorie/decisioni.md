@@ -984,3 +984,10 @@ alternative scartate, conseguenze.
    - Review R21 (Sonnet, effort max, chiesta dall'utente): 3 finding bassa, tutti corretti: il
      modo alias (sopra), il test `a_separator_of_more_characters_is_not_read_as_a_slash` per il
      limite `ponytail:` (prima nessun test lo fissava), `memorie/reference/architettura.md`.
+6. F22.7 (P38): `is_blacklisted(blacklist, name, separator)` prova la regex sul nome e sul nome
+   con `separator` riportato a `/` (`str::replace`: niente posizioni da conservare, quindi vale
+   anche per un separatore di più caratteri). Il nome crudo resta provato: niente di ciò che era
+   in blacklist ne esce, e un pattern scritto con `∕` funziona ancora. Correzione nella funzione
+   condivisa, quindi vale per `list`, il picker, `list -b` e `last` (`pick_last` riceve il
+   separatore). Effetto accettato: con `_` come separatore, `^my/app$` nasconde anche la
+   sessione `my_app`.

@@ -534,3 +534,18 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   `f224-live.sh` nella scratchpad della sessione `4095125f`): picker con `Alt s`, query
   `repo/sub` e `o/s`. Plugin della release (`180b672a…`): nessuna riga `repo∕sub` (FAIL atteso).
   Plugin nuovo: la riga `> repo∕sub` per entrambe le query, 2 giri su 2, 0 panic.
+
+## P38 — Una blacklist con `/` non nasconde la sessione viva nominata con `∕` (RISOLTO, D39.6)
+
+- **Sintomo** (review R17, 2026-11-17, scartato come raro; corretto su richiesta il
+  2026-11-18): con `blacklist = ["^bl/x$"]` la sessione viva `bl∕x` compare in `list` e nel
+  picker, e `zeshij last` può saltarci; la riga `[[session]]` `bl/x` invece sparisce.
+- **Causa**: `config::is_blacklisted` confrontava le regex con il nome Zellij, che ha il
+  `session_separator` (default `∕`) dove sesh, con i nomi tmux, ha `/`.
+- **Fix** (D39.6): il nome è provato anche con il separatore riportato a `/`.
+- **Prova** (2026-11-18, VPS `ov-beb073`, Zellij 0.46.0, server isolato di `zt.sh`, script
+  `bl-live.sh` nella scratchpad della sessione `4095125f`): `zeshij list -t` e `list -t -b`
+  fuori da Zellij, sessioni `bl∕x` (in blacklist) e `bl∕y`. Plugin della release `8e8e4715…`:
+  `bl∕x` in `list -t`, `list -t -b` vuoto (FAIL atteso). Plugin nuovo: `list -t` solo `bl∕y`,
+  `list -t -b` solo `bl∕x`, 0 panic. Nota: `zt.sh cli` ritorna subito; la prova aspetta la riga
+  `ZT-CLI-RC=` in `cli.raw` prima di leggerla.

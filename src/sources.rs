@@ -230,7 +230,7 @@ pub fn build_entries(input: &ListInput) -> Vec<Entry> {
         entries.extend(block.into_iter().map(|e| Entry { group, ..e }));
     }
     entries.retain(|e| {
-        is_blacklisted(input.blacklist, &e.name) == input.blacklisted && !(input.hide_attached && e.is_current)
+        is_blacklisted(input.blacklist, &e.name, input.separator) == input.blacklisted && !(input.hide_attached && e.is_current)
     });
     if input.hide_duplicates {
         entries = dedup(input, entries);

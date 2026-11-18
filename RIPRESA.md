@@ -64,7 +64,9 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.6 (dotfiles con i file della release aggiornata, commit
+- **Ultimo passo completato**: F22.7 (P38, D39.6: la blacklist prova anche il nome con il
+  separatore riportato a `/`; 292 test del plugin; dal vivo PASS, release FAIL; commit da fare
+  con il consenso dell'utente). Prima: F22.6 (dotfiles con i file della release aggiornata, commit
   `f764c35`). Prima: F22.5 (asset della `v0.1.0` sostituiti dalla build di `46d0ad1`, note
   aggiornate, download controllato con `sha256sum -c`). Prima: F22.4 (P37, D39.5: nel picker il `session_separator` di un solo
   carattere conta come `/`, nella query e nel nome, anche nel modo alias; review R21: 3 finding
@@ -307,13 +309,28 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   separatore `::` per il limite `ponytail:`, `architettura.md`. Dopo i fix: 290 test del plugin,
   clippy pulito (workspace e wasm), `zeshij.wasm` 3 050 107 byte, `f224-live.sh` PASS.
 
+### F22.7 — La blacklist con `/` non nasconde la sessione viva nominata con `∕` (FATTO)
+
+- **Richiesta**: l'utente ha chiesto di correggere il caso scartato della blacklist
+  (2026-11-18, "si ok" alla proposta).
+- **Difetto**: `config::is_blacklisted` confrontava le regex con il nome così com'è. sesh vede i
+  nomi tmux, che hanno `/`: `blacklist = ["^work/scratch$"]` nasconde la riga `[[session]]` ma
+  non la sessione viva `work∕scratch`. Stessa causa in `history::pick_last` (`zeshij last`).
+- **Fatto** (P38, D39.6): `is_blacklisted(blacklist, name, separator)` prova il nome e il nome con
+  il separatore riportato a `/`; `pick_last` riceve il separatore da `last`. Test
+  `the_blacklist_reads_the_session_separator_as_slash`, `a_blacklist_with_a_slash_hides_the_live_session_too`
+  e un caso nuovo in `last_skips_current_missing_and_blacklisted`: prima del fix 3 FAIL. 292
+  test del plugin, 25 + 12 del CLI, clippy pulito (workspace e wasm). Dal vivo (`bl-live.sh`,
+  sessione `4095125f`): plugin nuovo PASS, plugin della release `8e8e4715…` FAIL (`bl∕x` in
+  `list -t`). Commit da fare con il consenso dell'utente.
+
 ### Scartati come rari (non correggere salvo richiesta)
 
 - `src/app.rs:1285-1290`: `connect` verso la sessione corrente chiude l'istanza nascosta anche
   con altre pipe in coda, che ricevono `zeshij: closed`. Serve una pipe simultanea durante
   l'avvio dell'istanza.
-- `src/sources.rs:233`: la blacklist confronta il nome con `∕` delle sessioni vive, mentre le
-  voci `[[session]]` hanno `/`.
+- ~~`src/sources.rs:233`: la blacklist confronta il nome con `∕` delle sessioni vive, mentre le
+  voci `[[session]]` hanno `/`.~~ Corretto su richiesta dell'utente: F22.7 (P38, D39.6).
 - `src/sources.rs:298`: con due `[[session]]` con lo stesso `path` e icone diverse, zeshij prende
   la prima icona e sesh l'ultima.
 

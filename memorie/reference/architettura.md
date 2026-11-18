@@ -143,7 +143,8 @@ completo; qui c'è la mappa.
   hide_attached, hide_duplicates, separator, name_budget }`.
 - `parse_zoxide(stdout) -> Vec<ZoxideItem>` (score opzionale come sesh `zoxide/list.go`).
 - `build_entries(&ListInput) -> Vec<Entry>`: sorgenti → gruppi `sort_order` (score zoxide
-  prestato per path) → blacklist (regex sul nome) → hide-attached → dedup (§12 per i livelli).
+  prestato per path) → blacklist (regex sul nome, provata anche con il `session_separator`
+  riportato a `/`, F22.7) → hide-attached → dedup (§12 per i livelli).
   I nomi dei `[[session]]` sono già unici (`Config::finalize`); `group` può saltare indici.
 - `wildcard_matches(pattern_expanded, path) -> bool` (sesh `config_wildcard.go:63-77`: `/**` finale
   = prefisso con almeno un carattere dopo; altrimenti `path.Match`);
@@ -193,7 +194,7 @@ schermata lo compone `app.rs`.
 ### `history.rs` (orchestratore)
 
 - `push(history, current) -> Vec<String>` (in testa, senza duplicati, max 50);
-  `pick_last(history, current, existing, blacklist) -> Option<String>`; lettura/scrittura di
+  `pick_last(history, current, existing, blacklist, separator) -> Option<String>`; lettura/scrittura di
   `/cache/history` (solo nel guscio).
 
 ### `app.rs` (orchestratore)

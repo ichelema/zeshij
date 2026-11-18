@@ -467,8 +467,11 @@ pub fn compile_blacklist(patterns: &[String]) -> Vec<Regex> {
     patterns.iter().filter_map(|p| Regex::new(p).ok()).collect()
 }
 
-pub fn is_blacklisted(blacklist: &[Regex], name: &str) -> bool {
-    blacklist.iter().any(|re| re.is_match(name))
+/// sesh `isBlacklisted`. sesh sees tmux names, which keep `/`: a Zellij name is also tried with
+/// `separator` back to `/`, so `^work/scratch$` hides the live `work∕scratch` too.
+pub fn is_blacklisted(blacklist: &[Regex], name: &str, separator: &str) -> bool {
+    let slashed = name.replace(separator, "/");
+    blacklist.iter().any(|re| re.is_match(name) || re.is_match(&slashed))
 }
 
 /// Go `time.ParseDuration`, in seconds (`150ms`, `1.5s`, `1m30s`, `0`).
@@ -919,8 +922,18 @@ icon = "🏠"
         assert_eq!(color_code("purple"), None);
         let bl = compile_blacklist(&["^scratch$".into(), "(bad".into(), "tmp".into()]);
         assert_eq!(bl.len(), 2, "invalid patterns are skipped");
-        assert!(is_blacklisted(&bl, "scratch") && is_blacklisted(&bl, "my-tmp-x"));
-        assert!(!is_blacklisted(&bl, "scratch2"));
+        assert!(is_blacklisted(&bl, "scratch", "\u{2215}") && is_blacklisted(&bl, "my-tmp-x", "\u{2215}"));
+        assert!(!is_blacklisted(&bl, "scratch2", "\u{2215}"));
+    }
+
+    #[test]
+    fn the_blacklist_reads_the_session_separator_as_slash() {
+        let bl = compile_blacklist(&["^work/scratch$".into(), "^my_app$".into()]);
+        assert!(is_blacklisted(&bl, "work\u{2215}scratch", "\u{2215}"), "a Zellij name, as sesh sees it");
+        assert!(is_blacklisted(&bl, "work/scratch", "\u{2215}"), "a [[session]] name");
+        assert!(!is_blacklisted(&bl, "work\u{2215}scratch2", "\u{2215}"));
+        assert!(is_blacklisted(&bl, "my_app", "_"), "the raw name still counts");
+        assert!(is_blacklisted(&bl, "work::scratch", "::"));
     }
 
     #[test]

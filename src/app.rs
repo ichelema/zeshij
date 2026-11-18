@@ -1128,7 +1128,9 @@ impl App {
     fn last(&mut self, origin: Origin) -> Vec<Effect> {
         let current = self.current.clone().unwrap_or_default();
         let exists = |n: &str| self.live.iter().any(|s| s.name == n) || self.dead.iter().any(|d| d.name == n);
-        match history::pick_last(&self.history, &current, exists, &self.blacklist).map(String::from) {
+        match history::pick_last(&self.history, &current, exists, &self.blacklist, &self.opts.session_separator)
+            .map(String::from)
+        {
             Some(name) => self.switch_to(name, None, origin, false),
             None => self.fail(&origin, "no last session found".into()),
         }
@@ -3515,6 +3517,18 @@ mod tests {
         boot(&mut app, None, "", vec![live("main", true)]);
         let fx = app.on_pipe(Origin::Cli("t".into()), "zeshij", Some("connect --root"), &no_args());
         assert_eq!(cli_text(&fx), "zeshij: connect needs a target\n");
+    }
+
+    #[test]
+    fn a_blacklist_with_a_slash_hides_the_live_session_too() {
+        let cfg = "blacklist = [\"^a/b$\"]\n[[session]]\nname = \"a/b\"\npath = \"/c\"\n";
+        let list = |payload: &str| {
+            let mut app = new_app();
+            boot(&mut app, Some(cfg), "", vec![live("main", true), live("a\u{2215}b", false)]);
+            cli_text(&app.on_pipe(Origin::Cli("p".into()), "zeshij", Some(payload), &no_args())).to_string()
+        };
+        assert_eq!(list("list"), "main\n");
+        assert_eq!(list("list -b"), "a\u{2215}b\na/b\n");
     }
 
     #[test]
