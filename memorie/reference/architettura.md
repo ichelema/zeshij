@@ -186,8 +186,7 @@ completo; qui c'è la mappa.
 
 Helper puri di formattazione, consapevoli delle sequenze ANSI: `display_width`, `truncate`,
 `pad`, `visible` (controlli → `?`, uno a uno: per nomi, path, tab e messaggi), `sanitize` (tiene
-solo le SGR: per l'output della preview), `clip_lines`, `PaneBox` e `thumbnail` (miniatura di una tab, D34), `highlight`, `windows_text` (elisione
-`+N`), `icon_width`, `icon_cell`, `alias_chip`, `preview_split`, `border_char`, `confirm_box`
+solo le SGR: per l'output della preview), `clip_lines`, `PaneBox` e `thumbnail` (miniatura di una tab, D34), `highlight`, `icon_width`, `icon_cell`, `alias_chip`, `preview_split`, `border_char`, `confirm_box`
 (altezza variabile: `app.rs` la scrive solo sulle righe del pannello). Il layout complessivo della
 schermata lo compone `app.rs`.
 

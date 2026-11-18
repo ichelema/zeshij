@@ -37,6 +37,8 @@ fn session_data(info: SessionInfo) -> SessionData {
     SessionData {
         name: info.name,
         is_current: info.is_current_session,
+        // ponytail: `active` = a tab some client looks at; with clients on different tabs the
+        // first wins, not this client's. Use `other_focused_clients` if users share sessions.
         active_tab: tabs.iter().position(|t| t.active),
         panes: tabs.iter().map(|t| capture_panes(t, &info.panes)).collect(),
         tabs: tabs.into_iter().map(|t| t.name).collect(),

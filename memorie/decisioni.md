@@ -1005,21 +1005,31 @@ alternative scartate, conseguenze.
      chiuse e aperte con `→`/`←` come il session-manager di Zellij e `tmux choose-tree`.
   2. Cursore: `App.tab: Option<usize>` accanto a `cursor` (hit). `selectable` elenca le righe
      in ordine, `move_cursor` (anche `ctrl+u`/`ctrl+d`) le percorre. `set_query` azzera la tab;
-     `refilter` la conserva se l'entry resta e ha ancora quella tab, altrimenti torna sulla riga
-     della sessione.
+     `refilter` la azzera se l'entry non c'è più. `rebuild` ritrova la tab per nome (R22): lo
+     stesso indice finché ha quel nome (due tab possono averne uno uguale), altrimenti la
+     posizione del nome; tab sparita o sessione con 1 tab → la riga della sessione.
   3. Enter su una riga di tab: `switch_to(…, Some(tab))` → `Effect::Switch { name, tab }` →
      `switch_session_with_focus(name, tab, None)` (con `None` uguale a `switch_session`).
-     Sessione corrente: `Effect::GoToTab(tab)` → `go_to_tab`, poi `Close`. Come il
+     Sessione corrente: `unblock_all`, `Effect::GoToTab(tab)` → `go_to_tab`, poi `Close`: le pipe
+     bloccate ricevono risposta prima che il client si muova (D15, R22). Come il
      session-manager di Zellij (`default-plugins/session-manager/src/main.rs:1068-1085`, v0.45.1).
   4. L'indice in `SessionData.tabs` (ordinate per `position`) è la `position` di Zellij: le
      posizioni restano contigue (`screen.rs:2314` di v0.45.1 scala quelle dopo una tab chiusa).
-  5. A destra del nome (`show_windows`): solo la tab corrente. Con 1 tab quella; con 2 o più
-     `active_tab`, che senza client manca (P16): allora niente.
+  5. A destra del nome (`show_windows`): solo la tab corrente, intera o niente (come sesh mostra
+     il nome di una finestra; R22: `windows_text` mostrava ` +1` e ora non serve, rimossa). Con
+     1 tab quella; con 2 o più `active_tab`, che senza client manca (P16): allora niente. Limite
+     (`ponytail:` in `session_data`): con client su tab diverse vince la prima tab attiva.
   6. Preview: il guscio cattura i pannelli di ogni tab (`SessionData.panes: Vec<Vec<PaneBox>>`,
      `capture_panes(tab, manifest)`). Una riga di tab mostra la miniatura di quella tab; la riga
      della sessione la tab attiva, senza client la prima (D20). La chiave della preview
-     (`preview_key`) include la tab.
+     (`preview_key`) è la coppia (chiave dell'entry, tab), non un testo: `zellij:work#1` era
+     anche la chiave della sessione `work#1` (R22).
   7. `ctrl+x` e `ctrl+r` su una riga di tab agiscono sulla sessione (il dialogo mostra il suo
      nome): il plugin non ha una API per chiudere o rinominare una tab di un'altra sessione.
 - **Fuori perimetro**: ricerca per nome di tab, `zeshij connect sessione:tab`, chiusura di una
   tab. `zeshij list` (anche `-j` `WindowNames`) non cambia.
+- **Review R22** (Sonnet, effort xhigh, chiesta dall'utente; Fable era al limite): nessun
+  finding alto o medio. 4 bassi, tutti corretti con un test che fallisce con la mutazione: tab
+  per posizione al refresh, chiave della preview come testo, ordine D15 di `GoToTab`, ` +1`.
+  Test mancanti aggiunti: sessione senza client con 2 tab (preview e testo a destra),
+  `GoToTab(1)`. Lasciato con `ponytail:`: più client su tab diverse (plausibile, non provato).

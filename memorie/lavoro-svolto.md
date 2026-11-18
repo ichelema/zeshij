@@ -251,3 +251,5 @@ Formato: una sezione per blocco di lavoro, la più recente in fondo.
   conserva la tab.
 - 7 test nuovi, 5 mutazioni prese, prova dal vivo `f23-live.sh` 10 su 10; README e
   `architettura.md` aggiornati.
+- Review R22 (Sonnet, effort xhigh): 4 finding bassi corretti, 2 test mancanti aggiunti,
+  `windows_text` rimossa; 298 test, 6 mutazioni prese, dal vivo 10 su 10.

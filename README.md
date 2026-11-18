@@ -277,7 +277,7 @@ Note:
 - Una sessione viva con 2 o più tab mostra sotto il nome una riga per ogni tab (`├`, `└`), come
   `tmux choose-tree`; una sessione con 1 tab resta una riga sola. Con una query la lista resta
   piatta. `ctrl+x` e `ctrl+r` su una riga di tab agiscono sulla sessione. Con
-  `[tui] show_windows = true` a destra del nome c'è solo la tab corrente; una sessione senza
+  `[tui] show_windows = true` a destra del nome c'è solo la tab corrente, se entra intera; una sessione senza
   client con più tab non ne mostra nessuna: Zellij non dice quale tab era aperta.
 - Il preset di default di Zellij usa `Ctrl o`, `Ctrl p`, `Ctrl n` (e `Ctrl b g h q s t`) per
   le sue modalità: questi tasti non arrivano mai al plugin. Per questo la preview è su `tab`.

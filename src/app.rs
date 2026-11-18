@@ -172,7 +172,8 @@ impl NewPrompt {
 
 #[derive(Default)]
 struct Preview {
-    key: Option<String>,
+    /// The entry's key and the tab of a sub-row (D40).
+    key: Option<(String, Option<usize>)>,
     seq: u64,
     text: Option<String>,
     /// Shown when the screen capture of a live session fails or is empty.
@@ -898,9 +899,17 @@ impl App {
     fn rebuild(&mut self) {
         // Sources answer in any order: until the first key the cursor stays on the top row.
         let keep = if self.interacted { self.selected_key() } else { None };
+        // The selected tab by name: the refresh can close or open the tabs before it.
+        let tab = self.tab.and_then(|t| Some((t, self.selected_entry()?.tabs.get(t)?.clone())));
         let o = &self.opts;
         self.entries = sources::build_entries(&self.list_input(o.sources, o.hide_attached, o.hide_duplicates));
         self.refilter(keep);
+        if let Some((t, name)) = tab.filter(|_| self.tab.is_some()) {
+            let tabs = self.selected_entry().map(|e| e.tabs).unwrap_or_default();
+            // The same index while it has the name (two tabs can share one), else the name.
+            let at = if tabs.get(t) == Some(&name) { Some(t) } else { tabs.iter().position(|n| *n == name) };
+            self.tab = at.filter(|&t| t < self.sub_tabs(self.cursor));
+        }
     }
 
     fn refilter(&mut self, keep: Option<String>) {
@@ -917,8 +926,10 @@ impl App {
             (0..self.hits.len()).find(|&i| self.hit_entry(&self.hits[i]).map(|e| e.key()) == Some(k.clone()))
         });
         self.cursor = found.unwrap_or(self.cursor).min(self.hits.len().saturating_sub(1));
-        // The refresh keeps the selected tab of the same session, if it still has it.
-        self.tab = self.tab.filter(|&t| found.is_some() && t < self.sub_tabs(self.cursor));
+        // Another entry: not its tab. `rebuild` finds the tab of the same entry again.
+        if found.is_none() {
+            self.tab = None;
+        }
     }
 
     fn set_query(&mut self, q: String, by_key: bool) -> Vec<Effect> {
@@ -972,12 +983,9 @@ impl App {
         self.selected_entry().map(|e| e.key())
     }
 
-    /// The selected row: the entry's key, with the tab of a sub-row.
-    fn preview_key(&self) -> Option<String> {
-        self.selected_key().map(|k| match self.tab {
-            Some(t) => format!("{k}#{t}"),
-            None => k,
-        })
+    /// The selected row: the entry's key and the tab of a sub-row.
+    fn preview_key(&self) -> Option<(String, Option<usize>)> {
+        self.selected_key().map(|k| (k, self.tab))
     }
 
     /// The row of a `[[session]]` that is not listed (sesh `configItem`).
@@ -1326,7 +1334,11 @@ impl App {
     fn switch_to(&mut self, name: String, path: Option<String>, origin: Origin, zoxide_add: bool, tab: Option<usize>) -> Vec<Effect> {
         if self.current.as_deref() == Some(name.as_str()) {
             let mut fx = self.reply(&origin, Ok(format!("already in session {name}")));
-            fx.extend(tab.map(Effect::GoToTab));
+            if let Some(t) = tab {
+                // D15: the blocked pipes are answered before the client moves.
+                fx.extend(self.unblock_all());
+                fx.push(Effect::GoToTab(t));
+            }
             if origin == Origin::Picker || !self.interacted {
                 fx.extend(self.close());
             }
@@ -2384,8 +2396,9 @@ impl App {
             tabs => self.live.iter().find(|l| l.name == e.name).and_then(|l| tabs.get(l.active_tab?)),
         };
         if let Some(tab) = current.filter(|_| self.config.tui.show_windows) {
-            let w = ui::windows_text(&[ui::visible(tab)], width.saturating_sub(ui::display_width(&s)));
-            if !w.is_empty() {
+            // Whole or not at all, as sesh shows a window name.
+            let w = format!(" {}", ui::visible(tab));
+            if ui::display_width(&w) <= width.saturating_sub(ui::display_width(&s)) {
                 s.push_str(&format!("\x1b[90m{w}\x1b[39m"));
             }
         }
@@ -3962,8 +3975,21 @@ mod tests {
         (app.selected_key(), app.tab)
     }
 
+    fn tabbed(name: &str, current: bool, tabs: &[&str], active: Option<usize>) -> SessionData {
+        SessionData { tabs: tabs.iter().map(|t| t.to_string()).collect(), active_tab: active, ..live(name, current) }
+    }
+
     /// `main` (current, tabs `a` `b`, on `b`), `work` (`editor` `git` `logs`, on `git`; panes 7, 8,
-    /// 9, one per tab), `solo` (one tab, no client); `show_windows` on.
+    /// 9, one per tab), `solo` (one tab, no client), `idle` (tabs `x` `y`, panes 10 and 11, no
+    /// client: no active tab, P16).
+    fn tabbed_sessions() -> Vec<SessionData> {
+        let panes = vec![vec![pane_at(7, 0)], vec![pane_at(8, 0)], vec![pane_at(9, 0)]];
+        let work = SessionData { panes, ..tabbed("work", false, &["editor", "git", "logs"], Some(1)) };
+        let idle = SessionData { panes: vec![vec![pane_at(10, 0)], vec![pane_at(11, 0)]], ..tabbed("idle", false, &["x", "y"], None) };
+        vec![tabbed("main", true, &["a", "b"], Some(1)), work, tabbed("solo", false, &["only"], None), idle]
+    }
+
+    /// [`tabbed_sessions`] in a picker with `show_windows` on.
     fn tabbed_app(options: &[(&str, &str)]) -> App {
         tabbed_app_with(options, "")
     }
@@ -3971,14 +3997,7 @@ mod tests {
     /// [`tabbed_app`] with more `zeshij.toml`.
     fn tabbed_app_with(options: &[(&str, &str)], config: &str) -> App {
         let mut app = new_app_with(options, &[]);
-        let s = |name: &str, current, tabs: &[&str], active| SessionData {
-            tabs: tabs.iter().map(|t| t.to_string()).collect(),
-            active_tab: active,
-            ..live(name, current)
-        };
-        let panes = vec![vec![pane_at(7, 0)], vec![pane_at(8, 0)], vec![pane_at(9, 0)]];
-        let work = SessionData { panes, ..s("work", false, &["editor", "git", "logs"], Some(1)) };
-        boot(&mut app, Some(&format!("[tui]\nshow_windows = true\n{config}")), "", vec![s("main", true, &["a", "b"], Some(1)), work, s("solo", false, &["only"], None)]);
+        boot(&mut app, Some(&format!("[tui]\nshow_windows = true\n{config}")), "", tabbed_sessions());
         app
     }
 
@@ -3986,9 +4005,10 @@ mod tests {
     fn sessions_with_more_tabs_list_them_under_their_row() {
         let mut app = tabbed_app(&[]);
         let screen = plain(&app.render(20, 60));
-        let rows: Vec<&str> = screen.lines().skip(HEADER_ROWS).take(8).map(str::trim_end).collect();
-        // Right of the name only the current tab: one tab is the current one.
-        assert_eq!(rows, ["> main b", "  ├ a", "  └ b", "  work git", "  ├ editor", "  ├ git", "  └ logs", "  solo only"]);
+        let rows: Vec<&str> = screen.lines().skip(HEADER_ROWS).take(11).map(str::trim_end).collect();
+        // Right of the name only the current tab: one tab is the current one; `idle` has none.
+        let want = ["> main b", "  ├ a", "  └ b", "  work git", "  ├ editor", "  ├ git", "  └ logs", "  solo only", "  idle", "  ├ x", "  └ y"];
+        assert_eq!(rows, want);
         down(&mut app, 5);
         let screen = plain(&app.render(20, 60));
         assert!(screen.lines().any(|l| l.trim_end() == "> ├ git"), "{screen}");
@@ -4015,9 +4035,13 @@ mod tests {
         let mut app = tabbed_app(&[]);
         down(&mut app, 3);
         assert_eq!(at(&app), (Some("zellij:work".into()), None));
-        down(&mut app, 5);
-        assert_eq!(at(&app), (Some("zellij:solo".into()), None), "one tab: no sub-row; the end stops the cursor");
-        app.on_key(&bare(BareKey::Up));
+        down(&mut app, 4);
+        assert_eq!(at(&app), (Some("zellij:solo".into()), None), "one tab: no sub-row");
+        down(&mut app, 10);
+        assert_eq!(at(&app), (Some("zellij:idle".into()), Some(1)), "the end stops the cursor");
+        for _ in 0..4 {
+            app.on_key(&bare(BareKey::Up));
+        }
         assert_eq!(at(&app), (Some("zellij:work".into()), Some(2)));
         app.on_key(&ctrl('x'));
         assert_eq!(app.confirm.as_ref().map(|c| c.entry.name.as_str()), Some("work"), "ctrl+x asks about the session");
@@ -4030,11 +4054,27 @@ mod tests {
 
     #[test]
     fn a_tab_of_the_current_session_is_shown_in_place() {
-        let mut app = tabbed_app(&[]);
-        down(&mut app, 1);
+        // zoxide is still loading: the CLI `list` waits, blocked, until the picker closes (D15).
+        let mut app = new_app();
+        app.on_permissions(true);
+        app.on_sessions(tabbed_sessions(), Vec::new(), Vec::new());
+        app.on_command(Some(config::MISSING_FILE_EXIT), b"", b"", &ctx("config", &[]));
+        let first = app.on_pipe(Origin::Cli("p".into()), "zeshij", Some("list"), &no_args());
+        assert!(first.contains(&Effect::CliBlock("p".into())), "{first:?}");
+        down(&mut app, 2);
         let fx = app.on_key(&bare(BareKey::Enter));
+        assert_effect_order(&[first, fx.clone()].concat());
         let moves: Vec<&Effect> = fx.iter().filter(|e| matches!(e, Effect::Switch { .. } | Effect::GoToTab(_) | Effect::Close)).collect();
-        assert_eq!(moves, [&Effect::GoToTab(0), &Effect::Close]);
+        assert_eq!(moves, [&Effect::GoToTab(1), &Effect::Close]);
+    }
+
+    #[test]
+    fn a_current_tab_that_does_not_fit_is_left_out() {
+        let mut app = new_app();
+        let main = tabbed("main", true, &["averyveryverylongtabname"], None);
+        boot(&mut app, Some("[tui]\nshow_windows = true\n"), "", vec![main]);
+        let screen = plain(&app.render(10, 24));
+        assert_eq!(screen.lines().nth(HEADER_ROWS).map(str::trim_end), Some("> main"), "no +1: there is no other tab");
     }
 
     #[test]
@@ -4054,11 +4094,20 @@ mod tests {
         let mut app = tabbed_app(&[]);
         down(&mut app, 5);
         assert_eq!(at(&app), (Some("zellij:work".into()), Some(1)));
-        let sessions = app.live.clone();
-        app.on_sessions(sessions.clone(), Vec::new(), Vec::new());
+        let work_tabs = |tabs: &[&str]| {
+            let s = tabbed_sessions().into_iter();
+            s.map(|s| if s.name == "work" { SessionData { tabs: tabs.iter().map(|t| t.to_string()).collect(), ..s } } else { s }).collect()
+        };
+        app.on_sessions(tabbed_sessions(), Vec::new(), Vec::new());
         assert_eq!(at(&app), (Some("zellij:work".into()), Some(1)));
-        let fewer = sessions.into_iter().map(|s| if s.name == "work" { SessionData { tabs: vec!["editor".into()], ..s } } else { s }).collect();
-        app.on_sessions(fewer, Vec::new(), Vec::new());
+        app.on_sessions(work_tabs(&["git", "logs"]), Vec::new(), Vec::new());
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(0)), "editor closed: still on git");
+        app.on_sessions(work_tabs(&["new", "git", "git"]), Vec::new(), Vec::new());
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(1)), "a tab opened before it");
+        down(&mut app, 1);
+        app.on_sessions(work_tabs(&["new", "git", "git"]), Vec::new(), Vec::new());
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(2)), "two tabs with one name: the same index");
+        app.on_sessions(work_tabs(&["editor"]), Vec::new(), Vec::new());
         assert_eq!(at(&app), (Some("zellij:work".into()), None), "the tab is gone: back to the session's row");
     }
 
@@ -4073,5 +4122,24 @@ mod tests {
         };
         assert_eq!(capture(&mut app, 3).unwrap(), ["sh", "work", "8"], "the session's row: its current tab");
         assert_eq!(capture(&mut app, 3).unwrap(), ["sh", "work", "9"], "a tab row: that tab");
+        assert_eq!(capture(&mut app, 2).unwrap(), ["sh", "idle", "10"], "no client: the first tab");
+    }
+
+    #[test]
+    fn the_preview_key_is_not_a_session_name() {
+        // `work`'s tab 1 and a session called `work#1`: a jump between them captures again.
+        let mut app = new_app_with(&[("preview", "true")], &[]);
+        let panes = vec![vec![pane_at(7, 0)], vec![pane_at(8, 0)], vec![pane_at(9, 0)]];
+        let work = SessionData { panes, ..tabbed("work", false, &["editor", "git", "logs"], Some(1)) };
+        let other = SessionData { panes: vec![vec![pane_at(20, 0)]], ..live("work#1", false) };
+        boot(&mut app, None, "", vec![live("main", true), work, other]);
+        app.render(6, 160);
+        down(&mut app, 3);
+        (0..4).for_each(|_| drop(app.on_timer(PREVIEW_DEBOUNCE_SECS)));
+        assert_eq!(at(&app), (Some("zellij:work".into()), Some(1)));
+        app.on_key(&ctrl('d'));
+        assert_eq!(at(&app), (Some("zellij:work#1".into()), None));
+        let fx: Vec<Effect> = (0..2).flat_map(|_| app.on_timer(PREVIEW_DEBOUNCE_SECS)).collect();
+        assert_eq!(run_of(&fx, "preview").map(|(argv, _)| argv[3..].to_vec()), Some(vec!["sh".into(), "work#1".into(), "20".into()]));
     }
 }

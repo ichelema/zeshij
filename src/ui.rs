@@ -305,35 +305,6 @@ pub fn highlight(name: &str, positions: &[usize], on: &str, off: &str) -> String
     out
 }
 
-/// Windows column of a row (sesh `tui.go:1269-1309`), plain text: as many names as fit in
-/// `budget` columns, each preceded by a space, then ` +N` for the rest; "" when not even the
-/// first name (or `+N`) fits. Test from sesh: `["editor","server","logs"]`, budget 14 →
-/// `" editor +2"`.
-pub fn windows_text(names: &[String], budget: usize) -> String {
-    let label = |hidden: usize| format!(" +{hidden}");
-    let mut out = String::new();
-    let mut used = 0;
-    let mut shown = 0;
-    for (i, name) in names.iter().enumerate() {
-        let entry = 1 + display_width(name);
-        // Room for the label in case a later name does not fit.
-        let rest = names.len() - i - 1;
-        let reserve = if rest > 0 { label(rest).len() } else { 0 };
-        if used + entry + reserve > budget {
-            break;
-        }
-        out.push(' ');
-        out.push_str(name);
-        used += entry;
-        shown += 1;
-    }
-    let hidden = names.len() - shown;
-    if hidden > 0 && used + label(hidden).len() <= budget {
-        out.push_str(&label(hidden));
-    }
-    out
-}
-
 /// sesh `icon.Width`: width of a configured icon, trailing spaces excluded.
 pub fn icon_width(icon: &str) -> usize {
     display_width(icon.trim_end_matches(' '))
@@ -505,10 +476,6 @@ mod tests {
     fn style_of<'a>(s: &'a str, glyph: &str) -> &'a str {
         let Some((before, _)) = s.split_once(glyph) else { return "" };
         before.rfind("\x1b[").map_or("", |i| &before[i..])
-    }
-
-    fn strings(v: &[&str]) -> Vec<String> {
-        v.iter().map(|s| s.to_string()).collect()
     }
 
     #[test]
@@ -749,53 +716,6 @@ mod tests {
                 assert_eq!(display_width(&h), display_width(&name), "{name:?}");
                 assert_eq!(strip(&h), name);
             }
-        }
-    }
-
-    #[test]
-    fn windows_text_cases_from_sesh() {
-        // picker_test.go TestWindowsText (a negative budget is not representable here)
-        let cases: &[(&[&str], usize, &str)] = &[
-            (&[], 40, ""),
-            (&["editor"], 0, ""),
-            (&["editor", "server"], 40, " editor server"),
-            (&["editor", "server", "logs"], 14, " editor +2"),
-            (&["editorwindow"], 6, " +1"),
-            (&["editorwindow"], 2, ""),
-            (&["editor"], 7, " editor"),
-        ];
-        for &(names, budget, want) in cases {
-            let got = windows_text(&strings(names), budget);
-            assert_eq!(got, want, "{names:?} in {budget}");
-            assert!(display_width(&got) <= budget);
-        }
-        // Wide characters count 2: " 日本" (5) + " +1" (3) is the whole budget.
-        assert_eq!(windows_text(&strings(&["日本", "📁📁"]), 8), " 日本 +1");
-        assert_eq!(windows_text(&strings(&["日本", "📁📁"]), 7), " +2");
-    }
-
-    #[test]
-    fn windows_text_respects_budget() {
-        let names = strings(SAMPLES);
-        for budget in 0..120 {
-            assert!(display_width(&windows_text(&names, budget)) <= budget, "{budget}");
-        }
-    }
-
-    #[test]
-    fn composed_row_fits_the_list() {
-        // TestView_ShowWindows_RowsFitContentWidth, TestView_CustomIcon_RowsFitContentWidth,
-        // TestView_AliasChip_RowsFitContentWidth: the windows get what the row leaves.
-        let tabs = strings(&[
-            "editor", "server", "logs", "database", "tests", "docs", "shell", "migrations", "worker",
-            "queue", "metrics",
-        ]);
-        for (icon, alias) in [(None, ""), (Some("📓"), ""), (None, "sh"), (Some("📓"), "日本")] {
-            let cell = icon_cell(icon, "\u{EBC8}", 34, 2);
-            let head = format!("  {cell}{}{}", alias_chip(alias, 0, true), highlight("sesh", &[0], ON, OFF));
-            let windows = windows_text(&tabs, 60 - display_width(&head));
-            assert!(display_width(&format!("{head}{windows}")) <= 60, "{head:?}{windows:?}");
-            assert!(windows.contains('+'), "elided windows are summarized as +N");
         }
     }
 

@@ -17,8 +17,8 @@
 >   plugin della Fase 23 non è nei dotfiles (solo su richiesta); l'idea del filepicker `ctrl+f`.
 
 - **Fase corrente**: Fase 23 completa (F23.1–F23.6, D40): le tab delle sessioni vive come
-  sotto-righe del picker (sezione "Fase 23" qui sotto). Plugin `b0b271bf…` (3 054 354 byte) solo
-  in `target/`: dotfiles, VPS e release non toccati.
+  sotto-righe del picker (sezione "Fase 23" qui sotto), con la review R22 (F23.7). Plugin
+  `2960cb28…` (3 054 398 byte) solo in `target/`: dotfiles, VPS e release non toccati.
   Fase 22 completa (F22.1–F22.8, D39): fix di F22.4 nel commit `46d0ad1`,
   fix di F22.7 (blacklist) nel commit `f28d7ff`. F22.8: il plugin di `f28d7ff` (`372be0f7…`)
   è nei dotfiles (commit `98da091`) e installato sulla VPS; la release `v0.1.0` **non** lo
@@ -82,7 +82,9 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F23.6 (README, D40, registri, commit). Prima: F23.5 (299 test del
+- **Ultimo passo completato**: F23.7 (review R22 su Sonnet, effort xhigh: 4 finding bassi
+  corretti, 298 test del plugin, 6 mutazioni prese, dal vivo 10 su 10). Prima: F23.6 (README,
+  D40, registri, commit `055e257`). Prima: F23.5 (299 test del
   plugin, 25 + 12 del CLI, 6 mutazioni prese; dal vivo `f23-live.sh` nella scratchpad della
   sessione `53b4ab00`, 10 su 10 PASS, plugin di F22.8 9 FAIL su 10). Prima: F22.8 (plugin di
   `f28d7ff` nei dotfiles, commit `98da091`).
@@ -377,7 +379,8 @@ Chiesta dall'utente il 2026-11-18 (sessione `53b4ab00`). Scelte dell'utente: 1 A
    cambia.
 
 Passi (tutti FATTO): F23.1 guscio · F23.2 cursore · F23.3 render · F23.4 connect e preview ·
-F23.5 test e prova dal vivo · F23.6 documenti, commit e push (dotfiles solo su richiesta).
+F23.5 test e prova dal vivo · F23.6 documenti, commit e push (dotfiles solo su richiesta) ·
+F23.7 review R22 e fix (D40, sezione "Review R22").
 Rileggendo il diff: il ramo `├` finiva sotto il chip dell'alias, non sotto il nome; corretto
 con `badges` (test `icons_and_alias_chips_keep_the_branch_under_the_name`, fallito con la
 mutazione). Prova dal vivo: `bash <scratchpad 53b4ab00>/f23-live.sh` (con `ZT_WASM=…` per un
