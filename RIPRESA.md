@@ -55,7 +55,9 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.2 (P35, D39.3: risposta `resurrecting session X` per una
+- **Ultimo passo completato**: F22.3 (P36, D39.4: dopo un segnale il binario rimuove il bridge e
+  muore per lo stesso segnale, anche dal thread principale; 285 test del plugin, 25 + 12 del
+  CLI; dal vivo 10 su 10). Prima: F22.2 (P35, D39.3: risposta `resurrecting session X` per una
   sessione EXITED, il CLI aspetta il socket del server resuscitato; 285 test del plugin, 25 + 11
   del CLI; dal vivo 10 su 10). Prima: F22.1 (P34, D39.1: il CLI trova il socket di una sessione
   nuova anche con Zellij 0.46; `connect` fuori da Zellij da 11,4 s a 1,8 s). Prima: F21.5 (plugin `180b672a…` e binario `93027d3c…` della release
@@ -93,7 +95,7 @@
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
 - **Prossimo passo**: **Fase 22**, i fix della review R16–R19, uno per sessione: vedi la sezione
-  "Fase 22" qui sotto. Prossimo: **F22.3**. In sospeso: la pubblicazione della release in
+  "Fase 22" qui sotto. Prossimo: **F22.4**. In sospeso: la pubblicazione della release in
   bozza (da `ffde62b`, con `ctrl+r` e `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
   richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
@@ -154,20 +156,25 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-17 (F22.2, sessione `ab36ca39`): F22.2 fatto (P35, D39.3), commit `87112ef` e push
-  con il consenso dell'utente. Il testo della risposta
-  per una sessione EXITED è cambiato in `resurrecting session X` (fix proposto, applicato senza
-  domanda: l'utente può chiedere un'altra strada). Prossimo: **F22.3**. Per F22.3:
-  - `guard_signals` è in `cli/src/bridge.rs:147-164`: il thread fa `cleanup()` e poi
-    `std::process::exit(128 + n)`. `nix` è già una dipendenza del CLI (`sigaction`, `kill`, `Pid`
-    già importati in `bridge.rs`).
-  - Lo `zellij` finto di `cli/tests/inside.rs` risponde con `FAKE_STDOUT`, `FAKE_STDERR`,
-    `FAKE_RC` e `FAKE_NO_SESSION`, sempre subito. Per il test serve una variabile nuova che lo
-    tenga appeso su `attach --create-background` (per esempio `exec sleep 30`). Il percorso fuori
-    da Zellij parte senza `ZELLIJ` (`fake.run(false, …)`).
-  - Prove dal vivo: `f222-live.sh` e `f221-live.sh` nelle scratchpad delle sessioni `ab36ca39` e
-    `16be7298` sono modelli (`zt.sh cli`, risposta, client, bridge, panic). Per Ctrl-C:
-    `zt.sh keys` con `ZT_TARGET=c` manda `C-c` alla sessione tmux `c` di `zt.sh cli`.
+- 2026-11-18 (F22.3, sessione `619cc107`): F22.3 fatto (P36, D39.4); commit solo con il
+  consenso dell'utente (vedi il passo F22.3). Il fix va oltre la proposta della review: il
+  rilancio è in `cleanup()`, non solo nel thread dei segnali (la prova dal vivo ha trovato
+  l'uscita 1, P36 causa 2). Review R20 su Sonnet, chiesta dall'utente: 3 finding bassa, corretti
+  (D39.4). Cartelle lasciate dal revisore: `/mnt/data/review-f223-target` (177 MB) e
+  `/mnt/data/review-f223-tmp`, da cancellare solo con il consenso dell'utente. Prossimo:
+  **F22.4**, solo plugin (niente CLI). Per F22.4:
+  - `FilterOptions` è in `src/matcher.rs:59` (campi `alias_prefix`, `separator_aware`);
+    `searchable` in `src/matcher.rs:180`, usata per la query (riga 119) e per il nome (riga
+    128); `filter_opts` in `src/app.rs:859`; `FilterOptions { alias_prefix: None, … }` in
+    `src/app.rs:2054`; `session_separator` in `src/config.rs:552` (default
+    `DEFAULT_SESSION_SEPARATOR`).
+  - Cambia il plugin: controlli anche con clippy per `wasm32-wasip1` e `cargo wasm`.
+  - Prova dal vivo: picker in `zt.sh start` (`Alt s`), una sessione `repo∕sub`, query `repo/sub`
+    e `o/s` con `zt.sh keys`, schermo con `zt.sh screen`. `f223-live.sh` e `loop.sh` sono nella
+    scratchpad della sessione `619cc107`; `f221-live.sh` e `f222-live.sh` in quelle di
+    `16be7298` e `ab36ca39`.
+  - Dopo F22.4: chiedi all'utente se rigenerare la bozza della release (F21.4) e aggiornare i
+    dotfiles (F21.5), regola 8.
 
 ### F22.1 — Il CLI cerca il socket con il nome della sessione: con Zellij 0.46 aspetta 10 s (FATTO)
 
@@ -232,7 +239,7 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   `ab36ca39`): 10 su 10 in 1,7–2,7 s, 0 bridge, 0 panic; regressione `f221-live.sh` 3 su 3.
   README: elenco delle risposte. Commit `87112ef` con il consenso dell'utente.
 
-### F22.3 — Ctrl-C su `zeshij` fuori da Zellij non ferma il ciclo o lo script che lo chiama (DA FARE)
+### F22.3 — Ctrl-C su `zeshij` fuori da Zellij non ferma il ciclo o lo script che lo chiama (FATTO)
 
 - **Dove**: `cli/src/bridge.rs:157-162` (thread di `guard_signals`).
 - **Difetto**: dopo `cleanup()` il thread esce con `std::process::exit(128 + n)`. La shell vede
@@ -246,6 +253,16 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 - **Test**: in `cli/tests/`, con lo `zellij` finto che resta appeso su
   `attach --create-background` (nuova variabile `FAKE_*`): manda SIGINT al binario e controlla
   `status.signal() == Some(2)`. Prova dal vivo solo con `zt.sh cli` (P28).
+- **Fatto** (2026-11-18, P36, D39.4): `SIGNALED` salvato da `on_signal`; `cleanup()` rimuove il
+  bridge, poi rimette `SigDfl` e chiama `raise`. Secondo caso trovato dal vivo: il Ctrl-C del
+  terminale uccide anche la chiamata a `zellij` in corso, e il thread principale usciva con 1.
+  Test `ctrl_c_outside_zellij_removes_the_bridge_and_dies_by_the_signal` (SIGINT al gruppo, 5
+  giri, `FAKE_HANG`). Dal vivo (`f223-live.sh` con `loop.sh`, sessione `619cc107`): 10 su 10, il
+  ciclo bash si ferma al giro 1, 0 bridge, 0 panic; binario di `313a0d3`: `LOOP-RC 1 130`, il
+  ciclo continua. Regressioni `f221-live.sh` e `f222-live.sh` 3 su 3. Review R20 (agente 31): 3
+  finding bassa, tutti corretti: `cleanup()` rimette i gestori al default (segnale perso prima
+  dell'`exec`), `create_bridge` chiama `cleanup()` prima dell'errore, test a 30 giri con stderr
+  vuoto. Stessi risultati dal vivo dopo i fix. Commit: in attesa del consenso dell'utente.
 
 ### F22.4 — Nel picker una query con `/` non trova le sessioni nominate con `∕` (DA FARE)
 
@@ -304,6 +321,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 23–25 | F19.8 ter | R12 fix del primo giro, R13 ciclo di vita di `bridge.rs`, R14 documentazione, help e fedeltà a sesh (`trinity:reviewer`, chiesti dall'utente: "fai un altro giro di review") | Secondo giro di review in sola lettura | fatto: 18 finding (1 media, 17 bassa), 13 corretti (D36.21); nessun file scritto nel repository |
 | 26 | F21.3 | R15 `ctrl+n` e fix dell'incolla (`trinity:reviewer`, chiesto dall'utente) | Review avversaria in sola lettura | fatto: 4 finding (1 alta, 3 bassa), 3 corretti, 1 lasciato (D38.7); nessun file scritto |
 | 27–30 | Fase 22 | R16 `app.rs`, R17 sources/config/paths/history, R18 naming/layout/commands/main/format/matcher/ui, R19 CLI e script (`trinity:reviewer` su Opus, chiesti dall'utente: "fai la review del codice") | Review di tutto il codice in sola lettura, solo casi realistici | fatto: 4 difetti reali → F22.1–F22.4, 3 rari scartati; nessun file scritto nel repository; R16 ha riempito `/` con copie di `target/` nella scratchpad (copie cancellate) |
+| 31 | F22.3 | R20 fix dei segnali (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review e usa Sonnet Effort Max") | Review avversaria in sola lettura del changeset di F22.3 | fatto: 3 finding bassa, tutti corretti (D39.4); nessun file scritto nel repository; cartelle `/mnt/data/review-f223-target` e `/mnt/data/review-f223-tmp` lasciate fuori dal repository |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è

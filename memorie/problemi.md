@@ -494,3 +494,27 @@ Formato: un problema per sezione, con ID progressivo `Pn`. Stato: `APERTO`, `RIS
   client non ha dati di resurrezione dopo 2 s, anche con `serialization_interval 1`:
   `kill-session` la toglie dalla lista. Prima serve `zellij -s <nome> action save-session`. Una
   sessione con lo stesso nome riprende lo stesso id del socket.
+
+## P36 — Ctrl-C su `zeshij` fuori da Zellij non ferma il ciclo o lo script che lo chiama (RISOLTO, D39.4)
+
+- **Sintomo** (review R19, 2026-11-17): in un ciclo di shell (`for i in 1 2 3; do zeshij connect
+  X; done`) un Ctrl-C ferma solo il giro corrente; il ciclo passa al giro dopo.
+- **Causa**: una shell ferma il ciclo solo se il figlio muore per il segnale (bash: "wait and
+  cooperative exit"). Il binario usciva in modo normale in due modi:
+  1. il thread dei segnali faceva `cleanup()` e poi `exit(128 + n)`: uscita 130;
+  2. il Ctrl-C del terminale arriva a tutto il gruppo di processi, quindi uccide anche la
+     chiamata a `zellij` che il thread principale aspetta (per esempio `attach
+     --create-background`). Il thread principale vedeva l'errore, faceva `cleanup()` e usciva
+     con 1 prima del thread dei segnali. Trovato dal vivo, non nella review.
+- **Fix** (D39.4): il gestore salva il segnale in `SIGNALED`; `cleanup()`, dopo la rimozione
+  del bridge, rimette `SigDfl` e rilancia il segnale con `raise`, in qualunque thread arrivi.
+  Dopo la review R20: il ritorno al default vale per tutti e tre i segnali, anche senza segnale
+  (un segnale dopo `cleanup()` non si perde più prima dell'`exec`), e `create_bridge` chiama
+  `cleanup()` prima di stampare l'errore.
+- **Prova** (2026-11-18, VPS `ov-beb073`, Zellij 0.46.0, server isolato di `zt.sh`, script
+  `f223-live.sh` e `loop.sh` nella scratchpad della sessione `619cc107`): `C-c` mandato da tmux
+  dopo il socket del bridge, con ritardi da 0 a 0,8 s, dentro un ciclo bash di 3 giri. Binario
+  di `313a0d3`: `LOOP-RC 1 130` e il ciclo continua. Primo fix (solo nel thread dei segnali):
+  5 su 6, con ritardo 0 `LOOP-RC 1 1`. Fix finale: 10 su 10, il ciclo si ferma al giro 1, 0
+  bridge, 0 panic. Regressioni `f221-live.sh` e `f222-live.sh`: 3 su 3 ciascuna. Stessi
+  risultati dopo i fix della review R20.

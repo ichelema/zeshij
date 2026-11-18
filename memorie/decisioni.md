@@ -941,3 +941,29 @@ alternative scartate, conseguenze.
    risposta `resurrecting` farebbe aspettare al CLI tutti i 10 s di `SWITCH_WAIT`. Scartato:
    lasciare il testo e decidere nel CLI, che conosce il nome della sessione solo dalla risposta
    del plugin e servirebbe un'altra chiamata a Zellij. README: risposta nell'elenco degli esiti.
+4. F22.3 (P36): dopo un segnale il binario muore per lo stesso segnale, non con un codice di
+   uscita. Il gestore `on_signal` salva il numero in `SIGNALED` (atomico) prima di scrivere
+   nella pipe. `cleanup()` rimuove il bridge; poi rimette `SigHandler::SigDfl` per SIGINT,
+   SIGTERM e SIGHUP (`GUARDED`) e, se `SIGNALED` è impostato, chiama `raise`. La chiamano tutte
+   le uscite di `run()` e `picker()`, il thread del picker e il thread dei segnali.
+   - `raise` e non `kill(Pid::this())`: il segnale va al thread corrente e arriva prima del
+     ritorno, quindi l'`exit` che segue non vince la corsa. `exit(128 + n)` resta nel thread dei
+     segnali come ripiego.
+   - Il ritorno al default dentro `cleanup()` (review R20, finding 1): dopo la rimozione non c'è
+     più niente da proteggere. Un segnale che arriva dopo `cleanup()` (risposta, `exec`,
+     `deliver`, ritorno da `main`) termina il processo da solo; prima il gestore lo consumava e
+     un `exec` del thread principale poteva arrivare prima del `raise` del thread dei segnali
+     (R20: 13 su 900 in una finestra di circa 85 µs).
+   - `create_bridge` chiama `cleanup()` prima di stampare l'errore (R20, finding 3): il Ctrl-C
+     uccide anche `attach --create-background`, e il messaggio `couldn't create the bridge
+     session` era fuorviante. Le altre uscite d'errore chiamavano già `cleanup()` prima.
+   - Scartato: il rilancio solo nel thread dei segnali (fix proposto dalla review R19), che perde
+     la corsa con il thread principale quando il Ctrl-C uccide anche la chiamata a `zellij` in
+     corso (P36, causa 2).
+   - Limite: resta una finestra di nanosecondi, un gestore già partito su un altro thread che
+     scrive `SIGNALED` dopo il controllo di `cleanup()`.
+   - Test `ctrl_c_outside_zellij_removes_the_bridge_and_dies_by_the_signal`: SIGINT al gruppo di
+     processi, come il terminale, 30 giri (con 5 il codice regredito passava nel 57% delle
+     esecuzioni, R20 finding 2); stderr vuoto; lo `zellij` finto resta appeso con `FAKE_HANG`.
+     La finestra prima dell'`exec` non ha un test: serve uno `zellij` finto a stati (R20 l'ha
+     provata così, fuori dal repository).

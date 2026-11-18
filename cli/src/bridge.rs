@@ -20,7 +20,7 @@ use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
 use nix::pty::{OpenptyResult, Winsize, openpty};
-use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, kill, sigaction};
+use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, kill, raise, sigaction, signal};
 use nix::unistd::{Pid, setsid};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -48,6 +48,10 @@ struct Bridge {
 
 static ACTIVE: Mutex<Option<Bridge>> = Mutex::new(None);
 static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
+/// The signal that came, 0 if none: every thread that removes the bridge then dies by it.
+static SIGNALED: AtomicI32 = AtomicI32::new(0);
+/// The signals that remove the bridge before the run ends.
+const GUARDED: [Signal; 3] = [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP];
 /// The picker's visible client ended: its helper thread has nothing left to wait for.
 static VISIBLE_DONE: AtomicBool = AtomicBool::new(false);
 /// The picker thread got no `plugin_N` from `launch-or-focus-plugin`.
@@ -59,17 +63,27 @@ fn set_active(bridge: Option<Bridge>) {
 
 /// Removes the bridge once, whoever comes first: the main thread, the picker thread or a signal.
 /// The lock stays taken until the bridge is gone, so a second caller waits for the removal
-/// instead of ending the process halfway (review R13.1).
+/// instead of ending the process halfway (review R13.1). After a signal the caller dies by it:
+/// a shell stops its loop on a death by signal, not on an exit code (F22.3). Ctrl-C also kills
+/// the zellij call the main thread waits on, so the main thread can get here first.
 fn cleanup() {
     let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(b) = active.take() else {
-        return;
-    };
-    if let Some(ghost) = b.ghost {
-        // setsid made the ghost a process group leader.
-        let _ = kill(Pid::from_raw(-ghost.as_raw()), Signal::SIGKILL);
+    if let Some(b) = active.take() {
+        if let Some(ghost) = b.ghost {
+            // setsid made the ghost a process group leader.
+            let _ = kill(Pid::from_raw(-ghost.as_raw()), Signal::SIGKILL);
+        }
+        remove(&b.name);
     }
-    remove(&b.name);
+    // Nothing left to remove: a later signal ends the run by itself, so an exec or an exit of
+    // the main thread can't swallow it before the signal thread raises it (review R20).
+    for sig in GUARDED {
+        // SAFETY: the default action installs no handler.
+        let _ = unsafe { signal(sig, SigHandler::SigDfl) };
+    }
+    if let Ok(sig) = Signal::try_from(SIGNALED.load(Ordering::Relaxed)) {
+        let _ = raise(sig);
+    }
 }
 
 /// `delete-session` probes the session first, so it returns once the killed server is gone;
@@ -136,6 +150,7 @@ fn args(a: &[&str]) -> Vec<String> {
 }
 
 extern "C" fn on_signal(sig: libc::c_int) {
+    SIGNALED.store(sig, Ordering::Relaxed);
     let byte = sig as u8;
     // SAFETY: write(2) is async-signal-safe; the fd stays open for the whole run.
     unsafe { libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&byte as *const u8).cast(), 1) };
@@ -150,7 +165,7 @@ fn guard_signals() {
     };
     SIGNAL_PIPE.store(write.into_raw_fd(), Ordering::Relaxed);
     let action = SigAction::new(SigHandler::Handler(on_signal), SaFlags::SA_RESTART, SigSet::empty());
-    for sig in [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP] {
+    for sig in GUARDED {
         // SAFETY: the handler only calls write(2).
         let _ = unsafe { sigaction(sig, &action) };
     }
@@ -294,11 +309,16 @@ fn create_bridge(name: &str) -> Result<(), ExitCode> {
             let _ = READY_SOCKET.set(socket);
             Ok(())
         }
+        // cleanup() first: after a Ctrl-C, which killed this call too, it ends the run silently.
         Ok(Some(out)) => {
+            cleanup();
             let _ = io::stderr().write_all(&out.stderr);
             Err(fail(&format!("zellij couldn't create the bridge session {name}")))
         }
-        Ok(None) => Err(fail(&format!("zellij didn't create the bridge session {name}"))),
+        Ok(None) => {
+            cleanup();
+            Err(fail(&format!("zellij didn't create the bridge session {name}")))
+        }
         Err(e) => Err(fail_zellij(&e)),
     }
 }

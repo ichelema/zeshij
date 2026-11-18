@@ -2,11 +2,18 @@
 //! `PATH`: it records its argv and answers from `FAKE_*` variables.
 
 use std::fs;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use nix::sys::signal::{Signal, kill};
+use nix::unistd::Pid;
 
 const FAKE: &str = r#"#!/bin/sh
 printf '%s\n' "$@" >> "$FAKE_DIR/argv"; echo '--end--' >> "$FAKE_DIR/argv"
+[ -n "$FAKE_HANG" ] && [ "$1 $2" = "$FAKE_HANG" ] && exec sleep 30
 n=$(cat "$FAKE_DIR/count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_DIR/count"
 if [ "$n" -le "${FAKE_NO_SESSION:-0}" ]; then echo 'There is no active session!' >&2; exit 1; fi
 printf '%s' "$FAKE_STDOUT"; printf '%s' "$FAKE_STDERR" >&2; exit "${FAKE_RC:-0}"
@@ -28,7 +35,7 @@ impl Fake {
     }
 
     /// `zeshij <args>` with `ZELLIJ` set when `inside`; `env` sets `FAKE_*`.
-    fn run(&self, inside: bool, args: &[&str], env: &[(&str, &str)]) -> Output {
+    fn command(&self, inside: bool, args: &[&str], env: &[(&str, &str)]) -> Command {
         let path = format!("{}:{}", self.dir.display(), std::env::var("PATH").unwrap());
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_zeshij"));
         // The socket dir too: the binary lists it before every zellij call (P32).
@@ -37,7 +44,12 @@ impl Fake {
         if inside {
             cmd.env("ZELLIJ", "0").env("ZELLIJ_SESSION_NAME", "main");
         }
-        cmd.envs(env.iter().copied()).output().unwrap()
+        cmd.envs(env.iter().copied());
+        cmd
+    }
+
+    fn run(&self, inside: bool, args: &[&str], env: &[(&str, &str)]) -> Output {
+        self.command(inside, args, env).output().unwrap()
     }
 
     /// The argv of every zellij call, in order.
@@ -163,6 +175,30 @@ fn without_zellij_in_path_the_error_says_so() {
         }
         let out = cmd.output().unwrap();
         assert_eq!((out.status.code(), text(&out.stderr)), (Some(1), "zeshij: zellij not found in PATH\n"), "{inside} {args:?}");
+    }
+}
+
+/// A shell stops its loop only when the command dies by the signal: an exit 130 lets it go on.
+/// Ctrl-C reaches the whole process group, so the zellij call the main thread waits on fails
+/// too: the main thread must not exit 1 before the signal does, nor print that call's error.
+/// That race is lost about once in 10 runs (review R20), hence 30.
+#[test]
+fn ctrl_c_outside_zellij_removes_the_bridge_and_dies_by_the_signal() {
+    for run in 0..30 {
+        let fake = Fake::new("sigint");
+        let mut cmd = fake.command(false, &["connect", "x"], &[("FAKE_HANG", "attach --create-background")]);
+        let child = cmd.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let start = Instant::now();
+        while !fake.calls().iter().any(|c| c.iter().any(|a| a == "--create-background")) {
+            assert!(start.elapsed() < Duration::from_secs(10), "no bridge: {:?}", fake.calls());
+            thread::sleep(Duration::from_millis(20));
+        }
+        thread::sleep(Duration::from_millis(50)); // the fake is in its sleep
+        kill(Pid::from_raw(-(child.id() as i32)), Signal::SIGINT).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!((out.status.signal(), out.status.code(), text(&out.stderr)), (Some(2), None, ""), "run {run}: {out:?}");
+        let first = |c: &Vec<String>| c.first().cloned().unwrap_or_default();
+        assert!(fake.calls().iter().any(|c| first(c) == "delete-session"), "{:?}", fake.calls());
     }
 }
 
