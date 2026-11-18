@@ -156,12 +156,12 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-18 (F22.3, sessione `619cc107`): F22.3 fatto (P36, D39.4); commit solo con il
-  consenso dell'utente (vedi il passo F22.3). Il fix va oltre la proposta della review: il
+- 2026-11-18 (F22.3, sessione `619cc107`): F22.3 fatto (P36, D39.4), commit `ced11ca` e push
+  con il consenso dell'utente. Il fix va oltre la proposta della review: il
   rilancio è in `cleanup()`, non solo nel thread dei segnali (la prova dal vivo ha trovato
   l'uscita 1, P36 causa 2). Review R20 su Sonnet, chiesta dall'utente: 3 finding bassa, corretti
   (D39.4). Cartelle lasciate dal revisore: `/mnt/data/review-f223-target` (177 MB) e
-  `/mnt/data/review-f223-tmp`, da cancellare solo con il consenso dell'utente. Prossimo:
+  `/mnt/data/review-f223-tmp`, cancellate con il consenso dell'utente. Prossimo:
   **F22.4**, solo plugin (niente CLI). Per F22.4:
   - `FilterOptions` è in `src/matcher.rs:59` (campi `alias_prefix`, `separator_aware`);
     `searchable` in `src/matcher.rs:180`, usata per la query (riga 119) e per il nome (riga
@@ -262,7 +262,8 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   ciclo continua. Regressioni `f221-live.sh` e `f222-live.sh` 3 su 3. Review R20 (agente 31): 3
   finding bassa, tutti corretti: `cleanup()` rimette i gestori al default (segnale perso prima
   dell'`exec`), `create_bridge` chiama `cleanup()` prima dell'errore, test a 30 giri con stderr
-  vuoto. Stessi risultati dal vivo dopo i fix. Commit: in attesa del consenso dell'utente.
+  vuoto. Stessi risultati dal vivo dopo i fix. Commit `ced11ca` e push con il consenso
+  dell'utente.
 
 ### F22.4 — Nel picker una query con `/` non trova le sessioni nominate con `∕` (DA FARE)
 
@@ -321,7 +322,7 @@ Le Fasi 14–18 non hanno usato agenti.
 | 23–25 | F19.8 ter | R12 fix del primo giro, R13 ciclo di vita di `bridge.rs`, R14 documentazione, help e fedeltà a sesh (`trinity:reviewer`, chiesti dall'utente: "fai un altro giro di review") | Secondo giro di review in sola lettura | fatto: 18 finding (1 media, 17 bassa), 13 corretti (D36.21); nessun file scritto nel repository |
 | 26 | F21.3 | R15 `ctrl+n` e fix dell'incolla (`trinity:reviewer`, chiesto dall'utente) | Review avversaria in sola lettura | fatto: 4 finding (1 alta, 3 bassa), 3 corretti, 1 lasciato (D38.7); nessun file scritto |
 | 27–30 | Fase 22 | R16 `app.rs`, R17 sources/config/paths/history, R18 naming/layout/commands/main/format/matcher/ui, R19 CLI e script (`trinity:reviewer` su Opus, chiesti dall'utente: "fai la review del codice") | Review di tutto il codice in sola lettura, solo casi realistici | fatto: 4 difetti reali → F22.1–F22.4, 3 rari scartati; nessun file scritto nel repository; R16 ha riempito `/` con copie di `target/` nella scratchpad (copie cancellate) |
-| 31 | F22.3 | R20 fix dei segnali (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review e usa Sonnet Effort Max") | Review avversaria in sola lettura del changeset di F22.3 | fatto: 3 finding bassa, tutti corretti (D39.4); nessun file scritto nel repository; cartelle `/mnt/data/review-f223-target` e `/mnt/data/review-f223-tmp` lasciate fuori dal repository |
+| 31 | F22.3 | R20 fix dei segnali (`trinity:reviewer` su Sonnet, effort max, chiesto dall'utente: "lancia una review e usa Sonnet Effort Max") | Review avversaria in sola lettura del changeset di F22.3 | fatto: 3 finding bassa, tutti corretti (D39.4); nessun file scritto nel repository; cartelle `/mnt/data/review-f223-target` e `/mnt/data/review-f223-tmp` lasciate fuori dal repository, poi cancellate con il consenso dell'utente |
 
 Nota: un primo lancio dello stesso workflow è stato fermato dall'utente prima di partire
 (nessun agente avviato, non conta nel budget). Nella Fase 19 un primo lancio di gpt-bridge si è
