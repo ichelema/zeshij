@@ -154,7 +154,8 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-17 (F22.2, sessione `ab36ca39`): F22.2 fatto (P35, D39.3). Il testo della risposta
+- 2026-11-17 (F22.2, sessione `ab36ca39`): F22.2 fatto (P35, D39.3), commit `87112ef` e push
+  con il consenso dell'utente. Il testo della risposta
   per una sessione EXITED è cambiato in `resurrecting session X` (fix proposto, applicato senza
   domanda: l'utente può chiedere un'altra strada). Prossimo: **F22.3**. Per F22.3:
   - `guard_signals` è in `cli/src/bridge.rs:147-164`: il thread fa `cleanup()` e poi
@@ -229,7 +230,7 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
   socket nuovo. Test `connect_to_an_exited_session_answers_resurrecting` e
   `a_created_or_resurrected_session_starts_a_server`. Dal vivo (`f222-live.sh`, sessione
   `ab36ca39`): 10 su 10 in 1,7–2,7 s, 0 bridge, 0 panic; regressione `f221-live.sh` 3 su 3.
-  README: elenco delle risposte. Commit da fare con il consenso dell'utente.
+  README: elenco delle risposte. Commit `87112ef` con il consenso dell'utente.
 
 ### F22.3 — Ctrl-C su `zeshij` fuori da Zellij non ferma il ciclo o lo script che lo chiama (DA FARE)
 
