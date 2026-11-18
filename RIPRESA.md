@@ -5,8 +5,16 @@
 
 ## Stato attuale
 
-- **Fase corrente**: Fase 22 completa (F22.1–F22.4, D39), il commit di F22.4 aspetta il
-  consenso dell'utente. Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
+- **Fase corrente**: Fase 22 completa (F22.1–F22.6, D39): fix di F22.4 nel commit `46d0ad1`.
+  La release `v0.1.0` è pubblicata dall'utente (2026-11-17, tag su `ffde62b`); il 2026-11-18,
+  per scelta dell'utente, i suoi asset sono stati sostituiti con `--clobber` dalla build di
+  `46d0ad1` (F22.5: archivio `202e19f9…`, plugin `8e8e4715…`, binario `10822fe7…`), il tag
+  resta su `ffde62b`. F22.6: gli stessi file nei dotfiles (commit `f764c35`) e installati sulla
+  VPS `ov-beb073`; backup `zeshij.wasm.ffde62b.bak`, `zeshij.bin.ffde62b.bak` e
+  `dist-v0.1.0-ffde62b/` in `~/.claude/tmp/zeshij-install-backup/`. Il PC non è aggiornato da
+  questa sessione: lì serve
+  `chezmoi git pull -- --ff-only && chezmoi apply ~/.config/zellij/plugins/zeshij.wasm ~/.local/bin/zeshij`.
+  Fase 21 completa (D38): `ctrl+n` nel picker crea una sessione nuova, nome
   poi layout; `ctrl+j`/`ctrl+k` muovono il cursore (commit `ae47c60`); fix dell'incolla in
   `ctrl+r` (`01c8757`) e della review R15 (`3f7ce19`, D38.7), 284 test. Plugin `180b672a…` e
   binario `93027d3c…` della release (F21.4) installati sulla VPS `infomaniak` (`ov-beb073`) e nei
@@ -56,7 +64,9 @@
   `list -n`/`--no-color` (D27). Fase 10: `connect -r`/`--root` (D26). Fase 9: il progetto si
   chiama **zeshij** (D25), licenza MIT, remote privato `origin` =
   `https://github.com/ichelema/zeshij`; la cartella locale resta `zesh`.
-- **Ultimo passo completato**: F22.4 (P37, D39.5: nel picker il `session_separator` di un solo
+- **Ultimo passo completato**: F22.6 (dotfiles con i file della release aggiornata, commit
+  `f764c35`). Prima: F22.5 (asset della `v0.1.0` sostituiti dalla build di `46d0ad1`, note
+  aggiornate, download controllato con `sha256sum -c`). Prima: F22.4 (P37, D39.5: nel picker il `session_separator` di un solo
   carattere conta come `/`, nella query e nel nome, anche nel modo alias; review R21: 3 finding
   bassa, corretti; 290 test del plugin, 25 + 12 del CLI; dal vivo 3 su 3, la release
   `180b672a…` FAIL). Prima: F22.3 (P36, D39.4: dopo un segnale il binario rimuove il bridge e
@@ -98,11 +108,9 @@
   `f11-live.mjs` (11), `f12-live.mjs` (11) e `f13-live.mjs` (23). Gli script sono nella
   scratchpad della sessione `552afb26`:
   `~/.claude/tmp/claude-1001/-mnt-data-Sviluppo-Progetti-zesh/552afb26-f42a-4992-b54e-c8abe289bdc7/scratchpad`.
-- **Prossimo passo**: la **Fase 22** è completa. Prima il commit di F22.4, solo con il consenso
-  dell'utente; poi chiedi all'utente se rigenerare la bozza della release (come F21.4) e
-  aggiornare i dotfiles (come F21.5), regola 8 della sezione "Fase 22". In sospeso: la pubblicazione della release in
-  bozza (da `ffde62b`, con `ctrl+r` e `ctrl+n`) e il plugin sul PC. Fuori dalla Fase 21, salvo
-  richiesta: la directory della sessione nuova con un filepicker (`ctrl+f` del session-manager).
+- **Prossimo passo**: nessuno pianificato; aspetta una richiesta dell'utente. In sospeso:
+  plugin e binario sul PC (comando sopra). Fuori dalla Fase 21, salvo richiesta: la directory
+  della sessione nuova con un filepicker (`ctrl+f` del session-manager).
 - Prove dal vivo solo con `scripts/zt.sh`: mai pipe, sessioni o comandi verso il
   server Zellij reale (P28).
 - **Risposte dell'utente alle domande della Fase 19** (2026-10-31):
@@ -161,17 +169,21 @@ F22.1 → F22.4: ogni sessione fa solo il primo passo `DA FARE`.
 
 ### Consegna al turno dopo
 
-- 2026-11-18 (F22.4, sessione `4095125f`): F22.4 fatto (P37, D39.5), modifiche in
-  `src/matcher.rs`, `src/app.rs` e nelle memorie, **senza commit**: il commit aspetta il
-  consenso dell'utente (regola 8). La Fase 22 è completa. Per il turno dopo:
-  - se il commit non c'è ancora: `git status`, poi `cargo test --workspace` e il commit con il
-    consenso dell'utente (`fix: ... (F22.4, D39.5)`), push con l'helper di `gh` (sezione
-    "Ambiente");
-  - chiedi all'utente se rigenerare la bozza della release (come F21.4, `scripts/release.sh`) e
-    aggiornare i dotfiles (come F21.5); la VPS ha ancora il plugin `180b672a…` della release;
+- 2026-11-18 (F22.4–F22.6, sessione `4095125f`): la Fase 22 è chiusa. F22.4 nel commit
+  `46d0ad1` dopo la review R21 (3 finding bassa, corretti). La bozza non esisteva più:
+  l'utente aveva pubblicato `v0.1.0`; per sua scelta gli asset sono stati sostituiti
+  (`gh release upload --clobber`, note con sha nuovi, Zellij 0.45.x o 0.46.x e una riga
+  "Asset aggiornati il 2026-11-18" con il commit). Dotfiles: commit `f764c35` con push, applicati
+  solo i due target sulla VPS. Per il turno dopo:
+  - nessun passo aperto nella Fase 22;
+  - cartelle fuori dal repository da cancellare con il consenso dell'utente:
+    `/mnt/data/review-f224-src`, `/mnt/data/review-f224-target` (1,6 GB),
+    `/mnt/data/review-f224-build.log` (lasciati da R21) e `/mnt/data/dl-v010.*` (download di
+    controllo della release);
   - questo host è la VPS `ov-beb073`, rustc 1.99.1 dai pacchetti Arch;
-  - `f224-live.sh` è nella scratchpad della sessione `4095125f`; `f223-live.sh` e `loop.sh` in
-    quella di `619cc107`; `f221-live.sh` e `f222-live.sh` in quelle di `16be7298` e `ab36ca39`.
+  - `f224-live.sh`, `f221-dist.sh` e `f222-dist.sh` (copie con il binario di `dist/`) sono nella
+    scratchpad della sessione `4095125f`; `f223-live.sh` e `loop.sh` in quella di `619cc107`;
+    `f221-live.sh` e `f222-live.sh` in quelle di `16be7298` e `ab36ca39`.
 
 ### F22.1 — Il CLI cerca il socket con il nome della sessione: con Zellij 0.46 aspetta 10 s (FATTO)
 
